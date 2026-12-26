@@ -20,7 +20,7 @@ A method of a bean without coordinates binds the field of its name on each root 
 
 When more than one method can bind one root field (two beans with a method of that name, or two methods with one coordinate), the startup fails with `[multiple-methods-found]`, which names the field and each method. `@Replaces(<original>.class)` on the class that should win drops the other bean.
 
-A field of an object type may have the query type, such as `query: Query` on the payload of a mutation. Its fields are then served by the root resolvers, as at the top of an operation: the returned value only has to be non-null for the field to resolve, and its class is not read. A field that can return the mutation or the subscription type, also through an interface or a union that holds it, fails the startup with `[unsupported-return-type]`, because their fields are served only as the root fields of their operation. A <<security,`GraphQLRootFieldsHook`>> sees only the root fields of the operation, not the fields that a client reaches through such a field.
+A field of an object type may have the query type, such as `query: Query` on the payload of a mutation. Its fields are then served by the root resolvers, as at the top of an operation: the returned value only has to be non-null for the field to resolve, and its class is not read. A field that can return the mutation or the subscription type, also through an interface or a union that holds it, fails the startup with `[unsupported-return-type]`, because their fields are served only as the root fields of their operation. A <<security,`GraphQLRootFieldsHook`>> also sees the fields that a client selects on the query type through such a field.
 
 == Object types and models
 

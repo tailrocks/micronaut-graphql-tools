@@ -93,7 +93,8 @@ class SecurityExpressionQueries {
 class RecordingHook : GraphQLRootFieldsHook {
 
     override fun onRootFields(operation: OperationDefinition.Operation, rootFields: List<String>, context: GraphQLContext) {
-        context.put("tck.roots", rootFields.joinToString(","))
+        val earlier: String? = context.get("tck.roots")
+        context.put("tck.roots", (listOfNotNull(earlier) + rootFields).joinToString(","))
     }
 }
 // end::root-fields-hook[]
@@ -131,6 +132,21 @@ class SecurityInheritedQueries : InheritedImplementation()
 
 @GraphQLType
 class SecMe
+
+@GraphQLType
+class SecTouch {
+
+    val query: Any
+        get() = this
+}
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "security")
+class SecurityMutations {
+
+    fun secTouch(): SecTouch = SecTouch()
+}
 
 // tag::secured[]
 @Singleton
