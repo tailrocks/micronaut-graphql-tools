@@ -2,7 +2,7 @@
   "data": { "unknown": { "error": null } },
   "errors": [
     {
-      "message": "@any",
+      "message": "Can't resolve '/unknown/error'. Abstract type 'AbstractTypesShelfError' must resolve to an Object type at runtime for field 'AbstractTypesShelfPayload.error'. The returned object is none of the object types of union AbstractTypesShelfError: AbstractTypesPlainServerError.",
       "path": ["unknown", "error"],
       "extensions": { "classification": "DataFetchingException" }
     }

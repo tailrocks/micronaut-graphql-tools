@@ -21,6 +21,7 @@ import graphql.ExecutionResultImpl;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorException;
 import graphql.SerializationError;
+import graphql.UnresolvedTypeError;
 import graphql.execution.AbortExecutionException;
 import graphql.execution.ExecutionStrategy;
 import graphql.execution.ResultPath;
@@ -28,6 +29,7 @@ import graphql.schema.CoercingParseLiteralException;
 import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.graphql.tools.internal.resolver.AbstractTypeResolver.UnresolvedClassException;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +57,9 @@ import java.util.concurrent.CompletionException;
  * <p>An exception of the application that is itself a {@link GraphQLError}, or an {@link AbortExecutionException}, is taken for
  * one of these only when its stack shows that a value was being written. Without that it is a message that the application
  * wrote for the client, and stays.</p>
+ *
+ * <p>The error of a union or interface field whose object has no object type is left as graphql-java built it, because the
+ * reason that the library's type resolver gives names no Java class. The classes are logged here.</p>
  */
 @Internal
 public final class OutputErrors {
@@ -85,6 +90,7 @@ public final class OutputErrors {
         if (errors == null || errors.isEmpty()) {
             return result;
         }
+        logUnresolvedTypes(errors);
         List<GraphQLError> replaced = null;
         ResultPath first = null;
         int count = 0;
@@ -119,6 +125,24 @@ public final class OutputErrors {
             LOG.error("Values that the types of their fields cannot write: {}, the first at {}", count, first);
         }
         return ExecutionResultImpl.newExecutionResult().from(result).errors(replaced).build();
+    }
+
+    private static void logUnresolvedTypes(List<GraphQLError> errors) {
+        String first = null;
+        int count = 0;
+        for (GraphQLError error : errors) {
+            if (error instanceof UnresolvedTypeError unresolved && unresolved.getException() instanceof UnresolvedClassException cause) {
+                // the message of graphql-java, with the classes of the resolver in the place of its reason
+                String full = error.getMessage().replace(cause.getMessage(), cause.detail());
+                LOG.debug("{}", full);
+                if (count++ == 0) {
+                    first = full;
+                }
+            }
+        }
+        if (count > 0) {
+            LOG.error("Fields whose object type cannot be resolved: {}, the first: {}", count, first);
+        }
     }
 
     /**
