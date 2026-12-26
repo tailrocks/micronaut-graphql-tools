@@ -63,7 +63,9 @@ An enum constant has the SDL name of its value, character for character. The gen
 enum Status { ACTIVE, in_progress, camelCase }
 ----
 
-The one exception is a value whose name is a keyword of the output language. That is the error `reserved-name`, and the option `identifierMappings` with an `Enum.VALUE` entry gives the constant another identifier while the SDL value keeps its name through `@GraphQLField` (see <<codegenKeywordNames,Keyword names>>).
+The one exception is a value whose name is a keyword of the output language. That is the error `reserved-name`, and the option `identifierMappings` with an `Enum.VALUE` entry gives the constant another identifier while the SDL value keeps its name through `@GraphQLField` (see <<codegenKeywordNames,Keyword names>>). A Kotlin enum class already has the members `name`, `ordinal` and `entries`, so in Kotlin a value of one of these names is `reserved-name` too and takes an entry in the same way.
+
+A client has no option that renames a value: in mode `CLIENT` a value that is a Java keyword or a reserved literal gets a trailing underscore (`public` is the constant `public_`, with another underscore while a value of the enum has that name), and the constant keeps the name of the schema on the wire, also as `rawValue()` in the style `APOLLO_LEGACY`.
 
 [[codegenScalars]]
 == Scalars and their generated types

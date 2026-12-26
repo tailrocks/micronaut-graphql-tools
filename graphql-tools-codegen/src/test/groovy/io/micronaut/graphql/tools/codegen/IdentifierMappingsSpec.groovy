@@ -50,6 +50,15 @@ enum Kind { FAST class }
     static final KotlinBatch KOTLIN = new KotlinBatch()
             .add('record') { batchFiles('k1', ModelStyle.RECORD) }
             .add('bean') { batchFiles('k2', ModelStyle.BEAN) }
+            .add('enum-name') { mappedEnum('name') }
+            .add('enum-ordinal') { mappedEnum('ordinal') }
+            .add('enum-entries') { mappedEnum('entries') }
+
+    private static List<GeneratedFile> mappedEnum(String value) {
+        KotlinBatch.generate("enum Order { ${value} title }\ntype Query { o: Order }\n", Options.builder()
+                .packageName('com.example.' + value).language(Language.KOTLIN)
+                .identifierMappings([("Order.${value}".toString()): 'mapped']).build())
+    }
 
     private static List<GeneratedFile> batchFiles(String packageSuffix, ModelStyle style) {
         KotlinBatch.generate(SCHEMA, Options.builder().packageName('com.example.' + packageSuffix).language(Language.KOTLIN)
@@ -276,6 +285,32 @@ enum Kind { FAST class }
 
         where:
         style << [ModelStyle.RECORD, ModelStyle.BEAN]
+    }
+
+    def "the enum value #value fails with reserved-name in Kotlin, and only there"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("enum-${System.nanoTime()}.graphqls"), "enum Order { ${value} title }\ntype Query { o: Order }\n")
+        def generate = { Language language, Map<String, String> mappings ->
+            def options = Options.builder().packageName('com.example').language(language).identifierMappings(mappings).build()
+            GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("enum-out-${System.nanoTime()}"))
+                    .withOptions(options).build().generate()
+        }
+        def refused = generate(Language.KOTLIN, [:])
+
+        then:
+        refused.diagnostics()*.code() == [Diagnostic.RESERVED_NAME]
+        refused.diagnostics()[0].message().contains("identifierMappings.Order.${value}.")
+        generate(Language.JAVA, [:]).diagnostics().empty
+        generate(Language.GROOVY, [:]).diagnostics().empty
+
+        and: 'the entry that the message names is the way out'
+        def mapped = generate(Language.KOTLIN, [("Order.${value}".toString()): 'mapped'])
+        mapped.diagnostics().empty
+        KOTLIN.assertCompiles("enum-${value}")
+        content(mapped.files(), 'model/Order.kt').contains("@GraphQLField(\"${value}\")")
+
+        where:
+        value << ['name', 'ordinal', 'entries']
     }
 
     private static String content(List<GeneratedFile> files, String suffix) {
