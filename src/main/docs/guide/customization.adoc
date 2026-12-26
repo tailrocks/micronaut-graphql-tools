@@ -42,6 +42,7 @@ An application `GraphQL` bean makes the library step aside: it does not create i
 |===
 |Not applied to an application `GraphQL` bean |Where it is set
 |The depth and complexity limits, their observe-only variants, the `FieldComplexityCalculator` bean that weights the complexity limit and the `GraphQLProtectionListener` beans |`micronaut.graphql.tools.protection.max-depth`, `max-complexity`, `max-depth-observe-only`, `max-complexity-observe-only` (see <<protection,Protection>>)
+|The limit on the size of a document, in tokens |`micronaut.graphql.tools.protection.max-tokens`
 |The limit on the number of fragment definitions of a document |`micronaut.graphql.tools.protection.max-fragments`
 |The parsed-document cache |`micronaut.graphql.tools.protection.document-cache-size`
 |The introspection switch |`micronaut.graphql.tools.protection.introspection`

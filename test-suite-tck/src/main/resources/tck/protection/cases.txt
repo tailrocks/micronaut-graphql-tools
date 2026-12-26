@@ -3,6 +3,8 @@ depth-over-limit
 complexity-over-limit
 fragments-at-limit
 fragments-over-limit
+tokens-at-limit
+tokens-over-limit
 repeated-query-text
 introspection-disabled
 typename-still-works
