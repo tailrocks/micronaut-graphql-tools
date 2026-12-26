@@ -23,10 +23,15 @@ import graphql.GraphQL
 import graphql.analysis.FieldComplexityCalculator
 import graphql.analysis.FieldComplexityEnvironment
 import graphql.execution.instrumentation.SimplePerformantInstrumentation
+import graphql.language.OperationDefinition
+import io.micronaut.context.annotation.Value
+import io.micronaut.core.annotation.Order
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import io.micronaut.graphql.tools.internal.protection.ObserveOnlyLimits
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
@@ -50,6 +55,7 @@ class ProtectionMeasurementSpec extends AbstractSpec {
         MEASURED.clear()
         REJECTED.clear()
         LATE.clear()
+        Recorder.RAW.clear()
     }
 
     @Language('GraphQL')
@@ -113,6 +119,18 @@ type Node {
         MEASURED[0][0] instanceof ExecutionInput
         (MEASURED[0][0] as ExecutionInput).query == 'query Books { node { child { name } } }'
         REJECTED.isEmpty()
+    }
+
+    void "the measurement says that an operation is a mutation"() {
+        given:
+        startContext(SCHEMA + 'type Mutation { touch: String }', SPEC_NAME, ['spec.listener': true, 'spec.mutation': true])
+
+        when:
+        def result = executeQuery('mutation Touch { touch }')
+
+        then:
+        result.errors.isEmpty()
+        Recorder.RAW*.operationType() == [OperationDefinition.Operation.MUTATION]
     }
 
     void "an operation that fails validation is not measured"() {
@@ -226,6 +244,87 @@ type Node {
         detachObserved(appender)
     }
 
+    void "the measurement says the limits, which of them it exceeds and whether they only observe, with #mode fragments"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['spec.listener'                                        : true,
+                                         'micronaut.graphql.tools.protection.count-fragments'    : mode,
+                                         'micronaut.graphql.tools.protection.max-depth'          : 2,
+                                         'micronaut.graphql.tools.protection.max-complexity'     : 3,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true])
+
+        when:
+        def over = executeQuery('query Over { node { child { name } a: name } }')
+
+        then: 'one call, although both limits are over'
+        over.errors.size() == 1
+        Recorder.RAW.size() == 1
+        with(Recorder.RAW[0]) {
+            operationName() == 'Over'
+            operationType() == OperationDefinition.Operation.QUERY
+            executionInput().query.startsWith('query Over')
+            !toString().contains('query Over')
+            [depth(), complexity()] == [3, 4]
+            [maxDepth(), maxComplexity()] == [2, 3]
+            depthExceeded() && complexityExceeded()
+            depthObserveOnly() && !complexityObserveOnly()
+        }
+
+        where:
+        mode << ['expanded', 'deduplicated']
+    }
+
+    void "a limit that is not set is not reported, and neither exceeded nor observe-only, with #mode fragments"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['spec.listener'                                        : true,
+                                         'micronaut.graphql.tools.protection.count-fragments'    : mode,
+                                         'micronaut.graphql.tools.protection.max-depth-observe-only': true])
+
+        when:
+        def result = executeQuery('{ node { name } }')
+
+        then:
+        result.errors.isEmpty()
+        with(Recorder.RAW[0]) {
+            operationName() == null
+            maxDepth() == null && maxComplexity() == null
+            !depthExceeded() && !complexityExceeded()
+            !depthObserveOnly() && !complexityObserveOnly()
+        }
+
+        where:
+        mode << ['expanded', 'deduplicated']
+    }
+
+    void "a listener that throws a checked exception does not change the answer"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['spec.listener': true, 'spec.checked': true])
+
+        when:
+        def result = executeQuery('{ node { name } }')
+
+        then:
+        result.errors.isEmpty()
+        result.data == [node: [name: 'root']]
+        MEASURED.size() == 1
+    }
+
+    @Unroll
+    void "a listener that throws #failure.simpleName does not change the answer, and the listeners after it are called"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, ['spec.listener': true, 'spec.error': failure.name])
+
+        when:
+        def result = executeQuery('{ node { name } }')
+
+        then:
+        result.errors.isEmpty()
+        result.data == [node: [name: 'root']]
+        MEASURED.size() == 1
+
+        where:
+        failure << [AssertionError, NoClassDefFoundError]
+    }
+
     void "without a listener bean and with max-fragments 0 the library adds no instrumentation"() {
         given:
         startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.protection.max-fragments': 0])
@@ -329,9 +428,9 @@ type Node {
         when:
         def results = (1..3).collect { executeQuery('{ node { name } }') }
 
-        then: 'the operations run, the listener is not called, and the failure is logged once, with its stack trace'
+        then: 'the operations run, the listener gets no complexity, and the failure is logged once, with its stack trace'
         results.every { it.errors.isEmpty() }
-        MEASURED.isEmpty()
+        MEASURED*.drop(2) == [[2, null]] * 3
         appender.list.size() == 1
         appender.list[0].throwableProxy.message == 'broken calculator'
 
@@ -371,16 +470,22 @@ type Node {
     @Requires(property = 'spec.name', value = SPEC_NAME)
     @Requires(property = 'spec.listener')
     static class Recorder implements GraphQLProtectionListener {
-        @Override
-        void measured(ExecutionInput input, String operationName, int depth, long complexity) {
-            MEASURED << [input, operationName, depth, complexity]
-            LATE << 'measured'
-        }
+        static final List<GraphQLProtectionMeasurement> RAW = new CopyOnWriteArrayList<>()
 
         @Override
-        void rejected(ExecutionInput input, String operationName, String limit, int max) {
-            REJECTED << [input, operationName, limit, max]
-            LATE << 'rejected'
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            RAW << measurement
+            def input = measurement.executionInput()
+            MEASURED << [input, measurement.operationName(), measurement.depth(), measurement.complexity()]
+            LATE << 'measured'
+            if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
+                REJECTED << [input, measurement.operationName(), 'max-depth', measurement.maxDepth()]
+                LATE << 'rejected'
+            }
+            if (measurement.complexityExceeded() && !measurement.complexityObserveOnly()) {
+                REJECTED << [input, measurement.operationName(), 'max-complexity', measurement.maxComplexity()]
+                LATE << 'rejected'
+            }
         }
     }
 
@@ -389,13 +494,18 @@ type Node {
     @Requires(property = 'spec.throwing')
     static class Throwing implements GraphQLProtectionListener {
         @Override
-        void measured(ExecutionInput input, String operationName, int depth, long complexity) {
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
             throw new IllegalStateException('broken listener')
         }
+    }
 
+    @Singleton
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.checked')
+    static class ThrowingChecked implements GraphQLProtectionListener {
         @Override
-        void rejected(ExecutionInput input, String operationName, String limit, int max) {
-            throw new IllegalStateException('broken listener')
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            throw new IOException('broken listener')
         }
     }
 
@@ -431,6 +541,31 @@ type Node {
         @Override
         int calculate(FieldComplexityEnvironment environment, int childComplexity) {
             -5
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.mutation')
+    @GraphQLRootResolver
+    static class Mutation {
+        String touch() {
+            'touched'
+        }
+    }
+
+    @Singleton
+    @Order(-100)
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'spec.error')
+    static class ThrowingError implements GraphQLProtectionListener {
+        @Value('${spec.error}')
+        String failure
+
+        @Override
+        void onMeasured(GraphQLProtectionMeasurement measurement) {
+            throw failure == NoClassDefFoundError.name ? new NoClassDefFoundError('broken listener')
+                    : new AssertionError((Object) 'broken listener')
         }
     }
 

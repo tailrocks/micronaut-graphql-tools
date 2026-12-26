@@ -15,7 +15,7 @@
  */
 package example.protection
 
-import graphql.ExecutionInput
+import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
 import jakarta.inject.Singleton
@@ -30,14 +30,17 @@ class MeasurementLog implements GraphQLProtectionListener {
     private final List<String> recorded = new CopyOnWriteArrayList<>()
 
     @Override
-    void measured(ExecutionInput input, String operationName, int depth, long complexity) {
+    void onMeasured(GraphQLProtectionMeasurement measurement) {
         // record the numbers in a histogram; tag it with the name only when the names are bounded
-        recorded.add("measured ${operationName} depth=${depth} complexity=${complexity}".toString())
-    }
-
-    @Override
-    void rejected(ExecutionInput input, String operationName, String limit, int max) {
-        recorded.add("rejected ${operationName} ${limit}=${max}".toString())
+        String name = measurement.operationName()
+        recorded.add("measured ${name} depth=${measurement.depth()} complexity=${measurement.complexity()}".toString())
+        // an enforced limit that is exceeded rejects the operation
+        if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
+            recorded.add("rejected ${name} max-depth=${measurement.maxDepth()}".toString())
+        }
+        if (measurement.complexityExceeded() && !measurement.complexityObserveOnly()) {
+            recorded.add("rejected ${name} max-complexity=${measurement.maxComplexity()}".toString())
+        }
     }
     // end::listener[]
 

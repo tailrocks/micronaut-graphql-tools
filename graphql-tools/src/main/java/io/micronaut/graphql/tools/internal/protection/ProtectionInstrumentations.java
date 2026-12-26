@@ -30,7 +30,7 @@ import java.util.List;
  * The instrumentations of the {@code protection} limits. With {@code count-fragments: expanded} it is one,
  * {@link ExpandedLimits}. With {@code deduplicated} they are, in the order they run: the measurement for the
  * {@link GraphQLProtectionListener} beans (only when there is a bean), then the depth limit and the complexity limit
- * (each only when its limit is set). Without a listener bean the limits are {@link EnforcedLimits} and {@link ObserveOnlyLimits}.
+ * (each only when its limit is set). The limits are {@link EnforcedLimits} and {@link ObserveOnlyLimits}.
  */
 @Internal
 public final class ProtectionInstrumentations {
@@ -57,17 +57,16 @@ public final class ProtectionInstrumentations {
         }
         List<Instrumentation> instrumentations = new ArrayList<>(3);
         if (notify != null) {
-            instrumentations.add(notify.measuring(weights));
+            instrumentations.add(notify.measuring(protection, weights));
         }
         int maxDepth = protection.getMaxDepth();
         if (maxDepth > 0) {
-            instrumentations.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(maxDepth)
-                    : notify != null ? notify.depth(maxDepth) : EnforcedLimits.depth(maxDepth));
+            instrumentations.add(protection.isMaxDepthObserveOnly() ? ObserveOnlyLimits.depth(maxDepth) : EnforcedLimits.depth(maxDepth));
         }
         int maxComplexity = protection.getMaxComplexity();
         if (maxComplexity > 0) {
             instrumentations.add(protection.isMaxComplexityObserveOnly() ? ObserveOnlyLimits.complexity(maxComplexity, weights)
-                    : notify != null ? notify.complexity(maxComplexity, weights) : EnforcedLimits.complexity(maxComplexity, weights));
+                    : EnforcedLimits.complexity(maxComplexity, weights));
         }
         return instrumentations;
     }
