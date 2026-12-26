@@ -1,0 +1,1 @@
+* An upload whose file arrives after the headers of its request now runs in the propagated context of the request, like every other request: before, the operation did not have what the server filters had put there, such as the trace context and the logging context (MDC).

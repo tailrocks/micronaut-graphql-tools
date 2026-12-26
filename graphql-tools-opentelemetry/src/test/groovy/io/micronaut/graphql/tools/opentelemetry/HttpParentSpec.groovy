@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.opentelemetry
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
 import io.micronaut.runtime.server.EmbeddedServer
+import io.opentelemetry.api.trace.SpanKind
 import spock.util.concurrent.PollingConditions
 
 /** With the HTTP server integration of Micronaut Tracing, the request span is a child of the HTTP server span. */
@@ -47,6 +48,35 @@ class HttpParentSpec extends AbstractOpenTelemetrySpec {
 
         cleanup:
         client?.close()
+    }
+
+    void "the request span of an upload that arrives after its headers is a child of the HTTP server span"() {
+        given:
+        start('OpenTelemetryHttp', ['micronaut.server.port': -1, 'micronaut.graphql.tools.execution.executor': 'blocking'])
+        EmbeddedServer server = context.getBean(EmbeddedServer).start()
+        String body = '--b\r\nContent-Disposition: form-data; name="operations"\r\n\r\n{"query":"{traced}"}\r\n' +
+                '--b\r\nContent-Disposition: form-data; name="map"\r\n\r\n{}\r\n--b--\r\n'
+        String head = 'POST /graphql HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n' +
+                "Content-Type: multipart/form-data; boundary=b\r\nContent-Length: ${body.length()}\r\n\r\n"
+        Socket socket = new Socket('127.0.0.1', server.port)
+        socket.soTimeout = 20_000
+
+        when: 'the body is sent only when the server has started the span of the request'
+        socket.outputStream.write(head.getBytes('US-ASCII'))
+        new PollingConditions(timeout: 20, delay: 0.02).eventually { assert startedSpans.get() >= 1 }
+        socket.outputStream.write(body.getBytes('UTF-8'))
+        String response = socket.inputStream.getText('UTF-8')
+        new PollingConditions(timeout: 5, delay: 0.02).eventually { assert finished().size() >= 3 }
+        def request = finished().find { it.name == 'query' }
+        def http = finished().find { it.kind == SpanKind.SERVER }
+
+        then:
+        response.contains('traced')
+        request.parentSpanId == http.spanId
+        request.traceId == http.traceId
+
+        cleanup:
+        socket?.close()
     }
 
 }
