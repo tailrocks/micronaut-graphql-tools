@@ -1,4 +1,4 @@
-// Publishes the consumer modules to the GitHub Packages Maven registry of this repository (milestone and release candidate previews).
+// Publishes the consumer modules to the GitHub Packages Maven registry of this repository (milestones, release candidates and releases).
 //
 // The release workflow passes this file with `-I`, so the tagged source tree is built unchanged: the repository, the POM
 // metadata and the safety checks are added to the publications at publish time, and nothing in the build files has to exist
@@ -42,10 +42,11 @@ allprojects {
                 }
                 publications.withType<MavenPublication>().configureEach {
                     pom {
-                        // The repository is the source of truth for a pre-release preview: the module is not an official
-                        // Micronaut module until the Foundation contribution.
+                        // The repository is the source of truth for these packages: the module is not an official Micronaut
+                        // module until the Foundation contribution. Only a version with a suffix (-M<n>, -RC<n>) is a preview.
+                        val preview = if ("-" in project.version.toString()) "pre-release preview " else ""
                         description.set("${project.description ?: project.findProperty("projectDesc") ?: name.get()} " +
-                                "(pre-release preview from github.com/tailrocks/micronaut-graphql-tools; not an official Micronaut Foundation release)")
+                                "(${preview}from github.com/tailrocks/micronaut-graphql-tools; not an official Micronaut Foundation release)")
                         url.set(repositoryUrl)
                         scm {
                             connection.set("scm:git:https://github.com/tailrocks/micronaut-graphql-tools.git")
