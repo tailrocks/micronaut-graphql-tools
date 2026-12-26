@@ -317,7 +317,10 @@ final class ContextualBatchLoaders {
                             return loaded;
                         }
                         Map<Object, Object> byKey = new HashMap<>();
-                        loaded.forEach((key, value) -> byKey.put(wrap(partition, key), value));
+                        // asked key by key, so that the lookup rules of the map of the batch function hold, as without a partition
+                        for (Object key : owned) {
+                            byKey.put(wrap(partition, key), loaded.get(key));
+                        }
                         return byKey;
                     });
                 });
