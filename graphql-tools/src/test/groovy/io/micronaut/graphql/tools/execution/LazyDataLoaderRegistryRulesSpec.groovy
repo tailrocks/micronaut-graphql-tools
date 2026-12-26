@@ -35,7 +35,9 @@ import spock.lang.PendingFeature
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -124,6 +126,68 @@ type Author {
 
         then: 'the lookup still returns the bean loader that serves the book field'
         loaded.get(5, TimeUnit.SECONDS) == 'book-k'
+    }
+
+    void "the function of computeIfAbsent runs while another thread makes the first use of a loader bean"() {
+        given: 'a registry whose bean loader was not used yet, and a name that shares a bin of its map with that loader'
+        startContext(SCHEMA, SPEC)
+        invoke('{ hello(prefix: "a") }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+        Closure<Integer> bin = { String name -> (name.hashCode() ^ (name.hashCode() >>> 16)) & 15 }
+        String name = (0..1000).collect { 'other' + it }.find { bin(it) == bin('bookLoader') }
+        AtomicBoolean finished = new AtomicBoolean()
+
+        when: 'the function waits for a thread that uses the bean loader'
+        def computed = registry.computeIfAbsent(name, { String key ->
+            Thread first = Thread.startDaemon { registry.getDataLoader('bookLoader') }
+            first.join(5000)
+            finished.set(!first.alive)
+            DataLoaderFactory.newDataLoader({ List<String> keys -> CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>)
+        })
+
+        then:
+        finished.get()
+        computed != null
+        registry.getDataLoader(name) != null
+    }
+
+    void "computeIfAbsent does not replace a loader that another thread registers under the name at the same time"() {
+        given:
+        startContext(SCHEMA, SPEC)
+        invoke('{ hello(prefix: "a") }')
+        DataLoaderRegistry registry = REGISTRIES.last()
+        def batch = { List<String> keys -> CompletableFuture.completedFuture(keys) } as BatchLoader<String, String>
+        // the registering thread starts at another moment of the call each time
+        int rounds = 20_000
+        def lost = new AtomicInteger()
+        def round = new CyclicBarrier(2)
+        DataLoader[] own = (0..<rounds).collect { DataLoaderFactory.newDataLoader(batch) } as DataLoader[]
+        DataLoader[] made = (0..<rounds).collect { DataLoaderFactory.newDataLoader(batch) } as DataLoader[]
+
+        when:
+        def registering = CompletableFuture.runAsync {
+            for (int i = 0; i < rounds; i++) {
+                round.await(10, TimeUnit.SECONDS)
+                for (int spin = 0; spin < i % 200; spin++) {
+                    Thread.onSpinWait()
+                }
+                registry.register('raced' + i, own[i])
+            }
+        }
+        for (int i = 0; i < rounds; i++) {
+            DataLoader mine = made[i]
+            round.await(10, TimeUnit.SECONDS)
+            registry.computeIfAbsent('raced' + i, { String key -> mine })
+        }
+        registering.get(30, TimeUnit.SECONDS)
+        for (int i = 0; i < rounds; i++) {
+            if (registry.getDataLoader('raced' + i).is(made[i])) {
+                lost.incrementAndGet()
+            }
+        }
+
+        then: 'register always wins: it replaces the computed loader, or was there first'
+        lost.get() == 0
     }
 
     // ---- the resolvers and the beans
