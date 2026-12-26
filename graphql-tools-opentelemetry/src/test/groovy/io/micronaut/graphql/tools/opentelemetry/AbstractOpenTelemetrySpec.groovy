@@ -45,6 +45,9 @@ schema {
 
 type Query {
   hello: String
+  held: String
+  pending: String
+  nested: String
   broken: String
   book: Book
   loaded: String
@@ -54,6 +57,7 @@ type Query {
   tracedOnExecutor: String
   tagged(value: String): String
   outOfMemory: String
+  heldThenOutOfMemory: String
   later: Book
 }
 
