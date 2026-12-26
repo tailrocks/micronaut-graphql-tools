@@ -1,0 +1,24 @@
+{
+  "data": {
+    "__type": {
+      "description": "The shelf.\n\nTwo paragraphs.",
+      "fields": [
+        {
+          "name": "name",
+          "description": "The name of the shelf.\n  An indented line.",
+          "args": [
+            {
+              "name": "prefix",
+              "description": "The prefix."
+            }
+          ]
+        },
+        {
+          "name": "tag",
+          "description": "A string description wins.",
+          "args": []
+        }
+      ]
+    }
+  }
+}

@@ -23,8 +23,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// The runtime always serves "#" comments as descriptions; there is no setting for it. The schema goes through the loader and
-// the generator defaults that the runtime binder uses.
+// The runtime serves "#" comments as descriptions as graphql-java reads them, the default `raw` of
+// micronaut.graphql.tools.schema.comment-descriptions (the TCK scenario comment-descriptions covers `trimmed`). The schema goes
+// through the loader and the generator defaults that the runtime binder uses.
 class CommentsAsDescriptionsTest {
 
     private val q = "\"\"\""

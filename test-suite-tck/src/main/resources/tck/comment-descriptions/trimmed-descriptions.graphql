@@ -1,0 +1,13 @@
+{
+  __type(name: "CommentShelf") {
+    description
+    fields {
+      name
+      description
+      args {
+        name
+        description
+      }
+    }
+  }
+}

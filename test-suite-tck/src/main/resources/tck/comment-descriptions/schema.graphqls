@@ -1,0 +1,20 @@
+extend type Query {
+  commentShelf: CommentShelf
+}
+
+## internal marker
+# The shelf.
+#
+# Two paragraphs.
+type CommentShelf {
+  ## internal marker
+  #  The name of the shelf.
+  #    An indented line.
+  name(
+    # The prefix.
+    prefix: String
+  ): String
+  """A string description wins."""
+  # ignored
+  tag: String
+}

@@ -161,7 +161,8 @@ import java.util.Objects;
  *                               {@code **}{@code /*.graphqls} and {@code **}{@code /*.graphql}.
  * @param excludes               the globs that remove schema files from the selection. Default empty.
  * @param commentsAsDescriptions whether {@code #} comments before a definition are its description. Default {@code false}. The runtime
- *                               always serves such comments as descriptions, so {@code true} makes the generated docs match it.
+ *                               serves such comments as descriptions unless {@code micronaut.graphql.tools.schema.comment-descriptions}
+ *                               is {@code none}, so {@code true} makes the generated docs carry the text that the default {@code raw} serves.
  * @param operationIncludes      the globs that select the operation documents of client mode, relative to the directory that holds
  *                               them. Default {@code **}{@code /*.graphql}. It applies to a directory only; documents that the caller
  *                               gives as files or as text are used as given.
