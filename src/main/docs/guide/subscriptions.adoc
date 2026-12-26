@@ -71,7 +71,7 @@ The adapter needs `org.jetbrains.kotlinx:kotlinx-coroutines-reactive` on the cla
 
 == Accepting a connection
 
-A browser cannot set a header on a WebSocket, so clients put the token in the `payload` of the `connection_init` message. A api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] bean (package `io.micronaut.graphql.tools.websocket`) sees that payload and the HTTP request that upgraded the connection (api:io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest[] is a record: `payload()` and `httpRequest()`), and answers with api:io.micronaut.graphql.tools.websocket.GraphQLConnectionResult[]:
+A browser cannot set a header on a WebSocket, so clients put the token in the `payload` of the `connection_init` message. A api:io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor[] bean (package `io.micronaut.graphql.tools.websocket`) sees that payload and the HTTP request that upgraded the connection (api:io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest[] is a record: `payload()` and `httpRequest()`; experimental, see <<experimentalTypes,Types that are marked `@Experimental`>>), and answers with api:io.micronaut.graphql.tools.websocket.GraphQLConnectionResult[]:
 
 * `accept()` or `accept(attributes)` acknowledges the connection. The attributes (the user that the token names, for example) belong to the connection and are given to every operation of it, as the connection attributes of the execution.
 * `reject()` closes the connection with `4403` and the reason `Forbidden`; `reject(code, reason)` picks a code between `4000` and `4999` and a reason.
