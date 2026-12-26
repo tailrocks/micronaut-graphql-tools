@@ -188,8 +188,8 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
                 DataLoader<?, ?> made = mappingFunction.apply(key);
                 existing = find(key);
                 if (existing == null && made != null) {
-                    super.register(key, made);
-                    existing = super.getDataLoader(key);
+                    // one step, so that a loader that another thread registers now is not replaced
+                    existing = super.computeIfAbsent(key, name -> made);
                 }
             }
             return (DataLoader<K, V>) existing;
