@@ -97,7 +97,7 @@ public interface BookClient {
 
 == The exceptions
 
-* api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[] is the base class, with a `getCode()` (the `code` property in Groovy and Kotlin). It is thrown for a failure of the client itself: `decode-error`, `no-data`, `blocking-on-event-loop`, `missing-operation` and `unsupported-signature`.
+* api:io.micronaut.graphql.tools.client.exceptions.GraphQLClientException[] is the base class, with a `getCode()` (the `code` property in Groovy and Kotlin). It is thrown for a failure of the client itself: `decode-error`, `no-data`, `blocking-on-event-loop`, `missing-operation`, `unsupported-signature` and `upload-error`.
 * api:io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException[] (`graphql-errors`) is thrown when the server answered with GraphQL errors and you asked for the data. `getErrors()` lists them and `getResponse()` is the whole response.
 * api:io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException[] (`transport-error` and `transport-timeout`) is thrown when the call failed below GraphQL. `getStatus()` is the HTTP status or `-1`, `getHeaders()` the response headers, `getBody()` the start of the response body, `isTimeout()` tells a timeout and `getCause()` is the underlying failure.
 
@@ -118,6 +118,8 @@ A declarative method that returns the payload behaves like `dataOrThrow()`. A me
 A schema can model an expected failure as a field of the result, usually a union. The client reads it like any other data: the result type is a sealed interface, chosen by `__typename`, and a `switch` handles each failure. This does not involve the `errors` list of the response:
 
 snippet::example.client.DeclarativeClientTest[project-base="test-suite", source="serdeTest", tags="union", indent="0"]
+
+In Java, the `switch` over the types needs Java 21; on Java 17 use `instanceof`.
 
 == Transport failures and retries
 

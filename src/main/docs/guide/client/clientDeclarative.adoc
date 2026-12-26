@@ -133,6 +133,8 @@ snippet::example.client.ExampleClient[project-base="test-suite", source="serdeTe
 
 snippet::example.client.DeclarativeClientTest[project-base="test-suite", source="serdeTest", tags="union", indent="0"]
 
+In Java, the `switch` over the types needs Java 21; on Java 17 use `instanceof`.
+
 == What the client sends
 
 The request is the one of the <<clientLowLevel,low-level client>>: POST with the compiled document, the operation name and the variables, or, for `@GraphQLOperation(method = GET)`, a GET with the parameters in the URL. The request attributes `graphql.operation.name` and `graphql.operation.type` are set for the filters. The responses are classified as <<clientResponses,the Errors page>> says.

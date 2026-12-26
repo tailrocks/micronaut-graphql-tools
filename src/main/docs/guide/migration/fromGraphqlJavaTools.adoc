@@ -124,7 +124,7 @@ The binding reads the classes behind object types through their bean introspecti
 * A class you write must be introspected (`@Introspected` or `@GraphQLType`). A Kotlin data class needs the same and nothing else.
 * A class that cannot carry an annotation, such as a generated class or a class of a library, is listed in `@GraphQLModels`. See <<models,Model Classes>>.
 * A class that nothing introspects fails the startup with `[class-not-introspected]`, and the message names the class and the field.
-* The class of an interface or union member that no field returns comes from the dictionary, from `@GraphQLType(name)` or from `type-class-convention`. See <<typeSystem,Type System>>.
+* The class of an object type that is a member of a union or implements an interface, and that no field returns, comes from the dictionary, from `@GraphQLType(name)` or from `type-class-convention`. See <<typeSystem,Type System>>.
 
 A `Map` as the source of an object type is a gap, see below.
 

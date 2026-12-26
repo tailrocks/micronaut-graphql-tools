@@ -31,7 +31,7 @@ Two modules are optional. `micronaut-retry` adds `@Retryable` for the <<clientEr
 * <<clientConfiguration,Configuration>>: the service id, the endpoint, the HTTP client keys and the build options.
 * <<clientSecurity,Security>>: headers, cookies, filters and sessions.
 * <<clientTesting,Testing>>: tests with `@MicronautTest`, a recording stub and `@MockBean`.
-* <<clientNative,Native Image>>: why the client needs no reflection, and what is verified.
+* <<clientNative,Native Image>>: why the client needs no configuration, and what is verified.
 
 == The public API
 
