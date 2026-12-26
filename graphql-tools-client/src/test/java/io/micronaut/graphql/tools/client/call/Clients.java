@@ -57,4 +57,8 @@ public class Clients {
     @Inject
     @GraphQLClient(id = "stub", endpoint = "/api/graphql")
     public GraphQLHttpClient nested;
+
+    @Inject
+    @GraphQLClient(id = "stub", endpoint = "/api/graphql?tenant=a")
+    public GraphQLHttpClient queried;
 }

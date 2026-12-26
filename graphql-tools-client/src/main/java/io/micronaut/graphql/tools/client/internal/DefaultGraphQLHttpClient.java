@@ -453,7 +453,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         requireHttp(type);
         MutableHttpRequest<?> http;
         if (request.getHttpMethod() == HttpMethod.GET) {
-            http = get(endpoint + queryString(request.getDocument(), request.getOperationName(), json(request.getVariables()),
+            http = get(queryUri(request.getDocument(), request.getOperationName(), json(request.getVariables()),
                     json(request.getExtensions())));
         } else {
             http = post(() -> codec.encode(request));
@@ -465,7 +465,7 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         requireHttp(request.operationType());
         MutableHttpRequest<?> http;
         if (request.httpMethod() == HttpMethod.GET) {
-            http = get(endpoint + queryString(request.document(), request.operationName(),
+            http = get(queryUri(request.document(), request.operationName(),
                     request.variableNames().length == 0 ? null : codec.encodeVariables(request), null));
         } else {
             http = post(() -> codec.encode(request));
@@ -542,8 +542,10 @@ public class DefaultGraphQLHttpClient implements GraphQLHttpClient {
         return value.isEmpty() ? null : codec.encodeValue(value);
     }
 
-    private static String queryString(String document, @Nullable String operationName, @Nullable String variables, @Nullable String extensions) {
-        StringBuilder query = new StringBuilder(document.length() + 32).append("?query=");
+    private String queryUri(String document, @Nullable String operationName, @Nullable String variables, @Nullable String extensions) {
+        // the endpoint may have a query string of its own, which the parameters are added to
+        StringBuilder query = new StringBuilder(endpoint.length() + document.length() + 32).append(endpoint)
+                .append(endpoint.indexOf('?') < 0 ? '?' : '&').append("query=");
         encode(query, document);
         if (operationName != null) {
             encode(query.append("&operationName="), operationName);
