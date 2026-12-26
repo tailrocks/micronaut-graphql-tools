@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.codegen;
 
+import io.micronaut.graphql.tools.codegen.internal.BeanAccessors;
+import io.micronaut.graphql.tools.codegen.internal.GroovyProperties;
 import io.micronaut.graphql.tools.codegen.ir.AbstractType;
 import io.micronaut.graphql.tools.codegen.ir.Argument;
 import io.micronaut.graphql.tools.codegen.ir.ContractMethod;
@@ -41,6 +43,7 @@ import io.micronaut.sourcegen.javapoet.WildcardTypeName;
 
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -103,10 +106,13 @@ final class BindingIndexEmitter {
                         javaResolverCall(contract, method, javaTypes));
             }
         }
+        Map<String, AbstractType> abstracts = new HashMap<>();
+        ir.abstractTypes().forEach(it -> abstracts.put(it.names().qualifiedName(), it));
         for (ModelType model : ir.models()) {
             for (Field field : model.fields()) {
                 if (field.arguments().isEmpty()) {
-                    addJavaProperty(register, model.names(), field, options, javaModelAccessor(field.name(), options, groovy));
+                    addJavaProperty(register, model.names(), field, options, groovy && readAsProperty(field, model, abstracts, options)
+                            ? field.name() : javaModelAccessor(field.name(), options, groovy));
                 }
             }
         }
@@ -149,6 +155,18 @@ final class BindingIndexEmitter {
         ClassName ownerType = JavaTypes.className(owner);
         register.addStatement("registrar.property($S, $T.class, $S, true, $S, value -> value.$L)",
                 owner.sdlName() + "." + field.sdlName(), ownerType, field.name(), field.origin().toString(), accessor);
+    }
+
+    // the static compiler of Groovy finds no getX() for a property such as Upper or aB that has no getter of its own in the source;
+    // reading the property works. A field that is written under the name of its getter's property has that getter.
+    private static boolean readAsProperty(Field field, ModelType model, Map<String, AbstractType> abstracts, Options options) {
+        String name = field.name();
+        if (!Character.isUpperCase(name.charAt(0)) && !BeanAccessors.groovyWritesOtherGetter(name)) {
+            return false;
+        }
+        return name.equals(GroovyProperties.propertyName(name, field.directives(),
+                BeanAccessors.interfaceDirectives(name, model.implemented(), abstracts), options, true,
+                GroovyProperties.implementing(name, model.implemented(), abstracts)));
     }
 
     private static String javaModelAccessor(String name, Options options, boolean groovy) {
