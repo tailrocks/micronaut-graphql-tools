@@ -1,0 +1,1 @@
+* `FieldDescriptor` and `GraphQLConnectionRequest` are marked `@Experimental`: they are records that may get more components. Code that only calls their accessors needs no change. See <<experimentalTypes,Types that are marked `@Experimental`>>.
