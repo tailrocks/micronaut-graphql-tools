@@ -32,9 +32,13 @@ import java.util.Objects;
  * Use it as the declared type of a parameter of a declarative operation method, as a component of the variables record and of the
  * input records that the code generator writes, as a property of an input class of your own, or as the value of
  * {@link GraphQLRequest.Builder#variable(String, Object)}. The encoder leaves the key out for an omitted value at each of those
- * places, at any depth and in a list of input objects. A required position (a non-null type without a default value) is declared with
- * its own type and cannot be omitted. An omitted value that is not a variable or a property of an object, such as the element of a
- * list, has no key to leave out and is written as {@code null}.
+ * places, at any depth and in a list of input objects. It also leaves out the entry of a map whose value is omitted, when the map is
+ * a variable of a declarative method or of a {@link GraphQLRequest}, inside a map or a collection of one, or held by an
+ * {@code InputValue}. A map that is a property of a class, such as a required variable of a generated operation, a required
+ * property of a generated input or a property of a class of your own, is written by Micronaut Serialization, which writes such an
+ * entry as {@code null}. A required position (a non-null type without a default value) is declared with its own
+ * type and cannot be omitted. An omitted value that has no key to leave out, such as the element of a list, is written as
+ * {@code null}.
  *
  * <p>When Micronaut Serialization reads a generated input or variables record, a missing property becomes {@link #omitted()}, an
  * explicit JSON {@code null} becomes {@link #nullValue()}, and a non-null value becomes {@link #of(Object)}.

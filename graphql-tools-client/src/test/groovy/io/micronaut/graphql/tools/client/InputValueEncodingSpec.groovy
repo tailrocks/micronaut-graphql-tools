@@ -133,6 +133,39 @@ class InputValueEncodingSpec extends Specification {
         new String(codec.encode(request), StandardCharsets.UTF_8) == '{"query":"query Q { q }","variables":{"b":null,"c":"x","f":{"pages":1}}}'
     }
 
+    def "an omitted value of a map has no key, at any depth, in the body and in the parameters of a URL"() {
+        given:
+        def map = [a: InputValue.omitted(), b: InputValue.nullValue(), c: InputValue.of(1), d: null]
+        def request = GraphQLRequest.builder().document('query Q { q }')
+                .variable('v', map)
+                .variable('list', [map, InputValue.omitted()])
+                .variable('held', InputValue.of([inner: map]))
+                .extension('e', map)
+                .build()
+        def kept = '{"b":null,"c":1,"d":null}'
+        def variables = '{"v":' + kept + ',"list":[' + kept + ',null],"held":{"inner":' + kept + '}}'
+
+        expect:
+        new String(codec.encode(request), StandardCharsets.UTF_8) ==
+                '{"query":"query Q { q }","variables":' + variables + ',"extensions":{"e":' + kept + '}}'
+        codec.encodeValue(request.variables) == variables
+        map.keySet() as List == ['a', 'b', 'c', 'd']
+    }
+
+    def "an omitted value of a map that a declarative method or an input object holds has no key"() {
+        given:
+        def map = [a: InputValue.omitted(), c: InputValue.of(1)]
+        def names = ['v', 'held', 'bean'] as String[]
+        def types = [Argument.mapOf(String, Object), Argument.of(InputValue, Argument.mapOf(String, Object)), Argument.of(Models.Open)] as Argument<?>[]
+        def values = [map, InputValue.of(map), new Models.Open(InputValue.of([inner: [map]]))] as Object[]
+        def request = new OperationRequest('q', null, OperationType.QUERY, HttpMethod.POST, names, types, values, Argument.of(Map))
+        def variables = '{"v":{"c":1},"held":{"c":1},"bean":{"value":{"inner":[{"c":1}]}}}'
+
+        expect:
+        new String(codec.encode(request), StandardCharsets.UTF_8) == '{"query":"q","variables":' + variables + '}'
+        codec.encodeVariables(request) == variables
+    }
+
     def "a value of an InputValue is the type that its argument declares, and an explicit null is not a default"() {
         expect:
         InputValue.omitted().omitted
