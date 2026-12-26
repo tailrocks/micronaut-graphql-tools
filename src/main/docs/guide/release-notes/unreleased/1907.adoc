@@ -1,0 +1,1 @@
+* An `Error` that a synchronous resolver method throws, such as a `StackOverflowError` or an `AssertionError`, is now an error of its field, as for an asynchronous resolver: before, the whole request failed. A `GraphQLError` exception without a message keeps its code and extensions and gets the message `Internal server error`.

@@ -15,11 +15,13 @@
  */
 package io.micronaut.graphql.tools.gradle;
 
+import io.micronaut.graphql.tools.gradle.internal.InputRoots;
 import io.micronaut.graphql.tools.gradle.internal.PathValidation;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.provider.ListProperty;
@@ -51,8 +53,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Generates sources from the schema files of one {@link CodegenSpec}, and in client mode from its operation documents. The task is
@@ -68,6 +73,12 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
     static final String LABEL_SEPARATOR = "\n";
 
     private static final String MAPPINGS_PATH = "META-INF/micronaut-graphql-tools/type-mappings.properties";
+
+    /** How many of the files that stay a warning names. */
+    private static final int NAMED_FILES = 20;
+
+    /** The schema and operation directories of the specs, which the action reads; see {@link InputRoots}. */
+    final InputRoots inputRoots = new InputRoots();
 
     /**
      * A refresh writes the reference directory, which is an input of the task and not an output. A cached result would skip that
@@ -303,11 +314,37 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
             throw new GradleException("The spec '" + spec + "' has language " + getOptions().get().getOrDefault("language", "") + ", but the plugin "
                     + plugin + " is not applied, so nothing compiles its output.");
         }
+        Map<String, String> protectedDirectories = new LinkedHashMap<>(inputRoots.paths(projectDirectory));
+        protectedDirectories.putAll(getProtectedDirectories().get());
+        // The producers of the task's own inputs have run, so these are known whatever else is not
+        protect(protectedDirectories, "the schema directory ", projectDirectory, getSchemaDirectories());
+        protect(protectedDirectories, "the operation directory ", projectDirectory, getOperationDirectories());
         PathValidation.verifyOwnDirectories(spec, projectDirectory, output, resources);
         PathValidation.verifyProjectDirectory(spec, projectDirectory, "output directory", "outputDirectory", output);
         PathValidation.verifyProjectDirectory(spec, projectDirectory, "resources directory", "resourcesDirectory", resources);
-        PathValidation.verifyDirectories(spec, projectDirectory, getProtectedDirectories().get(), "output directory", "outputDirectory", output);
-        PathValidation.verifyDirectories(spec, projectDirectory, getProtectedDirectories().get(), "resources directory", "resourcesDirectory", resources);
+        PathValidation.verifyDirectories(spec, projectDirectory, protectedDirectories, "output directory", "outputDirectory", output);
+        PathValidation.verifyDirectories(spec, projectDirectory, protectedDirectories, "resources directory", "resourcesDirectory", resources);
+    }
+
+    private static void protect(Map<String, String> protectedDirectories, String description, String projectDirectory,
+                                FileCollection directories) {
+        for (File directory : directories) {
+            String path = PathValidation.path(directory);
+            protectedDirectories.put(description + PathValidation.shown(projectDirectory, Path.of(path)), path);
+        }
+    }
+
+    private void deleteGenerated(File directory, String property) {
+        List<Path> kept = PathValidation.deleteGeneratedFiles(directory, "resourcesDirectory".equals(property));
+        if (!kept.isEmpty()) {
+            String names = kept.stream().limit(NAMED_FILES).map(file -> file.toString().replace('\\', '/'))
+                    .collect(Collectors.joining(", "));
+            if (kept.size() > NAMED_FILES) {
+                names += " and " + (kept.size() - NAMED_FILES) + " more";
+            }
+            getLogger().warn("{} holds files that the plugin did not write. They are kept: {}. Set {} to a directory that only the task "
+                    + "writes to.", directory, names, PathValidation.property(getSpecName().get(), property));
+        }
     }
 
     /** Recreates the output directory and runs the generator in an isolated worker. */
@@ -322,7 +359,8 @@ public abstract class GenerateGraphQLTask extends DefaultTask {
         File output = getOutputDirectory().get().getAsFile();
         File resources = getResourcesDirectory().get().getAsFile();
         verifyDirectories(output, resources);
-        getFileSystemOperations().delete(spec -> spec.delete(output, resources));
+        deleteGenerated(output, "outputDirectory");
+        deleteGenerated(resources, "resourcesDirectory");
         try {
             Files.createDirectories(output.toPath());
             Files.createDirectories(resources.toPath());

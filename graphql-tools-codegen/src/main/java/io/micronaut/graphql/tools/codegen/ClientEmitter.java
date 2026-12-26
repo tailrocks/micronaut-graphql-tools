@@ -317,10 +317,15 @@ final class ClientEmitter implements Emitter {
             spec.addAnnotation(SERIALIZABLE);
             boolean legacy = options.clientStyle() == ClientStyle.APOLLO_LEGACY;
             Set<String> taken = new HashSet<>();
+            boolean renamed = false;
             for (EnumValue value : type.values()) {
                 taken.add(value.name());
                 TypeSpec.Builder constant = legacy ? TypeSpec.anonymousClassBuilder("$S", value.sdlName()) : TypeSpec.anonymousClassBuilder("");
                 JavaEmitter.documentation(constant, value.docs());
+                if (!value.name().equals(value.sdlName())) {
+                    renamed = true;
+                    constant.addAnnotation(AnnotationSpec.builder(JSON_PROPERTY).addMember("value", "$S", value.sdlName()).build());
+                }
                 spec.addEnumConstant(value.name(), constant.build());
             }
             String unknown = legacy ? LEGACY_UNKNOWN : UNKNOWN;
@@ -331,7 +336,12 @@ final class ClientEmitter implements Emitter {
                     .addJavadoc("A value that this client does not know, such as one that the schema added after the code was generated.\n")
                     .addAnnotation(JSON_ENUM_DEFAULT).build());
             if (legacy) {
-                legacyMembers(spec, self, unknown);
+                // the field is private, and only its name gives way to a value of the same name
+                String raw = "rawValue";
+                while (taken.contains(raw)) {
+                    raw += "_";
+                }
+                legacyMembers(spec, self, unknown, raw);
             }
             ClassName fallback = self.nestedClass(FALLBACK);
             spec.addAnnotation(AnnotationSpec.builder(DESERIALIZABLE).addMember("using", "$T.class", fallback).build());
@@ -341,6 +351,11 @@ final class ClientEmitter implements Emitter {
                     .addParameter(DECODER, "decoder").addParameter(DECODER_CONTEXT, "context").addParameter(argument, "type");
             if (legacy) {
                 read.addStatement("return safeValueOf(decoder.decodeString())");
+            } else if (renamed) {
+                // a constant is not named like its value here, so each value is matched by the name of the schema
+                read.addCode("return switch (decoder.decodeString()) {\n$>");
+                type.values().forEach(value -> read.addCode("case $S -> $T.$L;\n", value.sdlName(), self, value.name()));
+                read.addCode("default -> $L;\n$<};\n", unknown);
             } else {
                 read.addStatement("$T name = decoder.decodeString()", String.class)
                         .beginControlFlow("for ($T constant : values())", self)
@@ -360,16 +375,16 @@ final class ClientEmitter implements Emitter {
         }
 
         // the legacy shapes of an enum: the value as the schema spells it, and the constant that a value of another schema version reads as
-        private void legacyMembers(TypeSpec.Builder spec, ClassName self, String unknown) {
-            spec.addField(FieldSpec.builder(String.class, "rawValue", Modifier.PRIVATE, Modifier.FINAL).build());
-            spec.addMethod(MethodSpec.constructorBuilder().addParameter(String.class, "rawValue").addStatement("this.rawValue = rawValue").build());
+        private void legacyMembers(TypeSpec.Builder spec, ClassName self, String unknown, String raw) {
+            spec.addField(FieldSpec.builder(String.class, raw, Modifier.PRIVATE, Modifier.FINAL).build());
+            spec.addMethod(MethodSpec.constructorBuilder().addParameter(String.class, "rawValue").addStatement("this.$N = rawValue", raw).build());
             spec.addMethod(MethodSpec.methodBuilder("rawValue").addModifiers(Modifier.PUBLIC).returns(String.class)
-                    .addJavadoc("The value as the schema spells it.\n").addStatement("return rawValue").build());
+                    .addJavadoc("The value as the schema spells it.\n").addStatement("return $N", raw).build());
             spec.addMethod(MethodSpec.methodBuilder("safeValueOf").addModifiers(Modifier.PUBLIC, Modifier.STATIC).returns(self)
                     .addParameter(String.class, "rawValue")
                     .addJavadoc("The constant of a value as the schema spells it, or {@link #$L} for a value that this client does not know.\n", unknown)
                     .beginControlFlow("for ($T constant : values())", self)
-                    .beginControlFlow("if (constant != $L && constant.rawValue.equals(rawValue))", unknown)
+                    .beginControlFlow("if (constant != $L && constant.$N.equals(rawValue))", unknown, raw)
                     .addStatement("return constant")
                     .endControlFlow()
                     .endControlFlow()
@@ -785,8 +800,7 @@ final class ClientEmitter implements Emitter {
                     operation.kind().name().toLowerCase(java.util.Locale.ROOT), names.sdlName());
             JavaEmitter.generated(spec, options);
             spec.addField(constant(String.class, "NAME", "$S", operation.names().sdlName(), "The name of the operation."));
-            spec.addField(constant(String.class, "DOCUMENT", "$S", operation.documentText(),
-                    "The document that is sent: the operation and the fragments it uses, with the field {@code __typename} added where a result needs it."));
+            spec.addField(documentConstant(operation.documentText()));
             spec.addField(constant(String.class, "HASH", "$S", operation.documentHash(), "The SHA-256 of the UTF-8 bytes of the document, as 64 hexadecimal digits."));
             spec.addField(constant(OPERATION_TYPE, "TYPE", "$T.$L", OPERATION_TYPE, operation.kind().name(), "The kind of the operation."));
             TypeRef payload = operation.result();
@@ -831,6 +845,15 @@ final class ClientEmitter implements Emitter {
             spec.addMethod(MethodSpec.methodBuilder("toString").addAnnotation(Override.class).addModifiers(Modifier.PUBLIC)
                     .returns(ClassName.get(String.class)).addStatement("return NAME + variables").build());
             return spec;
+        }
+
+        // JavaPoet breaks a $S literal at a line or paragraph separator, which leaves it open, so a document with one is spelled here;
+        // the string and therefore its hash are the same
+        private static FieldSpec documentConstant(String document) {
+            boolean separator = document.indexOf(0x2028) >= 0 || document.indexOf(0x2029) >= 0;
+            return constant(String.class, "DOCUMENT", separator ? "$L" : "$S",
+                    separator ? '"' + AnnotationTemplate.escape(document) + '"' : document,
+                    "The document that is sent: the operation and the fragments it uses, with the field {@code __typename} added where a result needs it.");
         }
 
         private static FieldSpec constant(java.lang.reflect.Type type, String name, String format, Object value, String doc) {

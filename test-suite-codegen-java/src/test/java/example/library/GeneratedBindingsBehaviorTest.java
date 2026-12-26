@@ -26,6 +26,8 @@ import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
 import io.micronaut.graphql.tools.manifest.BindingManifest;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -103,6 +105,17 @@ class GeneratedBindingsBehaviorTest {
     void aReplacedGeneratedContractBeanReceivesTheGeneratedCall() {
         try (ApplicationContext context = ApplicationContext.run(Map.of("test.generated-bindings.replaced-resolver", true))) {
             assertEquals("replacement", ((Map<?, ?>) data(context, "{ book(id: \"b1\") { title } }").get("book")).get("title"));
+        }
+    }
+
+    @Test
+    void anErrorThatTheGeneratedCallThrowsIsAnErrorOfItsField() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("test.generated-bindings.failing-resolver", true))) {
+            Map<String, Object> response = execute(context, "{ book(id: \"b1\") { title } }");
+            assertEquals(Collections.singletonMap("book", null), response.get("data"));
+            assertEquals(1, ((List<?>) response.get("errors")).size());
+            assertTrue(context.getBean(BindingManifest.class).getSelectedGeneratedBindingsProjection().stream()
+                    .anyMatch(line -> line.startsWith("Query.book -> root ; ")), "the generated call ran the resolver");
         }
     }
 
