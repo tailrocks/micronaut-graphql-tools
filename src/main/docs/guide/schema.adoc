@@ -4,6 +4,29 @@ Without a `TypeDefinitionRegistry` bean the library reads the schema files of `m
 
 The parser of the schema files uses the token limit of graphql-java's SDL parser, which is the largest `int`, so no file is refused. Set `micronaut.graphql.tools.schema.max-tokens` to a positive number to bound the size of every file read from the locations, for example when a schema comes from outside the application; unset, the default limit applies and nothing changes. The error for a file over the limit names the key, and a value that is not positive fails the startup. The compile-time checks and the code generator have their own settings, the processor option `micronaut.graphql.tools.processor.schema.max.tokens` and the generator option `schemaMaxTokens`; set all of them to the same value. The limit applies to the schema files only: the client operation documents and the client schemas keep their own limits.
 
+[[commentDescriptions]]
+== Comment descriptions
+
+A definition that has no `"""` description takes the `#` comment lines before it as its description, in introspection and in the exported files. `micronaut.graphql.tools.schema.comment-descriptions` sets how the lines are read:
+
+[cols="1,5", options="header"]
+|===
+|Value |Description of a definition that has no `"""` description
+
+|`raw` (default)
+|The comment lines as graphql-java reads them: the `#` of each line is removed and the rest stays as it is. The comment `# A book.` is the description ` A book.`, with the leading space. A line that starts with `##`, the spaces at the end of a line and the indentation stay, and a blank comment line (`#` alone, or `#` and spaces) discards every line above it.
+
+|`trimmed`
+|The comment lines as graphql-java-tools reads them, so the descriptions of a migrated schema stay the same (see <<migrationComments,Comment descriptions>>). A line that starts with `##` is dropped. The spaces at the end of each line are removed, then the indentation that the lines share is removed, so `# A book.` is the description `A book.`. A blank comment line stays as an empty line and discards nothing, except that a blank first line and a blank last line are removed, as Kotlin's `trimIndent` does. Whitespace is what Kotlin counts as whitespace, so a no-break space is trimmed too. When no text is left (every line is blank or starts with `##`), the definition has no description, where graphql-java-tools gives it the empty description.
+
+|`none`
+|The comment lines are not descriptions. A definition without a `"""` description has none.
+|===
+
+A `"""` description is the description of its definition in every mode, and it is never trimmed: the policy reads the comments of a definition that has no `"""` description only. It covers every definition that has a description in the schema: types, fields, arguments, input fields, enum values, directive definitions and their arguments, and the `schema` definition. Two cases have no comment description in any mode: the comment before an `extend type` (or another extension) is not the description of the type, though the comments of the members it adds are read, and a custom scalar takes its description from the `GraphQLScalarType` that the application registers, never from its definition.
+
+The policy is applied once, when the schema is built at startup. `trimmed` gives each definition its text before graphql-java builds the schema, and `raw` does nothing extra, so no mode costs anything on the path of a request. The key is read at startup only; the processor and the code generator do not read it. The generator option `commentsAsDescriptions` makes generated docs carry the comments as `raw` reads them (see <<codegen,Code Generation>>); with `trimmed`, the generated docs keep the whitespace that `trimmed` removes.
+
 == Export the bound schema
 
 The bound schema includes the type definitions, runtime resolver bindings and schema customizers of the application. The Gradle
@@ -18,7 +41,7 @@ The task writes `build/graphql-schema/schema.graphqls` and `build/graphql-schema
 definitions and their applications. The introspection file is the standard response object with the schema below `data.__schema`,
 with object keys and named entries in a stable order.
 
-The runtime always serves the `#` comment lines before a definition as descriptions: in introspection, and in these files as descriptions. A one-line description is written as a single-line string, and a multi-line description as a triple-quoted block string. There is no setting to turn it off. graphql-java keeps the text of each comment line as it is, so a line that starts with `##`, trailing spaces and indentation reach the description, which graphql-java-tools trims; the migration page shows how to trim them with a `GraphQLSchemaCustomizer` (see <<migrationComments,Comment descriptions>>). Set the generator option `commentsAsDescriptions` to `true` for the generated docs to carry the same text.
+The exported descriptions are the ones the bound schema serves in introspection, so the policy for comment descriptions (see <<commentDescriptions,Comment descriptions>>) shapes them too. A one-line description is written as a single-line string, and a multi-line description as a triple-quoted block string.
 
 The Maven plugin provides the `export-schema` goal in the `process-classes` phase. It writes the same files below
 `target/graphql-schema/`; set `micronaut.graphql.tools.schema.export.output.directory` to choose another output directory,
