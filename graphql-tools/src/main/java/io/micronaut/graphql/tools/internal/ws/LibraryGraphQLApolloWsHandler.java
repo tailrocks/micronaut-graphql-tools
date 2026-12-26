@@ -156,6 +156,11 @@ public class LibraryGraphQLApolloWsHandler {
             connectionError(session);
             return;
         }
+        if (parsed == null) {
+            LOG.warn("A message of the client is the JSON value null");
+            connectionError(session);
+            return;
+        }
         if (!(parsed.get("type") instanceof String type)) {
             LOG.warn("Type was null on operation message");
             connectionError(session);
