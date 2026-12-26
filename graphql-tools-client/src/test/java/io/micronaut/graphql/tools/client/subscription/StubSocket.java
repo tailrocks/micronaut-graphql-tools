@@ -55,6 +55,7 @@ public class StubSocket {
         public final CompletableFuture<Integer> closed = new CompletableFuture<>();
         public volatile Map<String, Object> init;
         public volatile String path;
+        public volatile String query;
         public volatile Map<String, String> headers = Map.of();
     }
 
@@ -100,6 +101,7 @@ public class StubSocket {
         Map<String, String> headers = new java.util.TreeMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(java.util.Locale.ROOT), String.join(",", values)));
         connection.headers = headers;
+        connection.query = request.getUri().getRawQuery();
         String label = headers.get(HANDSHAKE_LABEL);
         if (label != null) {
             // a handshake that names its connection registers it before any message, so a test can find a connection that sent nothing

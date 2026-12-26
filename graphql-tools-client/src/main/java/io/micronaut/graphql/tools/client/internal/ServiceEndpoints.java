@@ -128,7 +128,7 @@ public final class ServiceEndpoints {
 
     /**
      * Returns the path of the endpoint on the server, which the cookies of a session are matched against: the base path of the
-     * service and {@link #httpPath(AnnotationMetadata)}.
+     * service and {@link #httpPath(AnnotationMetadata)}, without its query string and fragment.
      *
      * @param metadata the annotation metadata of the client
      * @return the path, which starts with a slash
@@ -139,13 +139,13 @@ public final class ServiceEndpoints {
 
     /**
      * Returns the path of the handshake on the server, which the cookies of a session are matched against when it opens a WebSocket:
-     * the base path of the service and {@link #webSocketPath(AnnotationMetadata)}.
+     * the base path of the service and {@link #webSocketPath(AnnotationMetadata)}, without its query string and fragment.
      *
      * @param metadata the annotation metadata of the client
      * @return the path, which starts with a slash
      */
     public String serverWebSocketPath(AnnotationMetadata metadata) {
-        return join(basePath(id(metadata)), webSocketPath(metadata));
+        return withoutQuery(join(basePath(id(metadata)), webSocketPath(metadata)));
     }
 
     /**
@@ -157,7 +157,7 @@ public final class ServiceEndpoints {
      * @return the path, which starts with a slash
      */
     public String serverPath(String serviceIdOrUrl, @Nullable String endpoint) {
-        return join(basePath(serviceIdOrUrl), endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint);
+        return withoutQuery(join(basePath(serviceIdOrUrl), endpoint == null || endpoint.isEmpty() ? DEFAULT_ENDPOINT : endpoint));
     }
 
     private String basePath(String id) {
@@ -174,6 +174,14 @@ public final class ServiceEndpoints {
 
     private static String id(AnnotationMetadata metadata) {
         return metadata.stringValue(Client.class, "id").filter(value -> !value.isEmpty()).orElse("");
+    }
+
+    /**
+     * Cuts the query string and the fragment off a path: they are part of the address of a request, and no part of the path that a
+     * cookie is matched against.
+     */
+    private static String withoutQuery(String path) {
+        return path.split("[?#]", 2)[0];
     }
 
     /**

@@ -133,6 +133,19 @@ class SessionWebSocketSpec extends Specification {
         session.cookieHeader() == 'http=3; root=1; later=6'
     }
 
+    void "the cookies of the path of a WebSocket endpoint that has a query string are on the handshake"() {
+        given:
+        def session = clients.queriedHttp.newSession([Cookie.of('socket', '1', '/subscriptions')])
+        def label = label()
+
+        when:
+        collect(session.webSocket().subscribe(ticks(count: 1), [label: label]))
+
+        then:
+        StubSocket.connection(label).query == 'tenant=a'
+        StubSocket.connection(label).headers['cookie'] == 'socket=1'
+    }
+
     void "the cookies that a call stored are on the handshake, and the cookies that the session loses are not"() {
         given:
         def session = clients.stubHttp.newSession()
