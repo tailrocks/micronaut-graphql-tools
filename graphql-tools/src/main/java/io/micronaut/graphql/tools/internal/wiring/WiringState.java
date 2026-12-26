@@ -92,6 +92,8 @@ final class WiringState {
     // key: object type name, value: its wiring, registered once all its fields are bound (interface fields are bound
     // last, and graphql-java does not merge two wirings of one type the same way in every version)
     final Map<String, TypeRuntimeWiring.Builder> objectTypeWirings = new LinkedHashMap<>();
+    // key: object type name, value: the introspection of the class bound to it
+    final Map<String, BeanIntrospection<?>> objectTypeModels = new HashMap<>();
 
     final List<InterfaceField> unboundInterfaceFields = new ArrayList<>();
     final List<InterfaceField> interfaceResolverFields = new ArrayList<>();

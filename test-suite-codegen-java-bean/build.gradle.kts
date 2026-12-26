@@ -142,7 +142,7 @@ val generateRenamedModels = tasks.register<GenerateServerCode>("generateRenamedM
     resourcesDirectory.set(layout.buildDirectory.dir("generated/renamedModels/resources"))
     doFirst { cleanOutputs() }
 }
-// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the type guards the generated class only.
+// A guard directive on an object type, mapped to the Secured annotation: the models of the type-guard test (#1218); the annotation is on the generated class only.
 val generateTypeGuards = tasks.register<GenerateServerCode>("generateTypeGuards") {
     description = "Generates the models whose object type carries a mapped guard directive."
     schemaDirectory.set(rootProject.layout.projectDirectory.dir("config/codegen-suites/type-guards/generator"))

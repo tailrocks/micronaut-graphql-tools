@@ -1,4 +1,4 @@
-The `micronaut-graphql-tools-security` module integrates Micronaut Security: the `Authentication` of the request reaches the resolvers, `@Secured` guards resolver methods, and a hook sees the root fields of an operation after the document is parsed. The core library does not depend on Micronaut Security: its beans exist only when the application has it. It is available since 1.0.0-M4.
+The `micronaut-graphql-tools-security` module integrates Micronaut Security: the `Authentication` of the request reaches the resolvers, `@Secured` guards resolver methods and the types of the classes that the schema is bound to, and a hook sees the root fields of an operation after the document is parsed. The core library does not depend on Micronaut Security: its beans exist only when the application has it. It is available since 1.0.0-M4.
 
 == The module
 
@@ -22,7 +22,7 @@ snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", 
 
 == Secured resolver methods
 
-`@Secured` on a resolver method, or on the resolver class, guards the fields that it serves. When both have one, the method replaces the class, as on a controller: its values alone decide, and they can be stricter or more open than those of the class. An annotation of your own that carries `@Secured` is a rule too. A field with no rule at all is open to every caller who reaches the endpoint, while a controller refuses a route with no rule. An annotation of your own without `@Inherited` gives no rule when it is only on a parent class, on an interface or on a method that is overridden. The values are those of Micronaut Security:
+`@Secured` on a resolver method, or on the resolver class, guards the fields that it serves. When both have one, the method replaces the class, as on a controller: its values alone decide, and they can be stricter or more open than those of the class. A property or method of a model class is guarded in the same way, and so is every field of a type by a rule on its class, see <<typeRules,A rule on the class of a type>>. An annotation of your own that carries `@Secured` is a rule too. A field with no rule at all is open to every caller who reaches the endpoint, while a controller refuses a route with no rule. An annotation of your own without `@Inherited` gives no rule when it is only on a parent class, on an interface or on a method that is overridden. The values are those of Micronaut Security:
 
 [cols="2,5", options="header"]
 |===
@@ -40,15 +40,51 @@ snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", 
 annotationProcessor("io.micronaut.security:micronaut-security-annotations")
 ----
 
-A resolver field that carries `@RolesAllowed` or `@DenyAll`, on the member or on its class, itself or through an annotation of your own, and has no `@Secured` fails the start, with a message that names the member: without the mapping nothing would check the annotation. `@PermitAll` without the mapping does not fail the start, because it restricts nothing: a `@Secured` of the class then still applies to the member. The annotations of `javax.annotation.security` are not mapped, so use `@Secured` or the `jakarta` ones.
+A field that carries `@RolesAllowed` or `@DenyAll`, on the member, on its class or on the class of its type, itself or through an annotation of your own, and has no `@Secured` there fails the start, with a message that names the member: without the mapping nothing would check the annotation. `@PermitAll` without the mapping does not fail the start, because it restricts nothing: a `@Secured` of the class then still applies to the member. The annotations of `javax.annotation.security` are not mapped, so use `@Secured` or the `jakarta` ones.
 
 A rejected call does not run the resolver. The field is `null` and the response has an error of that field, whose `extensions.code` is `GraphQLSecurity.UNAUTHENTICATED_CODE` (`UNAUTHENTICATED`) for an anonymous request, and `GraphQLSecurity.FORBIDDEN_CODE` (`FORBIDDEN`) for an authenticated one that lacks the role or that no request may call. A secured field of a non-null type makes its parent `null`, as every field error does, so a field that anonymous clients may call next to guarded ones should be nullable in the schema where that matters.
 
 The decision is made once for each field, at startup, through the api:io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator[] of the library. A field without `@Secured`, and a field that allows anonymous callers, keeps the fetcher it had: nothing is added to its call, and the shortcuts that graphql-java has for trivial fetchers still apply. A secured field costs one context lookup and one set lookup. A call that passes allocates only the read-only view of the roles that `Authentication.getRoles()` of Micronaut Security returns: 72 bytes in the allocation benchmark, on the JDKs and graphql-java legs the build covers. An unsecured field allocates nothing more with the module installed than without it, and an allocation gate in the benchmarks fails the build if that changes.
 
+[[typeRules]]
+=== A rule on the class of a type
+
+A `@Secured` on the class that is bound to an object type guards every field of the type: the properties and record components, the methods of the class, and the fields that a type resolver serves. For each field the nearest rule decides alone, in this order:
+
+. the rule of the member that serves the field: the property or method of the class, or the method of the type resolver; a rule on another member, one that does not serve the field, is not heard,
+. the rule of the resolver class, for a field that a type resolver serves,
+. the rule of the class bound to the object type.
+
+`SecurityRule.IS_ANONYMOUS` is a rule like any other, so a member or a resolver class can open a field of a guarded type, and `@Secured` with an empty list of values admits nobody. In Kotlin write `@Secured(value = [])`: under KSP a method that carries `@Secured()` keeps the rule of its class. A rule that the class inherits from a superclass or an interface is a rule of the class. When two of its interfaces each have one, the one written last in the list of interfaces counts, so an open rule in the last interface opens the type: state the rule on the class itself in that case. A rule that an annotation of your own carries on the class also loses to a `@Secured` written on a superclass or an interface, as it does on a route: write `@Secured` on the class itself.
+
+Without the annotation processor that maps them, `@RolesAllowed` and `@DenyAll` are not inherited by a class. The start fails on one on a superclass or an interface of the bound class where that type is introspected and the class has no `@Secured` of its own. On a type without an introspection it is not seen, and neither is one on a member that is overridden without repeating it: map the annotations, or use `@Secured`. For a field that the resolver of a GraphQL interface serves, the class is that of the object type, not the Java interface. The root operation types have no class, so only the resolver rules apply to their fields.
+
+snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", tags="type-rule", indent="0"]
+
+The rule holds wherever the type is returned. A mutation such as a login that returns a guarded type runs for an anonymous caller, and its answer has an error on each field of the result that the caller may not read. A refused field of a non-null type makes its parent `null`. Return a payload type whose class has no rule, or put a rule that admits the caller on the fields that it needs.
+
+A type that is bound to a contract interface (see <<models,Models>>) is checked against the contract: the rules on the interface and on its members. A class declared as its implementation with `@GraphQLType(Contract.class)` is not what the type is bound to, so a rule of its own would not be heard. The start therefore fails when a rule of that class that may decide a field differs from what the contract asks for it:
+
+* The rule of the implementation class is compared with that of each field. A class rule that repeats that of the contract interface passes, also where a member of the contract has another one.
+* The rule of each member that may serve the field is compared too: a method with the same name and parameters (a type variable of the contract takes a narrower type), and each property or getter of the same name. A property and a method, or two properties, have the same name with or without `get`, `is` or a declared getter prefix: `name`, `getName` and `isName` stand for one another. The names that `@GraphQLField` gives do not count.
+* A class and members without a rule are accepted. A field that a type resolver serves takes only the rule of the implementation class, and not even that when the resolver method or its class has a rule.
+
+A class rule of an implementation that differs from the rule of a field stops the start even where its members state the rule of the contract: state the rules on the contract, and take the differing one off the implementation.
+
+`@RolesAllowed` or `@DenyAll` without the mapping on such a class, on one of these members, or on a type above such a class as described before, stops the start too.
+
+The rule of a class does not cover:
+
+* a type that is used as input: input values are bound without a check,
+* a class that a resolver returns at run time and that is neither the bound class nor declared for the contract: a subclass, an implementation without `@GraphQLType(Contract.class)`, or one declared for another interface. The rules are those of the class or contract that the type was bound to at startup,
+* a field that a `GraphQLCustomizer` or federation wires itself,
+* a Kotlin property that overrides a guarded one without an annotation of its own: declare `@get:Secured` again,
+* a class that is introspected without annotation metadata (`@Introspected(annotationMetadata = false)`): the module sees no rule on it,
+* in the check of an implementation of a contract, a member that the introspection of that class does not list: a method that overrides a contract method without `@GraphQLField` and is not a getter, and a getter that a record declares itself. State the rule on the contract.
+
 === Expressions are rejected
 
-Micronaut Security also reads `@Secured` values that are expressions, such as `@Secured("#{user.name == 'x'}")`, and evaluates them against the HTTP route of a request. A GraphQL field is served by one route for all fields, so the expression has no field to be about, and the module does not evaluate expressions. It does not treat them as role names either, because a check that never matches would hide the mistake. An application that starts with such a value on a resolver method fails at startup with a `ConfigurationException` whose message names the resolver method (the declaring class and the signature) and the coordinates of the field (for example `Query.secGated`) and says that the value is an expression value. Use the values of the table above, or decide in the resolver with `SecurityService`. The check runs only while the module is enabled.
+Micronaut Security also reads `@Secured` values that are expressions, such as `@Secured("#{user.name == 'x'}")`, and evaluates them against the HTTP route of a request. A GraphQL field is served by one route for all fields, so the expression has no field to be about, and the module does not evaluate expressions. It does not treat them as role names either, because a check that never matches would hide the mistake. An application that starts with such a value on a resolver method or on a class fails at startup with a `ConfigurationException` whose message names the resolver method (the declaring class and the signature) or the class, and the coordinates of the field (for example `Query.secGated`) and says that the value is an expression value. Use the values of the table above, or decide in the resolver with `SecurityService`. The check runs only while the module is enabled.
 
 === Roles and `RolesFinder`
 

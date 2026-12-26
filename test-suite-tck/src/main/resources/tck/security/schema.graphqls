@@ -19,6 +19,17 @@ extend type Query {
   secMe: SecMe!
   # the root fields that the hook saw for this operation
   secRoots: String!
+  # its class carries @Secured("ROLE_ADMIN"), which guards every field of the type
+  secRecord: SecRecord!
+}
+
+type SecRecord {
+  # a property without a rule of its own
+  code: String
+  # a type resolver field without a rule of its own
+  owner: String
+  # its own @Secured(isAnonymous()) replaces that of the class
+  label: String
 }
 
 type SecTouch {

@@ -1,0 +1,9 @@
+scalar Any
+
+extend type Query {
+  model: ArgumentDiffers
+}
+
+type ArgumentDiffers {
+  method(arg: Any!): String
+}
