@@ -113,6 +113,37 @@ class SchemaIndexFunctionalSpec extends PluginFunctionalSpec {
         project.resolve(INDEX).text == HEADER + 'graphql/extra.graphqls\ngraphql/schema.graphqls\n'
     }
 
+    def "schema files that another task writes into a resource directory are indexed, with the configuration cache #cache"() {
+        given:
+        settings()
+        nativeStub()
+        write('build.gradle.kts', indexed('id("org.graalvm.buildtools.native")', '''
+            codegen { packageName = "example"; schemaDirs.from(writeSchema.flatMap { it.out.map { directory -> directory.dir("graphql") } }) }
+        ''').replace('repositories {', '''
+            abstract class WriteSchema : DefaultTask() {
+                @get:OutputDirectory abstract val out: DirectoryProperty
+                @TaskAction fun write() {
+                    out.file("graphql/schema.graphqls").get().asFile.apply { parentFile.mkdirs(); writeText("type Query { a: String }") }
+                }
+            }
+            val writeSchema = tasks.register<WriteSchema>("writeSchema") { out.set(layout.buildDirectory.dir("written")) }
+            sourceSets.main { resources.srcDir(writeSchema.flatMap { it.out }) }
+            repositories {'''))
+        def arguments = ['processResources'] + (cache == 'on' ? [CONFIGURATION_CACHE] : [])
+
+        when:
+        build(CURRENT, *arguments)
+        def second = build(CURRENT, *arguments)
+
+        then:
+        project.resolve(INDEX).text == HEADER + 'graphql/schema.graphqls\n'
+        second.task(':graphqlSchemaIndex').outcome.name() == 'UP_TO_DATE'
+        !cacheProblems(second)
+
+        where:
+        cache << ['off', 'on']
+    }
+
     def "the configuration cache stores the task and reuses it"() {
         given:
         settings()

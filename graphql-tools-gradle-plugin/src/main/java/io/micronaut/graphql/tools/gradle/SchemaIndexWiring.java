@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.gradle.internal.WriteSchemaIndexTask;
 import org.gradle.api.Project;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
+import org.gradle.api.file.FileSystemLocation;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
@@ -26,6 +27,7 @@ import org.gradle.api.tasks.TaskProvider;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,25 +82,16 @@ final class SchemaIndexWiring {
         }
         Provider<Directory> outputDirectory = project.getLayout().getBuildDirectory().dir("generated/resources/graphqlSchemaIndex");
         FileCollection schemaDirs = GraphQLToolsPlugin.effectiveSchemaDirs(project, extension, extension.getCodegenSpecs().findByName(CodegenSpec.MAIN));
-        Path projectDirectory = project.getProjectDir().toPath().toAbsolutePath().normalize();
-        Provider<Map<String, String>> directories = project.provider(() -> {
+        // a schema directory can be the output of another task: the value of its elements carries that task, and the configuration
+        // cache stores it as it is, so this function holds only values that the cache can store
+        File projectDirectory = project.getProjectDir();
+        Provider<List<File>> resourceRoots = project.provider(() -> {
             // the resource roots without the index directory itself
             File own = outputDirectory.get().getAsFile();
-            List<Path> roots = main.getResources().getSrcDirs().stream()
-                    .filter(root -> !root.equals(own)).map(root -> root.toPath().toAbsolutePath().normalize()).toList();
-            Map<String, String> result = new LinkedHashMap<>();
-            for (File dir : schemaDirs.getFiles()) {
-                Path path = dir.toPath().toAbsolutePath().normalize();
-                for (Path root : roots) {
-                    if (path.startsWith(root)) {
-                        result.put(projectDirectory.relativize(path).toString().replace(File.separatorChar, '/'),
-                                root.relativize(path).toString().replace(File.separatorChar, '/'));
-                        break;
-                    }
-                }
-            }
-            return result;
+            return main.getResources().getSrcDirs().stream().filter(root -> !root.equals(own)).toList();
         });
+        Provider<Map<String, String>> directories = schemaDirs.getElements().zip(resourceRoots,
+                (elements, roots) -> resources(elements, roots, projectDirectory));
         TaskProvider<WriteSchemaIndexTask> task = project.getTasks().register(TASK_NAME, WriteSchemaIndexTask.class, index -> {
             index.setGroup("build");
             index.setDescription("Writes the index of the GraphQL schema files, which a native image reads instead of listing the classpath.");
@@ -107,5 +100,23 @@ final class SchemaIndexWiring {
             index.getOutputDirectory().set(outputDirectory);
         });
         main.getResources().srcDir(task.flatMap(WriteSchemaIndexTask::getOutputDirectory));
+    }
+
+    /** The schema directories below a resource root: the path in the project, and the path in the resource root. */
+    private static Map<String, String> resources(Collection<FileSystemLocation> schemaDirs, List<File> resourceRoots, File projectDirectory) {
+        Path project = projectDirectory.toPath().toAbsolutePath().normalize();
+        List<Path> roots = resourceRoots.stream().map(root -> root.toPath().toAbsolutePath().normalize()).toList();
+        Map<String, String> result = new LinkedHashMap<>();
+        for (FileSystemLocation schemaDir : schemaDirs) {
+            Path path = schemaDir.getAsFile().toPath().toAbsolutePath().normalize();
+            for (Path root : roots) {
+                if (path.startsWith(root)) {
+                    result.put(project.relativize(path).toString().replace(File.separatorChar, '/'),
+                            root.relativize(path).toString().replace(File.separatorChar, '/'));
+                    break;
+                }
+            }
+        }
+        return result;
     }
 }

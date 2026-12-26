@@ -76,25 +76,34 @@ final class CompileTimeWiring {
             if (ksp == null) {
                 return;
             }
+            // KSP keeps the options in a map that it reads when the configuration cache stores the task, so a directory that another
+            // task writes needs a value that carries that task. KSP does not track the files of an option, so the plugin does
+            project.getTasks().matching(task -> task.getName().startsWith("ksp") && task.getName().endsWith("Kotlin"))
+                    .configureEach(task -> track(task, dirs));
             try {
-                invoke(ksp, "arg", arguments(project, dirs, SchemaDirsArguments.Style.PLAIN));
-            } catch (MissingMethodException e) {
-                if (alreadyEvaluated) {
-                    invoke(ksp, "arg", SCHEMA_DIRS, dirs.getElements().map(elements ->
-                            joined(elements.stream().map(element -> element.getAsFile()).toList())));
-                } else {
-                    invoke(ksp, "arg", SCHEMA_DIRS, joined(dirs.getFiles()));
+                File moduleDir = project.getProjectDir();
+                invoke(ksp, "arg", SCHEMA_DIRS, dirs.getElements().map(elements ->
+                        joinedRelative(elements.stream().map(element -> element.getAsFile()).toList(), moduleDir)));
+            } catch (MissingMethodException noValueProvider) {
+                try {
+                    invoke(ksp, "arg", arguments(project, dirs, SchemaDirsArguments.Style.PLAIN));
+                } catch (MissingMethodException e) {
+                    if (alreadyEvaluated) {
+                        invoke(ksp, "arg", SCHEMA_DIRS, dirs.getElements().map(elements ->
+                                joined(elements.stream().map(element -> element.getAsFile()).toList())));
+                    } else {
+                        invoke(ksp, "arg", SCHEMA_DIRS, joined(dirs.getFiles()));
+                    }
+                    invoke(ksp, "arg", MODULE_DIR, project.getProjectDir().getAbsolutePath());
                 }
-                invoke(ksp, "arg", MODULE_DIR, project.getProjectDir().getAbsolutePath());
-                project.getTasks().matching(task -> task.getName().startsWith("ksp") && task.getName().endsWith("Kotlin"))
-                        .configureEach(task -> track(task, dirs));
             }
         }));
         whenDeclared(project, "kapt", () -> project.getPluginManager().withPlugin("org.jetbrains.kotlin.kapt", plugin ->
-                project.getTasks().matching(task -> task.getName().equals("kaptKotlin") || task.getName().equals("kaptGenerateStubsKotlin"))
+                project.getTasks().matching(task -> task.getName().startsWith("kapt") && task.getName().endsWith("Kotlin")
+                                && !task.getName().startsWith("kaptGenerateStubs"))
                         .configureEach(task -> {
                             SchemaDirsArguments arguments = arguments(project, dirs, SchemaDirsArguments.Style.ANNOTATION_PROCESSOR);
-                            if (!addOptionProvider(task, arguments)) {
+                            if (!addOptionProvider(task, arguments) && task.getName().equals("kaptKotlin")) {
                                 Object kapt = project.getExtensions().findByName("kapt");
                                 if (kapt != null) {
                                     if (alreadyEvaluated) {
@@ -123,7 +132,8 @@ final class CompileTimeWiring {
             if (providers instanceof List<?>) {
                 @SuppressWarnings("unchecked")
                 List<Object> list = (List<Object>) providers;
-                list.add(List.of(arguments));
+                // Gradle 8.14 cannot restore an immutable list from the configuration cache
+                list.add(new ArrayList<>(List.of(arguments)));
                 return true;
             }
         } catch (NoSuchMethodException e) {
