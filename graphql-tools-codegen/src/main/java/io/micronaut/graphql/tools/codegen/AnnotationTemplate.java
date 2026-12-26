@@ -152,7 +152,7 @@ public final class AnnotationTemplate {
         return out.toString();
     }
 
-    private static String escape(String text) {
+    static String escape(String text) {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -163,6 +163,10 @@ public final class AnnotationTemplate {
                 case '\n' -> out.append("\\n");
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
+                // the line and paragraph separators, where JavaPoet breaks a line of code, inside a literal too, and the next line character
+                case 0x2028 -> out.append("\\u2028");
+                case 0x2029 -> out.append("\\u2029");
+                case 0x85 -> out.append("\\u0085");
                 default -> {
                     if (c < 0x20 || c == 0x7f) {
                         out.append(String.format("\\u%04x", (int) c));

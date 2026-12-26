@@ -1,0 +1,1 @@
+* The code generator writes compilable code when a text of the schema or of an operation holds the line separator U+2028 or the paragraph separator U+2029: the `DOCUMENT` constant of a client, and a value of `directiveAnnotations` in Java and Groovy, where the next line character U+0085 is now handled too. The document and its hash are unchanged.
