@@ -21,6 +21,37 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 
 == Platform and toolchain
 
+=== The lines to change
+
+In a Gradle build, `gradle/wrapper/gradle-wrapper.properties` needs Gradle 9.1 or newer, `micronautVersion` in `gradle.properties` needs a Micronaut 5 platform version such as `5.2.10`, and `build.gradle.kts` needs these versions. The Micronaut, Kotlin and KSP versions are those that the library builds with. For `<2.x version>`, take the latest version of the 2.x line from the <<quickStart,Quick Start>>.
+
+[source,kotlin]
+----
+plugins {
+    id("io.micronaut.application") version "5.1.0" // or io.micronaut.library
+    id("org.jetbrains.kotlin.jvm") version "2.3.21" // Kotlin only
+    id("com.google.devtools.ksp") version "2.3.13" // Kotlin only
+    id("io.micronaut.graphql.tools") version "<2.x version>" // where the build applies it
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+dependencies {
+    implementation(platform("io.micronaut.graphql.tools:micronaut-graphql-tools-bom:<2.x version>"))
+    // the same BOM for ksp, kapt or annotationProcessor, where the build names it for them
+}
+----
+
+KSP has its own version number: there is no `2.3.21-...` release of KSP to look for.
+
+In a Maven build, set the version of `micronaut-parent` to a Micronaut 5 platform version such as `5.2.10`, set the properties `jdk.version` and `release.version` to `25` and `micronaut.core.version` to `5.3.0` or newer, and set the version of the Tools artifacts to the 2.x one.
+
+=== What changes
+
 [cols="2,3,3", options="header"]
 |===
 | Change | Who it affects | What to do
@@ -28,6 +59,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Java 25 bytecode, JDK 25 only. Micronaut 5 artifacts are class-file version 69, so the library modules cannot target an older release.
 | Every application, build and CI job.
 | Build and run on JDK 25 or later. Remove JDK 17 and 21 from your CI matrix for this library.
+
+| Gradle 9.1 or newer. It is the first Gradle that runs on JDK 25, and the Gradle plugin (`io.micronaut.graphql.tools`) is Java 25 bytecode. The 1.x plugin supports Gradle 8.14.
+| Every Gradle build.
+| Update the wrapper before you move to JDK 25. An older Gradle on JDK 25 fails with a message that holds only the Java version, such as `What went wrong: 25.0.5`. Stay on 1.x if the build must stay on Gradle 8.
 
 | Micronaut core 5.3.0 or newer. The bean definitions that the 5.3 annotation processor generates call `DefaultAnnotationMetadata.ofDeclared`, which 5.0 to 5.2 lack. On an older core they fail at startup with a `NoSuchMethodError`.
 | Applications that pin the Micronaut core or platform.
@@ -43,7 +78,7 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 
 | Kotlin 2.3 with KSP2. The kapt processor is still supported. The library is built and tested with Kotlin 2.3.21. The 5.2.10 platform manages Kotlin 2.4.10, which is not a tested setup yet.
 | Kotlin applications.
-| Move to Kotlin 2.3.21 and the KSP2 plugin that matches it, also when the platform offers a newer Kotlin. Keep `kapt` only if you use it today; both processors produce the same bindings.
+| Move to Kotlin 2.3.21 and KSP 2.3.13, also when the platform offers a newer Kotlin. Keep `kapt` only if you use it today; both processors produce the same bindings.
 
 | Kotlin with Maven is not a supported 2.x setup. Micronaut Platform 5 does not support Kotlin with Maven, so the 2.x line drops its Kotlin Maven sample (`kotlin-kapt-maven`) and the guide no longer shows the compile-time checks with `kotlin-maven-plugin` and kapt. The code generator Maven plugin drops its Kotlin sample and documents no Kotlin output either (`language` set to `KOTLIN` in `micronaut-graphql-tools-maven-plugin`); the Gradle plugin keeps it. The 1.x line keeps those samples and snippets.
 | Kotlin applications that build with Maven, with the compile-time checks or with the code generator Maven plugin.
@@ -103,13 +138,17 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Hand-written records with an `InputValue` component, used as input or variables of the client.
 | Write a canonical constructor that replaces `null` with `InputValue.omitted()` for each `InputValue` component. Generated records need no change.
 
-| The legacy Apollo `graphql-ws` sub-protocol is kept and deprecated. `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including `ka`. A later major release removes it.
+| The legacy Apollo `graphql-ws` sub-protocol is kept and deprecated. `micronaut-graphql` 5 removed its handler, so the library serves the sub-protocol itself, under the same keys (`graphql.graphql-apollo-ws.*`, off by default), the same sub-protocol name and the same messages, including `ka`. A mutation over it is treated differently, see the next row. A later major release removes it.
 | Applications with clients that still speak `graphql-ws`.
 | Nothing is required to keep it working. Move clients to `graphql-transport-ws` before the removal. See <<transport,Transports>>.
 
 | A mutation runs over the Apollo `graphql-ws` sub-protocol, as over `graphql-transport-ws`. The 1.x line answers it with an `error` with the code `METHOD_NOT_ALLOWED` and does not run it.
 | Applications with the Apollo protocol enabled whose browser clients authenticate with cookies.
-| Check the `Origin` of the connection, see <<accepting-a-connection,Accepting a connection>>.
+| Check the `Origin` of the connection, or a token in `connection_init`, with a `GraphQLConnectionInterceptor` bean. See <<accepting-a-connection,Accepting a connection>>.
+
+| A request whose `extensions` is not a JSON object is answered with `400`.
+| Clients that send another value there.
+| Send an object, or leave the member out.
 
 | Excluding `micronaut-websocket` no longer leaves a working client. On 1.x the client ran queries and mutations without it, and only `GraphQLWebSocketClient` was missing. On Micronaut 5 the HTTP client needs the WebSocket module to start.
 | Applications that use the client and exclude `micronaut-websocket`.
@@ -154,13 +193,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | With KSP2 (2.3.x), several `kspKotlin` tasks that run at once in one Gradle daemon can produce no output for some modules, with a build that still succeeds. The library's processors then generate no beans or checks for those modules (issue #1571).
 | Multi-module Kotlin builds that run `kspKotlin` in parallel with about six or more modules at a time.
 | Let one `kspKotlin` task run at a time with a shared build service. See <<kspParallel,Multi-module builds and parallel KSP>>.
-| The 2.0 line needs graphql-java 23.0 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
-| Applications and libraries that pin graphql-java below 23.0 with the 2.0 line.
-| Use graphql-java 23.0 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages. The tests run on 23.1 and newer: below it the start logs one WARN, see `micronaut.graphql.tools.checks.graphql-java-floor`.
 
-| The Gradle plugin (`io.micronaut.graphql.tools`) needs Gradle 9.1 or newer. It is Java 25 bytecode, and Gradle 9.1 is the first Gradle that runs on JDK 25. The 1.x plugin supports Gradle 8.14.
-| Gradle builds that apply the plugin for code generation or compile-time wiring.
-| Build with Gradle 9.1 or newer on JDK 25. Stay on 1.x if the build must stay on Gradle 8.
+| The 2.0 line needs graphql-java 23.1 or newer. The floor moved from 21.5 because the Micronaut 5 GraphQL module links against a class (`graphql.schema.SingletonPropertyDataFetcher`) that graphql-java 22.3 and earlier do not have. Its bean event listener fails at start-up with `NoClassDefFoundError` on the older line.
+| Applications and libraries that pin graphql-java below 23.1 with the 2.0 line.
+| Use graphql-java 23.1 or newer, with the matching extended-scalars and extended-validation releases. The default leg takes the version that `micronaut-graphql` 5 manages. The tests run on 23.1 and newer: below it the start logs one WARN, see `micronaut.graphql.tools.checks.graphql-java-floor`.
 
 | A Gradle application on a Micronaut platform that manages a core older than 5.3 (the 5.2.10 platform manages core 5.2.30). The library requires core 5.3.0, so Gradle raises `micronaut-inject` and `micronaut-websocket` to 5.3.0 and, before #1630, left the other core modules at 5.2.30. With mixed core versions every GET route answered 500 with a `NullPointerException` (`routeWaitsFor` is null) in `RequestLifecycle.fulfillArguments`. The published Gradle metadata of `micronaut-graphql-tools` and `micronaut-graphql-tools-client` now carries a constraint for each `io.micronaut` core module, at 5.3.0 and not as an exact version, so the core modules of the application resolve together to 5.3.0 or the newer core of the application. The constraints are not the core BOM: the third-party versions of the platform (Netty, Kotlin, Jackson) stay where the platform sets them, and a module that the application does not use is not added. The constraints also lift a core module that the library does not use (for example `micronaut-http-client-jdk`) when the application has it, which is the intent: one core version for the whole application. They are in both published variants (the compile and the runtime classpath), and the published POM carries none of them: a Maven build sets `micronaut.core.version` instead. A build that forces an older core (`enforcedPlatform`, `force`, `strictly`) overrides the constraints: the application then runs on the forced core and fails at start-up with the `NoSuchMethodError` of the row about Micronaut core 5.3.0, or, with `strictly`, the build fails with a conflict.
 | Gradle applications on a platform older than core 5.3, such as 5.2.10, and Maven applications that inherit a platform that manages Micronaut 5.2.x.
@@ -169,6 +205,7 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | The transport that `GraphQLHttpClient.builder()` creates when it is given neither `httpClient(...)` nor `httpClientConfiguration(...)` no longer follows redirects. On 1.x it followed them, so the request was sent again, with its headers, to the host that the answer names (for a 307 or 308 the same POST).
 | Programmatic clients that are built with `GraphQLHttpClient.builder()` and call a server behind a redirecting gateway or an HTTP-to-HTTPS front. Clients injected with `@GraphQLClient` and transports that you supply with `httpClient(...)` are not changed.
 | To keep following redirects, pass an `HttpClientConfiguration` with `followRedirects` on to `httpClientConfiguration(...)`. Otherwise a 3xx status now ends the call with a `GraphQLTransportException` that carries the status and the `Location` header, so point the endpoint at the final URL. See <<clientOwnedTransport>>.
+
 | `protection.max-fragments`, a limit on the number of fragment definitions of a document, is `200` by default. On 1.x the default is `0`, no limit.
 | Clients that send a document with more than 200 fragment definitions; it is answered with an error of the classification `ExecutionAborted`.
 | Raise the value, or set it to `0` for no limit. See <<protection,Protection>>.
@@ -194,7 +231,7 @@ grep -rnE '(\.|::)(isPresent|orElse)\b|\.present\b' src
 
 == Unchanged
 
-The graphql-java ceiling stays 26.2. The floor is 23.0, and the floor leg of the build tests 23.1, the newest release of the 23 line (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide: no key and no public method of the library's 1.x modules is removed, and the changes in libraries, generated code and behaviour are the ones above. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
+The graphql-java ceiling stays 26.2. The floor is 23.1, the newest release of the 23 line (see the behaviour change above). The default leg is the version that `micronaut-graphql` 5 manages. The coordinates and the library's configuration keys stay as listed in the guide: no key and no public method of the library's 1.x modules is removed, and the changes in libraries, generated code and behaviour are the ones above. Micronaut 5.3 does not refuse a key that two property sources define (for example the same key in `application.yml` and `application.properties`): the source with the higher precedence wins, and no key or `@ConfigurationProperties` prefix of the library is bound twice. A `POST` with a YAML content type (`application/yaml`, `application/x-yaml`) is answered as on the 1.x line: the endpoint does not decode it and replies `422`, or runs the request of the query string.
 
 == Related pages
 
