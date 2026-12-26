@@ -294,7 +294,7 @@ class SubscriptionConnectionSpec extends Specification {
         codec.readTree(pongs[1]).get('payload') == null
     }
 
-    void "a pong echoes a non-object ping payload and omits the payload key for an explicit null"() {
+    void "a pong echoes a non-object ping payload and omits the payload key for an explicit null and for a ping longer than 64 KiB"() {
         given:
         def sent = []
         def session = Mock(WebSocketSession) {
@@ -316,6 +316,13 @@ class SubscriptionConnectionSpec extends Specification {
         ping                                        | expectedPong
         '{"type":"ping","payload":"plain"}'         | '{"type":"pong","payload":"plain"}'
         '{"type":"ping","payload":null}'            | '{"type":"pong"}'
+        pingOfLength(64 * 1024)                     | pingOfLength(64 * 1024).replace('ping', 'pong')
+        pingOfLength(64 * 1024 + 1)                 | '{"type":"pong"}'
+    }
+
+    private static String pingOfLength(int length) {
+        String empty = '{"type":"ping","payload":""}'
+        '{"type":"ping","payload":"' + 'x' * (length - empty.length()) + '"}'
     }
 
     void "a handshake that names the subprotocol that the server answered fails with that subprotocol"() {
