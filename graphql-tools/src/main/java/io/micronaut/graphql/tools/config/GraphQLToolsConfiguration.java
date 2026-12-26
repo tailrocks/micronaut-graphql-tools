@@ -38,6 +38,9 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link #isEagerInit()}: {@value}. */
     public static final String EAGER_INIT = PREFIX + ".eager-init";
 
+    /** The key of {@link SchemaConfiguration#getExpectedFiles()}: {@value}. */
+    public static final String SCHEMA_EXPECTED_FILES = PREFIX + ".schema.expected-files";
+
     /** The key of {@link SchemaConfiguration#getMaxTokens()}: {@value}. */
     public static final String SCHEMA_MAX_TOKENS = PREFIX + ".schema.max-tokens";
 
@@ -384,6 +387,7 @@ public class GraphQLToolsConfiguration {
 
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
         private int maxFragments;
+        private int maxTokens;
         private int maxDepth;
         private int maxComplexity;
         private boolean maxDepthObserveOnly;
@@ -431,6 +435,29 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".protection.max-fragments must not be negative: " + maxFragments);
             }
             this.maxFragments = maxFragments;
+        }
+
+        /**
+         * @return the most tokens that a document may have, {@code 0} for no limit of this library
+         */
+        public int getMaxTokens() {
+            return maxTokens;
+        }
+
+        /**
+         * Sets the most tokens that a document may have: a limit on the size of a document. A document with more is answered
+         * with a GraphQL error and none of its operations is run. The limit of graphql-java (15,000 tokens unless the
+         * application changed it) still holds, so a larger value changes nothing. Parser options that the application puts
+         * into the {@code GraphQLContext} of a request are used instead of this limit. It does not apply to the schema files
+         * (see {@code schema.max-tokens}). {@code 0} means no limit of this library. Default: {@code 0}.
+         *
+         * @param maxTokens the maximum number of tokens
+         */
+        public void setMaxTokens(int maxTokens) {
+            if (maxTokens < 0) {
+                throw new IllegalArgumentException(PREFIX + ".protection.max-tokens must not be negative: " + maxTokens);
+            }
+            this.maxTokens = maxTokens;
         }
 
         /**
@@ -565,6 +592,7 @@ public class GraphQLToolsConfiguration {
         public static final String DEFAULT_SCHEMA_LOCATION = "classpath:graphql/**/*.graphqls";
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
+        private List<String> expectedFiles = List.of();
         private Integer maxTokens;
 
         /**
@@ -588,6 +616,31 @@ public class GraphQLToolsConfiguration {
         public void setLocations(@NonNull List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
+        }
+
+        /**
+         * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
+         */
+        @NonNull
+        public List<String> getExpectedFiles() {
+            return expectedFiles;
+        }
+
+        /**
+         * Sets the classpath-relative names of the schema files that {@code locations} must find, for example
+         * {@code graphql/schema.graphqls}. When the list is not empty, the discovery compares it with the files it found and
+         * fails the startup with one {@link io.micronaut.graphql.tools.exceptions.SchemaBindingException} of code
+         * {@code schema-not-found} that names every expected file that is missing and every file found that is not expected.
+         * A name uses forward slashes and no scheme or wildcard; a leading slash is ignored, and a file that two classpath
+         * entries both hold counts once. A blank name, a scheme or a wildcard fails the startup. Nothing is compared when the
+         * application provides a {@code TypeDefinitionRegistry} bean, because no file is read then. Default: empty, which
+         * checks nothing.
+         *
+         * @param expectedFiles the names of the expected schema files
+         */
+        public void setExpectedFiles(@NonNull List<String> expectedFiles) {
+            ArgumentUtils.requireNonNull("expectedFiles", expectedFiles);
+            this.expectedFiles = List.copyOf(expectedFiles);
         }
 
         /**

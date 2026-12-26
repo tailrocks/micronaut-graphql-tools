@@ -19,16 +19,20 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 import java.io.File;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
 /** Checks every configured spec against the merged resources output before Gradle handles that output. */
 @DisableCachingByDefault(because = "Validates filesystem paths on every execution and has no outputs.")
 public abstract class ValidateMergedGraphQLResourcesTask extends DefaultTask {
+
+    private final InputRoots inputRoots = new InputRoots();
 
     /**
      * The project directory used to shorten paths in diagnostics.
@@ -79,6 +83,16 @@ public abstract class ValidateMergedGraphQLResourcesTask extends DefaultTask {
     @Input
     public abstract MapProperty<String, String> getGeneratorResourcesDirectories();
 
+    /**
+     * The schema and operation directories of the specs, which neither output may overlap.
+     *
+     * @return the directories, which the action reads
+     */
+    @Internal
+    public InputRoots getInputRoots() {
+        return inputRoots;
+    }
+
     /** Rejects any overlap before Gradle can clean or restore the merged output. */
     @TaskAction
     public void validate() {
@@ -95,7 +109,8 @@ public abstract class ValidateMergedGraphQLResourcesTask extends DefaultTask {
         new TreeMap<>(getGeneratorResourcesDirectories().getOrElse(Map.of())).forEach((specName, path) ->
                 PathValidation.verifyOutputDoesNotOverlap(specName, getProjectDirectory().get(), mergedOutput,
                         "generated resources directory", "resourcesDirectory", new File(path)));
-        PathValidation.verifyMergedResources(getProjectDirectory().get(), getMergedResourcesDirectory().get(),
-                getProtectedDirectories().getOrElse(Map.of()));
+        Map<String, String> protectedDirectories = new LinkedHashMap<>(inputRoots.paths(getProjectDirectory().get()));
+        protectedDirectories.putAll(getProtectedDirectories().getOrElse(Map.of()));
+        PathValidation.verifyMergedResources(getProjectDirectory().get(), getMergedResourcesDirectory().get(), protectedDirectories);
     }
 }

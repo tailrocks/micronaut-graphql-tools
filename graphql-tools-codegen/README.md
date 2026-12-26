@@ -141,6 +141,10 @@ identifierMappings.RuleInput.case=caseValue
 identifierMappings.Query.lookup.default=defaultValue
 ```
 
+A Kotlin enum class already has the members `name`, `ordinal` and `entries`, so in Kotlin a value of one of these names is `reserved-name` too and takes an entry in the same way.
+
+A client has no option that renames a value: in mode `CLIENT` a value that is a Java keyword or a reserved literal gets a trailing underscore (`public` is the constant `public_`, with another underscore while a value of the enum has that name), and the constant keeps the name of the schema on the wire, also as `rawValue()` in the style `APOLLO_LEGACY`.
+
 The member keeps its SDL name: the generator writes `@GraphQLField("case")` on the record component, the bean field, the Kotlin or Groovy property, the interface accessor and the enum constant, and the runtime binds the schema field or value to the member with that annotation. An input field is bound the same way on the component or property of the input class, and an argument through `@GraphQLArgument("default")` on the parameter of the contract method. A bean accessor takes the identifier, so `Rule.case` mapped to `caseValue` gives `getCaseValue` and `setCaseValue`; map it to `case_` or any other name to choose the accessor. A field of an interface needs the same entry on each implementing type, because every type has its own entries.
 
 * An entry whose value is a Java keyword or is not a Java identifier is `invalid-option-value`; a Kotlin or Groovy keyword is `reserved-name` for that language. Both name the entry.
@@ -349,7 +353,7 @@ With `warningsAsErrors` `true` every warning in the table below is promoted to a
 | `extension-kind-mismatch` | error | An `extend` is of another kind than its base, such as `extend type` of an enum |
 | `unknown-type` | error | A field, argument, union, interface or root operation names a type that is defined nowhere and not in `typeMappings` |
 | `unmapped-scalar` | error | A custom scalar has no `typeMappings` entry; there is no silent `String` |
-| `reserved-name` | error | A type, field, argument or enum value name (server mode), or an enum value name (client mode), is a Java keyword, or an `identifierMappings` value is (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
+| `reserved-name` | error | A type, field, argument or enum value name (server mode) is a Java keyword, a Kotlin enum value is named `name`, `ordinal` or `entries`, or an `identifierMappings` value is (and a Kotlin or Groovy keyword for that language); a generated type or contract name is `record`, `var`, `sealed`, `permits` or `yield`, which Java restricts as type names in every output language |
 | `invalid-implements` | error | A type implements a type that is not an interface, such as an object type or an enum |
 | `invalid-union-member` | error | A union has a member that is not an object type |
 | `reserved-contract-name` | error | `contractNameTemplate` resolves a contract to `Query`, `Mutation` or `Subscription`, the name of a root type |

@@ -24,13 +24,20 @@ import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
+import graphql.ExecutionResult
+import graphql.execution.instrumentation.InstrumentationContext
+import graphql.execution.instrumentation.InstrumentationState
+import graphql.execution.instrumentation.SimplePerformantInstrumentation
+import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters
 import graphql.schema.FieldCoordinates
 import graphql.schema.GraphQLSchema
+import io.micronaut.context.annotation.Requires
 import io.micronaut.context.exceptions.ConfigurationException
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.trace.data.SpanData
+import jakarta.inject.Singleton
 
 class TracingSpec extends AbstractOpenTelemetrySpec {
 
@@ -106,6 +113,42 @@ class TracingSpec extends AbstractOpenTelemetrySpec {
 
         then:
         !executor.submit({ Span.current().spanContext.valid } as Callable).get(10, TimeUnit.SECONDS)
+    }
+
+    void "a failure of the application keeps its type and cause in the span of a long operation name"() {
+        given:
+        start('OpenTelemetryTracing', ['test.failing-instrumentation': true])
+        def name = 'n' * 300
+
+        when:
+        try {
+            run("query $name { hello }", name)
+        } catch (RuntimeException ignored) {
+            // the failure of the execution; the span is what is checked
+        }
+
+        then:
+        def event = finished()[0].events.find { it.name == 'exception' }
+        event.attributes.get(AttributeKey.stringKey('exception.type')) == ApplicationFailure.canonicalName
+        event.attributes.get(AttributeKey.stringKey('exception.stacktrace')).contains('the root cause')
+        !io.opentelemetry.api.trace.Span.current().spanContext.valid
+    }
+
+    static class ApplicationFailure extends RuntimeException {
+        ApplicationFailure(String message, Throwable cause) {
+            super(message, cause)
+        }
+    }
+
+    @Requires(property = 'test.failing-instrumentation')
+    @Singleton
+    static class FailingInstrumentation extends SimplePerformantInstrumentation {
+        @Override
+        InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
+                                                                      InstrumentationState state) {
+            String name = parameters.executionContext.operationDefinition.name
+            throw new ApplicationFailure('failed in ' + name, new IOException('the root cause'))
+        }
     }
 
     void "an anonymous operation has the type attribute and no name attribute"() {

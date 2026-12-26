@@ -25,6 +25,7 @@ import graphql.execution.instrumentation.SimpleInstrumentationContext;
 import graphql.execution.instrumentation.SimplePerformantInstrumentation;
 import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ProtectionConfiguration;
 
 /**
@@ -42,7 +43,12 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
     private final boolean complexityObserveOnly;
     private final MeasurementFailures complexityFailures = new MeasurementFailures();
 
-    private ExpandedLimits(ProtectionConfiguration protection) {
+    private final ProtectionConfiguration protection;
+    private final ProtectionListeners listeners;
+
+    private ExpandedLimits(ProtectionConfiguration protection, @Nullable ProtectionListeners listeners) {
+        this.protection = protection;
+        this.listeners = listeners;
         this.maxDepth = protection.getMaxDepth();
         this.depthObserveOnly = protection.isMaxDepthObserveOnly();
         this.maxComplexity = protection.getMaxComplexity();
@@ -50,35 +56,48 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
     }
 
     /**
-     * @param protection the settings, with at least one of the two limits set
+     * @param protection the settings, with at least one of the two limits set, or any when there are listeners
+     * @param listeners  who is told the numbers, or {@code null} when there is no listener bean
      * @return the instrumentation that applies them
      */
-    public static Instrumentation create(ProtectionConfiguration protection) {
-        return new ExpandedLimits(protection);
+    public static Instrumentation create(ProtectionConfiguration protection, @Nullable ProtectionListeners listeners) {
+        return new ExpandedLimits(protection, listeners);
     }
 
     @Override
     public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
                                                                           InstrumentationState state) {
         ExecutionContext context = parameters.getExecutionContext();
-        SelectionCounter.Size size;
+        Integer depth = null;
+        Integer complexity = null;
+        RuntimeException failure = null;
         try {
-            size = new SelectionCounter(context.getFragmentsByName(), context.getCoercedVariables().toMap())
+            SelectionCounter.Size size = new SelectionCounter(context.getFragmentsByName(), context.getCoercedVariables().toMap())
                     .count(context.getOperationDefinition().getSelectionSet());
+            depth = size.depth();
+            complexity = size.complexity();
         } catch (RuntimeException e) {
-            if (maxDepth > 0) {
-                unmeasured(parameters, "max-depth", depthObserveOnly, depthFailures, e);
-            }
-            if (maxComplexity > 0) {
-                unmeasured(parameters, "max-complexity", complexityObserveOnly, complexityFailures, e);
-            }
-            return SimpleInstrumentationContext.noOp();
+            failure = e;
         }
-        if (maxDepth > 0 && size.depth() > maxDepth) {
-            exceeded(context, "depth", size.depth(), maxDepth, depthObserveOnly);
+        if (listeners != null) {
+            if (failure != null) {
+                listeners.failed(failure);
+            }
+            listeners.measured(Measurement.of(protection, context, depth, complexity));
         }
-        if (maxComplexity > 0 && size.complexity() > maxComplexity) {
-            exceeded(context, "complexity", size.complexity(), maxComplexity, complexityObserveOnly);
+        if (maxDepth > 0) {
+            if (depth == null) {
+                unmeasured(parameters, "max-depth", depthObserveOnly, depthFailures, failure);
+            } else if (depth > maxDepth) {
+                exceeded(context, "depth", depth, maxDepth, depthObserveOnly);
+            }
+        }
+        if (maxComplexity > 0) {
+            if (complexity == null) {
+                unmeasured(parameters, "max-complexity", complexityObserveOnly, complexityFailures, failure);
+            } else if (complexity > maxComplexity) {
+                exceeded(context, "complexity", complexity, maxComplexity, complexityObserveOnly);
+            }
         }
         return SimpleInstrumentationContext.noOp();
     }

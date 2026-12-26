@@ -1,0 +1,1 @@
+* New setting `micronaut.graphql.tools.protection.max-tokens`: a limit on the size of a document, in tokens. A document over it is answered with one GraphQL error of the classification `ExecutionAborted`, and none of its operations is run. The default, `0`, is no limit. See <<protection,Protection>>.
