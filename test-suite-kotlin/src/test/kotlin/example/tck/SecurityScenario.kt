@@ -154,12 +154,40 @@ class SecTouch {
         get() = this
 }
 
+// tag::type-rule[]
+@GraphQLType
+@Secured("ROLE_ADMIN")
+class SecRecord {
+
+    val code: String = "code"
+
+    @get:Secured(SecurityRule.IS_ANONYMOUS)
+    val label: String = "label"
+}
+// end::type-rule[]
+
 @Singleton
 @GraphQLRootResolver
 @Requires(property = "tck.scenario", value = "security")
 class SecurityMutations {
 
     fun secTouch(): SecTouch = SecTouch()
+}
+
+@Singleton
+@GraphQLRootResolver
+@Requires(property = "tck.scenario", value = "security")
+class SecurityRecordQueries {
+
+    fun secRecord() = SecRecord()
+}
+
+@Singleton
+@GraphQLTypeResolver(SecRecord::class)
+@Requires(property = "tck.scenario", value = "security")
+class SecRecordFields {
+
+    fun owner(record: SecRecord) = "owner"
 }
 
 // tag::secured[]

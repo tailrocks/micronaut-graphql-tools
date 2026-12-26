@@ -25,7 +25,9 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
+import io.micronaut.graphql.tools.security.GraphQLSecurity;
 import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -38,8 +40,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// A guard directive on an object type guards the generated class only (#1218): an anonymous request still reaches the fields of the type, over
-// the record models of this suite. The warning unenforced-type-guard says so at generation time; this test pins the behavior until the decision changes.
+// A guard directive on an object type annotates the generated class only (#1218), and the rule on the class guards every field of the type, over
+// the record models of this suite.
 class TypeGuardTest {
 
     private static ApplicationContext context;
@@ -75,8 +77,17 @@ class TypeGuardTest {
     }
 
     @Test
-    void anAnonymousRequestStillReachesTheFieldsOfTheGuardedType() {
+    void anAnonymousRequestForAFieldOfTheGuardedTypeIsDenied() {
         ExecutionResult result = run("{ typed { id secret } }");
+        assertEquals(List.of("UNAUTHENTICATED", "UNAUTHENTICATED"),
+                result.getErrors().stream().map(error -> error.getExtensions().get("code")).toList(), result.getErrors().toString());
+    }
+
+    @Test
+    void aCallerWithTheRoleReadsTheFieldsOfTheGuardedType() {
+        ExecutionResult result = graphQL.execute(ExecutionInput.newExecutionInput("{ typed { id secret } }")
+                .graphQLContext(Map.of(GraphQLSecurity.AUTHENTICATION_KEY, Authentication.build("root", List.of("ADMIN"))))
+                .build());
         assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
         assertEquals(Map.of("typed", Map.of("id", "1", "secret", "hidden")), result.getData());
     }

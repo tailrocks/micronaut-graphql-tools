@@ -209,6 +209,22 @@ public final class SecurityScenario {
         }
     }
 
+    // tag::type-rule[]
+    @GraphQLType
+    @Secured("ROLE_ADMIN")
+    public static class SecRecord {
+
+        public String getCode() {
+            return "code";
+        }
+
+        @Secured(SecurityRule.IS_ANONYMOUS)
+        public String getLabel() {
+            return "label";
+        }
+    }
+    // end::type-rule[]
+
     @Singleton
     @GraphQLRootResolver
     @Requires(property = "tck.scenario", value = SCENARIO)
@@ -216,6 +232,26 @@ public final class SecurityScenario {
 
         public SecTouch secTouch() {
             return new SecTouch();
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityRecordQueries {
+
+        public SecRecord secRecord() {
+            return new SecRecord();
+        }
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SecRecord.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecRecordFields {
+
+        public String owner(SecRecord record) {
+            return "owner";
         }
     }
 

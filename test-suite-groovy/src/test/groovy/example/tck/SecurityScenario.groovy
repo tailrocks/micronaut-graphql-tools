@@ -196,6 +196,21 @@ class SecTouch {
     }
 }
 
+// tag::type-rule[]
+@CompileStatic
+@GraphQLType
+@Secured('ROLE_ADMIN')
+class SecRecord {
+
+    String code = 'code'
+
+    @Secured(SecurityRule.IS_ANONYMOUS)
+    String getLabel() {
+        'label'
+    }
+}
+// end::type-rule[]
+
 @CompileStatic
 @Singleton
 @GraphQLRootResolver
@@ -204,6 +219,28 @@ class SecurityMutations {
 
     SecTouch secTouch() {
         new SecTouch()
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLRootResolver
+@Requires(property = 'tck.scenario', value = 'security')
+class SecurityRecordQueries {
+
+    SecRecord secRecord() {
+        new SecRecord()
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SecRecord)
+@Requires(property = 'tck.scenario', value = 'security')
+class SecRecordFields {
+
+    String owner(SecRecord record) {
+        'owner'
     }
 }
 

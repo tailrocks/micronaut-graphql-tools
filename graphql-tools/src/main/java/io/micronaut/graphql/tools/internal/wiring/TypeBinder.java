@@ -357,6 +357,7 @@ final class TypeBinder {
                     .newTypeWiring(objectTypeDefinition.getName())
                     .defaultDataFetcher(new MicronautIntrospectionDataFetcher(beanIntrospection));
             s.objectTypeWirings.put(objectTypeDefinition.getName(), typeRuntimeWiringBuilder);
+            s.objectTypeModels.put(objectTypeDefinition.getName(), beanIntrospection);
 
             List<FieldDefinition> fieldDefinitions = objectTypeDefinition.getFieldDefinitions();
             for (int i = fieldDefinitions.size() - 1; i >= 0; i--) {

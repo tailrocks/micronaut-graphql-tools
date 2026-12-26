@@ -1,0 +1,8 @@
+extend type Query {
+  model: Differs
+}
+
+type Differs {
+  prop: String
+  method: String
+}

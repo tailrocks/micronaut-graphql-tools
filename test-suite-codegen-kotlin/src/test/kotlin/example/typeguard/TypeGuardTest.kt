@@ -24,7 +24,9 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.annotation.Secured
+import io.micronaut.security.authentication.Authentication
 import jakarta.inject.Singleton
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -32,9 +34,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 
-// A guard directive on an object type guards the generated class only (#1218): an anonymous request still reaches the fields of the type, over
-// the Kotlin models of this suite under the selected processor. The warning unenforced-type-guard says so at generation time; this test pins the
-// behavior until the decision changes.
+// A guard directive on an object type annotates the generated class only (#1218), and the rule on the class guards every field of the type, over
+// the Kotlin models of this suite under the selected processor.
 class TypeGuardTest {
 
     @Test
@@ -46,8 +47,16 @@ class TypeGuardTest {
     }
 
     @Test
-    fun anAnonymousRequestStillReachesTheFieldsOfTheGuardedType() {
+    fun anAnonymousRequestForAFieldOfTheGuardedTypeIsDenied() {
         val result = run("{ typed { id secret } }")
+        assertEquals(listOf("UNAUTHENTICATED", "UNAUTHENTICATED"), result.errors.map { it.extensions?.get("code") }, result.errors.toString())
+    }
+
+    @Test
+    fun aCallerWithTheRoleReadsTheFieldsOfTheGuardedType() {
+        val result = graphQL.execute(ExecutionInput.newExecutionInput("{ typed { id secret } }")
+            .graphQLContext(mapOf(GraphQLSecurity.AUTHENTICATION_KEY to Authentication.build("root", listOf("ADMIN"))))
+            .build())
         assertTrue(result.errors.isEmpty(), result.errors.toString())
         assertEquals(mapOf("typed" to mapOf("id" to "1", "secret" to "hidden")), result.getData<Map<String, Any?>>())
     }
