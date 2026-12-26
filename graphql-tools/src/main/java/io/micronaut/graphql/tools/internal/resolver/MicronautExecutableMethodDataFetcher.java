@@ -285,9 +285,9 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
             case RESPONSE -> response(state);
             case OPTIONAL_RESPONSE -> state == null ? Optional.empty() : state.getHttpResponse();
             case DATA_LOADER -> {
-                // by index, from the registry of this execution: no string lookup, and the loader is created on first use
+                // from the registry of this execution, where the loader is created on first use
                 if (environment.getDataLoaderRegistry() instanceof LazyDataLoaderRegistry registry) {
-                    yield registry.loader(loaders[index]);
+                    yield registry.loader(loaders[index], environment);
                 }
                 throw new DataLoaderUnavailableException();
             }

@@ -138,11 +138,14 @@ public final class DataLoaderKey<K, V> {
      */
     @NonNull
     public DataLoader<K, V> get(@NonNull DataFetchingEnvironment environment) {
-        return get(Objects.requireNonNull(environment, "environment").getDataLoaderRegistry());
+        DataLoaderRegistry registry = Objects.requireNonNull(environment, "environment").getDataLoaderRegistry();
+        return registry instanceof Lookup lookup ? lookup.getDataLoader(this, environment) : get(registry);
     }
 
     /**
-     * The loader of the execution that owns a registry.
+     * The loader of the execution that owns a registry. A resolver uses {@link #get(DataFetchingEnvironment)}: with an opt-in
+     * dispatch strategy of graphql-java 25 and later, a load on a loader that was taken from the registry is not reported
+     * to the strategy and is not dispatched by it.
      *
      * @param registry the registry of the execution
      * @return the loader, never null
@@ -194,5 +197,18 @@ public final class DataLoaderKey<K, V> {
          */
         @NonNull
         <K, V> DataLoader<K, V> getDataLoader(@NonNull DataLoaderKey<K, V> key);
+
+        /**
+         * The loader of a handle as the field of an environment gets it.
+         *
+         * @param key         the handle
+         * @param environment the environment of the field
+         * @param <K>         the key type
+         * @param <V>         the value type
+         * @return the loader, never null
+         * @throws IllegalArgumentException when no batch loader bean has the class of the handle
+         */
+        @NonNull
+        <K, V> DataLoader<K, V> getDataLoader(@NonNull DataLoaderKey<K, V> key, @NonNull DataFetchingEnvironment environment);
     }
 }
