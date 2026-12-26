@@ -124,6 +124,9 @@ public final class SecurityTck {
                     Wire.Reply reply = Wire.post(client, json, authority, Map.of(),
                             "query Q { first: secOpen ...Roots secRoots } fragment Roots on Query { secOpen again: secOpen }");
                     expect("secOpen,secRoots", path(reply.body(), "data", "secRoots"), reply.body());
+                    // two calls for one operation: the mutation, then what it selects on the query type
+                    Wire.Reply mutation = Wire.post(client, json, authority, Map.of(), "mutation { secTouch { query { secRoots } } }");
+                    expect("secTouch,secRoots", path(mutation.body(), "data", "secTouch", "query", "secRoots"), mutation.body());
                 }
                 case "disabled-module-runs-no-hook" -> {
                     Wire.Reply reply = Wire.post(client, json, authority, Map.of(), "{ secOpen secAdmin secRoots }");

@@ -77,7 +77,9 @@ public final class SecurityScenario {
 
         @Override
         public void onRootFields(OperationDefinition.Operation operation, List<String> rootFields, GraphQLContext context) {
-            context.put("tck.roots", String.join(",", rootFields));
+            String earlier = context.get("tck.roots");
+            String names = String.join(",", rootFields);
+            context.put("tck.roots", earlier == null ? names : earlier + "," + names);
         }
     }
     // end::root-fields-hook[]
@@ -178,6 +180,24 @@ public final class SecurityScenario {
 
     @GraphQLType
     public static class SecMe {
+    }
+
+    @GraphQLType
+    public static class SecTouch {
+
+        public Object getQuery() {
+            return this;
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityMutations {
+
+        public SecTouch secTouch() {
+            return new SecTouch();
+        }
     }
 
     // tag::secured[]
