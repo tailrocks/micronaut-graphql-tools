@@ -33,6 +33,7 @@ import io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.context.ServerRequestContext;
 import jakarta.inject.Singleton;
+import java.util.Set;
 import org.dataloader.BatchLoader;
 import org.dataloader.DataLoader;
 import org.reactivestreams.Publisher;
@@ -75,6 +76,26 @@ public final class WebSocketScenario {
         }
     }
     // end::ws-interceptor[]
+
+    @Requires(property = "tck.websocket.origin-check")
+    // tag::ws-origin[]
+    /** Rejects the connection of a page of another origin. */
+    @Singleton
+    public static class OriginInterceptor implements GraphQLConnectionInterceptor {
+
+        private static final Set<String> ALLOWED = Set.of("https://app.example.com");
+
+        @Override
+        public GraphQLConnectionResult intercept(GraphQLConnectionRequest request) {
+            String origin = request.httpRequest().getHeaders().get("Origin");
+            // a browser always sends Origin on a WebSocket
+            if (origin == null || ALLOWED.contains(origin)) {
+                return GraphQLConnectionResult.accept();
+            }
+            return GraphQLConnectionResult.reject();
+        }
+    }
+    // end::ws-origin[]
 
     @Singleton
     @Requires(property = "tck.scenario", value = SCENARIO)

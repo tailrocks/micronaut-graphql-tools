@@ -107,6 +107,10 @@ The coordinates stay `io.micronaut.graphql.tools`. The `1.x` versions are Micron
 | Applications with clients that still speak `graphql-ws`.
 | Nothing is required to keep it working. Move clients to `graphql-transport-ws` before the removal. See <<transport,Transports>>.
 
+| A mutation runs over the Apollo `graphql-ws` sub-protocol, as over `graphql-transport-ws`. The 1.x line answers it with an `error` with the code `METHOD_NOT_ALLOWED` and does not run it.
+| Applications with the Apollo protocol enabled whose browser clients authenticate with cookies.
+| Check the `Origin` of the connection, see <<accepting-a-connection,Accepting a connection>>.
+
 | Excluding `micronaut-websocket` no longer leaves a working client. On 1.x the client ran queries and mutations without it, and only `GraphQLWebSocketClient` was missing. On Micronaut 5 the HTTP client needs the WebSocket module to start.
 | Applications that use the client and exclude `micronaut-websocket`.
 | Keep `micronaut-websocket`. `micronaut-http-client` brings it unless the build excludes it.

@@ -124,7 +124,11 @@ public final class WebSocketTck {
             "shared-path-context-path-get-disabled",
             "shared-path-context-path-apollo-get-disabled",
             "get-disabled-upgrade-headers-without-handler",
-            "apollo-keep-alive-beside-a-client-that-does-not-read");
+            "apollo-keep-alive-beside-a-client-that-does-not-read",
+            "foreign-origin-refused",
+            "apollo-foreign-origin-refused",
+            "cors-origin-check",
+            "apollo-mutation-runs");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
     private static final String GRAPHQL_PATH = "/graphql";
@@ -216,6 +220,19 @@ public final class WebSocketTck {
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", true);
             properties.put("graphql.graphql-apollo-ws.keep-alive-interval", "200ms");
         }
+        if (check.endsWith("foreign-origin-refused")) {
+            properties.put("tck.websocket.origin-check", true);
+        }
+        if (check.endsWith("foreign-origin-refused") || "cors-origin-check".equals(check)) {
+            // the server of a check is on a loopback address, where Micronaut may refuse another origin by itself
+            properties.put("micronaut.server.cors.localhost-pass-through", true);
+            properties.put("micronaut.server.cors.loopback-host-check", false);
+        }
+        if ("cors-origin-check".equals(check)) {
+            properties.put("micronaut.server.cors.enabled", true);
+            properties.put("micronaut.server.cors.configurations.web.allowed-origins", List.of("https://app.example.com"));
+            properties.put("micronaut.server.cors.origin-check", "all");
+        }
         return properties;
     }
 
@@ -299,6 +316,10 @@ public final class WebSocketTck {
                 case "shared-path-apollo-get-disabled", "shared-path-context-path-apollo-get-disabled" -> sharedPathApollo(env);
                 case "get-disabled-upgrade-headers-without-handler" -> upgradeHeadersWithoutHandler(env);
                 case "apollo-keep-alive-beside-a-client-that-does-not-read" -> apolloKeepAliveBesideStalledClient(env);
+                case "foreign-origin-refused" -> foreignOriginRefused(env, SUBPROTOCOL, env.path());
+                case "apollo-foreign-origin-refused" -> foreignOriginRefused(env, APOLLO_SUBPROTOCOL, APOLLO_PATH);
+                case "cors-origin-check" -> corsOriginCheck(env);
+                case "apollo-mutation-runs" -> apolloMutationRuns(env);
                 default -> protocolErrors(env);
             }
         } catch (AssertionError | RuntimeException e) {
@@ -596,6 +617,42 @@ public final class WebSocketTck {
         }
         out.write(new byte[4]);
         out.write(data);
+    }
+
+    // The interceptor of the guide: a page of another origin is refused, its own origin and a client without one are accepted.
+    private static void foreignOriginRefused(Env env, String subprotocol, String path) throws Exception {
+        try (Socket foreign = env.open(Map.of("Origin", "https://other.example.net"), subprotocol, path)) {
+            foreign.sendInit(TOKEN);
+            expect(4403, foreign.awaitClose(), "a connection from another origin");
+        }
+        for (Map<String, String> headers : List.of(Map.of("Origin", "https://app.example.com"), Map.<String, String>of())) {
+            try (Socket socket = env.open(headers, subprotocol, path)) {
+                socket.init(TOKEN);
+            }
+        }
+    }
+
+    // The setting of Micronaut that the guide names refuses another origin before the upgrade.
+    private static void corsOriginCheck(Env env) throws Exception {
+        try (Socket foreign = env.connect(Map.of("Origin", "https://other.example.net"))) {
+            throw new AssertionError("the handshake from another origin was accepted");
+        } catch (java.util.concurrent.ExecutionException refused) {
+            expect(true, refused.getMessage().contains("got 403"), refused.getMessage());
+        }
+        try (Socket socket = env.connect(Map.of("Origin", "https://app.example.com"))) {
+            socket.init(TOKEN);
+        }
+    }
+
+    // On this line a mutation runs over the Apollo protocol, as it does over graphql-transport-ws.
+    private static void apolloMutationRuns(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            socket.start("1", "mutation { status(id: \"a\") }");
+            Map<String, Object> message = socket.next();
+            expect("data", message.get("type"), message);
+            expect(true, String.valueOf(message.get("payload")).contains("mutation a"), message);
+        }
     }
 
     // One socket cannot complete the operation of another: the id is resolved in the session's own operations only.
