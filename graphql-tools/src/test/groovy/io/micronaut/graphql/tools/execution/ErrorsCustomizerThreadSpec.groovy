@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionResult
+import graphql.ExecutionResultImpl
 import graphql.GraphQLContext
 import graphql.GraphQLError
 import graphql.GraphqlErrorBuilder
@@ -27,6 +28,7 @@ import io.micronaut.configuration.graphql.GraphQLResponseBody
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.type.Argument
+import io.micronaut.core.convert.value.ConvertibleValues
 import io.micronaut.core.order.Ordered
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
@@ -42,6 +44,7 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import org.reactivestreams.Publisher
+import reactor.core.Disposable
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.scheduler.NonBlocking
@@ -69,6 +72,8 @@ class ErrorsCustomizerThreadSpec extends AbstractSpec {
     /** One entry for each call: whether the thread must not block, and the messages that the customizer got. */
     static final List<List> CALLS = new CopyOnWriteArrayList<>()
     static volatile boolean rejecting
+    /** When set, the executor keeps the tasks here and runs none. */
+    static volatile List<Runnable> waiting
     static volatile ExecutorService fields
     static volatile CompletableFuture<String> late
     static volatile CompletableFuture<Boolean> delivered
@@ -107,6 +112,7 @@ type Event {
     void setup() {
         CALLS.clear()
         rejecting = false
+        waiting = null
     }
 
     private void start(Map config = [:]) {
@@ -154,6 +160,38 @@ type Event {
         expect:
         executeFromParallel('{ hello }').data == [hello: 'world']
         CALLS.empty
+    }
+
+    void "a call that waits for the executor is skipped when the subscriber is gone: #cancelled"() {
+        given:
+        start()
+        waiting = new CopyOnWriteArrayList<>()
+        LibraryGraphQLInvocation invocation = applicationContext.getBean(LibraryGraphQLInvocation)
+        GraphQLExecutionRequest request = invocation.rejected(new GraphQLInvocationData('{ hello }', null, [:]),
+                GraphQLTransport.WEBSOCKET, null, ConvertibleValues.empty())
+        ExecutionResult result = ExecutionResultImpl.newExecutionResult().addError(GraphqlErrorBuilder.newError().message('bad').build()).build()
+        List<ExecutionResult> received = new CopyOnWriteArrayList<>()
+
+        when:
+        Disposable subscriber = Mono.defer { invocation.customizeErrorsWhereAllowed(result, request) }
+                .subscribeOn(Schedulers.parallel())
+                .subscribe { received << it }
+        new PollingConditions(timeout: 10).eventually {
+            assert waiting.size() == 1
+        }
+        if (cancelled) {
+            subscriber.dispose()
+        }
+        waiting[0].run()
+
+        then:
+        CALLS.size() == calls
+        received*.errors*.message == messages
+
+        where:
+        cancelled | calls | messages
+        true      | 0     | []
+        false     | 2     | [['bad first second']]
     }
 
     void "without an executor the customizers run on the thread that has the result, as before"() {
@@ -404,6 +442,10 @@ type Event {
                 void execute(Runnable command) {
                     if (rejecting) {
                         throw new RejectedExecutionException('full')
+                    }
+                    if (waiting != null) {
+                        waiting << command
+                        return
                     }
                     Thread thread = new Thread(command)
                     thread.start()

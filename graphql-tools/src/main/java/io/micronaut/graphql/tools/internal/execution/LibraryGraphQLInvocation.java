@@ -376,13 +376,20 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             return Mono.just(customizeErrors(result, request));
         }
         PropagatedContext context = PropagatedContext.getOrEmpty();
-        return Mono.create(sink -> offLoad(() -> {
-            try (PropagatedContext.Scope ignored = context.propagate()) {
-                sink.success(customizeErrors(result, request));
-            } catch (Throwable e) {
-                sink.error(e);
-            }
-        }));
+        return Mono.create(sink -> {
+            AtomicBoolean cancelled = new AtomicBoolean();
+            sink.onCancel(() -> cancelled.set(true));
+            offLoad(() -> {
+                if (cancelled.get()) { // while the call waited for a thread: nobody gets the result
+                    return;
+                }
+                try (PropagatedContext.Scope ignored = context.propagate()) {
+                    sink.success(customizeErrors(result, request));
+                } catch (Throwable e) {
+                    sink.error(e);
+                }
+            });
+        });
     }
 
     /**
