@@ -543,8 +543,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 return;
             }
             state.markTimedOut();
-            Runnable completion = () -> inContext(() -> super.complete(operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
-                    "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response())));
+            Runnable completion = () -> inContext(() -> {
+                ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
+                        "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response());
+                endObservers(result);
+                super.complete(result);
+            });
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
             // a worker runs disposes after the completion. The timer thread never runs the callbacks of the application.
@@ -557,6 +561,15 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
                 LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        /** Ends the request observers at the time of the timeout, before the client gets the answer. */
+        private void endObservers(ExecutionResult result) {
+            // a request that graphql-java has not started, such as one that waits for a thread, is observed as a rejected one is
+            if (observers != null && claim.answeredByTimeout(result) && !isDone()) {
+                ExecutionInput input = baseInput();
+                observers.observeUnreached(input.getGraphQLContext(), input.getOperationName(), result);
             }
         }
 
@@ -757,6 +770,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 }
                 if (fallbackDelayNanos != 0 && hasLoaders(contributed)) {
                     scheduleDispatchFallback(contributed.getDataLoaderRegistry());
+                }
+                if (claim != null && observers != null) {
+                    contributed.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
                 graphQL.executeAsync(contributed).whenComplete(this);
             }
