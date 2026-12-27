@@ -3,4 +3,5 @@ extend type Query {
   handleLoaded: String!
   nameLoaded: String!
   unknownNameMessage: String!
+  parameterLoaded: String!
 }

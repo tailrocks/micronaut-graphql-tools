@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.DataLoaderKey;
+import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
@@ -125,6 +126,26 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
         if (threads != null) {
             threads.replace(Thread.currentThread(), Boolean.TRUE);
         }
+    }
+
+    /**
+     * The loader of a table entry as the field of an environment gets it: the loader of {@link #loader(int)}, looked up
+     * through the environment. With an opt-in dispatch strategy, graphql-java 25 and later return it in a wrapper that
+     * reports each load to the strategy, and a load on the loader itself would never be dispatched.
+     *
+     * @param index       the index of the loader in the table
+     * @param environment the environment of the field
+     * @return the loader of this execution
+     */
+    public DataLoader<?, ?> loader(int index, DataFetchingEnvironment environment) {
+        loader(index);
+        return environment.getDataLoader(table.entry(index).name());
+    }
+
+    @Override
+    public <K, V> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key, DataFetchingEnvironment environment) {
+        getDataLoader(key);
+        return environment.getDataLoader(table.entry(key.getBeanClass()).name());
     }
 
     /**
