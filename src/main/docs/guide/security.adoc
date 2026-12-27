@@ -51,7 +51,7 @@ The decision is made once for each field, at startup, through the api:io.microna
 
 A `@Secured` on the class that is bound to an object type guards every field of the type: the properties and record components, the methods of the class, and the fields that a type resolver serves. For each field the nearest rule decides alone, in this order:
 
-. the rule of the member that serves the field: the property or method of the class, or the method of the type resolver; a rule on another member, one that does not serve the field, is not heard,
+. the rule of the member that serves the field: the property or method of the class, or the method of the type resolver; a rule on another member, one that does not serve the field, is not heard, and the start fails when that member is a getter that names the field with `@GraphQLField` and asks for something else,
 . the rule of the resolver class, for a field that a type resolver serves,
 . the rule of the class bound to the object type.
 
@@ -72,6 +72,11 @@ A type that is bound to a contract interface (see <<models,Models>>) is checked 
 A class rule of an implementation that differs from the rule of a field stops the start even where its members state the rule of the contract: state the rules on the contract, and take the differing one off the implementation.
 
 `@RolesAllowed` or `@DenyAll` without the mapping on such a class, on one of these members, or on a type above such a class as described before, stops the start too.
+
+A rule that the module cannot see is not checked, and nothing reports it:
+
+* `@Secured` on a record component whose accessor the record declares itself: Java copies the annotation only to an accessor that the compiler writes. Put the rule on the accessor,
+* `@RolesAllowed` or `@DenyAll` without the mapping on a class above a resolver, or on an interface method that a resolver implements. Add the processor that maps them.
 
 The rule of a class does not cover:
 

@@ -27,6 +27,8 @@ import io.micronaut.security.authentication.Authentication
 import jakarta.inject.Singleton
 import spock.lang.Specification
 
+import java.util.stream.Stream
+
 /** The guard of a record accessor on a field that the record binds under another name. */
 class RecordAccessorGuardSpec extends Specification {
 
@@ -68,6 +70,51 @@ type ${type} { ${field}: String }
         'GuardedBothRecord'          | 'case'
         'GuardedPlainAccessorRecord' | 'case'
         'GuardedComponentRecord'     | 'case'
+    }
+
+    void "a rule on a getter that names the field but is not read fails the start"() {
+        given:
+        TypeDefinitionRegistry registry = new SchemaParser().parse("""
+schema { query: Query }
+type Query { value: ${type} }
+type ${type} { ${field}: String }
+""")
+
+        when:
+        def context = ApplicationContext.builder(['spec.name': "RecordAccessorGuardSpec.${type}".toString()], 'test')
+                .singletons(registry)
+                .start()
+
+        then:
+        def failure = thrown(Exception)
+        def messages = Stream.iterate((Throwable) failure, { it != null }, { it.cause })*.message.join('\n')
+        messages.contains("The method getRaw() of ${getClass().packageName}.${type} names the field ${type}.${field}")
+
+        cleanup:
+        context?.close()
+
+        where:
+        type                         | field
+        'RuleOnRenamingGetterRecord' | 'other'
+        'RuleOnNamedGetterRecord'    | 'raw'
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'RecordAccessorGuardSpec.RuleOnRenamingGetterRecord')
+    @GraphQLRootResolver
+    static class RuleOnRenamingGetterRecordQuery {
+        RuleOnRenamingGetterRecord value() {
+            new RuleOnRenamingGetterRecord('raw')
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'RecordAccessorGuardSpec.RuleOnNamedGetterRecord')
+    @GraphQLRootResolver
+    static class RuleOnNamedGetterRecordQuery {
+        RuleOnNamedGetterRecord value() {
+            new RuleOnNamedGetterRecord('raw')
+        }
     }
 
     @Singleton
