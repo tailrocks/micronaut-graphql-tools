@@ -110,6 +110,21 @@ final class ContextualBatchLoaders {
         }
     }
 
+    /**
+     * Completes the result of a shared batch call in place, so that code that waits for the load needs no thread of an
+     * executor. When the result arrives on another thread than the one that made the call, that thread completes every call
+     * that joined its load, one after another, so the fields that continue are told to go on on the executor of their
+     * execution (see {@link AsyncBoundaryDataFetcher#continueOnExecutor}).
+     */
+    private static <T> void completeFor(Thread caller, PropagatedContext context, CompletableFuture<T> out,
+                                        @Nullable T value, @Nullable Throwable failure) {
+        if (Thread.currentThread() == caller) {
+            completeIn(context, out, value, failure);
+        } else {
+            AsyncBoundaryDataFetcher.continueOnExecutor(() -> completeIn(context, out, value, failure));
+        }
+    }
+
     private static <T> void complete(CompletableFuture<T> out, @Nullable T value, @Nullable Throwable failure) {
         if (failure != null) {
             out.completeExceptionally(failure);
@@ -334,6 +349,7 @@ final class ContextualBatchLoaders {
             PropagatedContext context = state.propagatedContext();
             CompletableFuture<List<Object>> out = new CompletableFuture<>();
             CompletionStage<Map<Object, Object>> resolved;
+            Thread caller = Thread.currentThread();
             try {
                 resolved = store.resolve(wrapAll(partition, keys), ownedKeys -> {
                     List<Object> owned = unwrapAll(ownedKeys);
@@ -361,7 +377,7 @@ final class ContextualBatchLoaders {
                         values.add(map.get(wrap(partition, key)));
                     }
                 }
-                completeIn(context, out, values, failure);
+                completeFor(caller, context, out, values, failure);
             });
             return out;
         }
@@ -380,6 +396,7 @@ final class ContextualBatchLoaders {
             CompletableFuture<Map<Object, Object>> out = new CompletableFuture<>();
             List<Object> keyList = new ArrayList<>(keys);
             CompletionStage<Map<Object, Object>> resolved;
+            Thread caller = Thread.currentThread();
             try {
                 resolved = store.resolve(wrapAll(partition, keyList), ownedKeys -> {
                     List<Object> owned = unwrapAll(ownedKeys);
@@ -407,7 +424,7 @@ final class ContextualBatchLoaders {
                         values.put(key, map.get(wrap(partition, key)));
                     }
                 }
-                completeIn(context, out, values, failure);
+                completeFor(caller, context, out, values, failure);
             });
             return out;
         }

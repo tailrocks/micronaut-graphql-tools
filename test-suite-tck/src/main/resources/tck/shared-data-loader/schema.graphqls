@@ -25,6 +25,13 @@ extend type Query {
   sharedPartBatches: Int!
   # the keys that reached the batch function of sharedPartGet, in order
   sharedPartSeen: [String!]!
+  # loads the key with the loader of sharedGet; the field below the value is resolved when the load has completed
+  sharedBox(key: String!): SharedBox!
+}
+
+type SharedBox {
+  # whether the same field of a second execution ran while this one was running
+  met: Boolean!
 }
 
 type SharedEvent {

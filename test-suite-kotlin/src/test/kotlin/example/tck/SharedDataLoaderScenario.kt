@@ -34,6 +34,8 @@ import reactor.core.publisher.Flux
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -56,6 +58,7 @@ class SharedProbe : GraphQLSharedLoaderListener {
     val hits = AtomicInteger()
     val coalesced = AtomicInteger()
     val misses = AtomicInteger()
+    val meeting = CountDownLatch(2)
 
     override fun lookup(loader: String, hits: Int, coalesced: Int, misses: Int) {
         if (loader == "sharedValueLoader") {
@@ -85,6 +88,20 @@ class SharedEventFields {
 
     fun value(event: SharedEvent, environment: DataFetchingEnvironment): CompletionStage<String> =
         environment.getDataLoader<String, String>("sharedValueLoader")!!.load("k")
+}
+
+@GraphQLType
+class SharedBox
+
+@Singleton
+@GraphQLTypeResolver(SharedBox::class)
+@Requires(property = "tck.scenario", value = "shared-data-loader")
+class SharedBoxFields(private val probe: SharedProbe) {
+
+    fun met(box: SharedBox): Boolean {
+        probe.meeting.countDown()
+        return probe.meeting.await(3, TimeUnit.SECONDS)
+    }
 }
 
 private fun sharedValues(keys: Set<String>): Map<String, String> = keys.associateWith { "v:$it" }
@@ -179,4 +196,6 @@ class SharedDataLoaderQueries(private val probe: SharedProbe) {
     fun sharedMisses(): Int = probe.misses.get()
 
     fun sharedEvents(count: Int): Publisher<SharedEvent> = Flux.range(0, count).map { SharedEvent() }
+    fun sharedBox(key: String, @Named("sharedValueLoader") loader: DataLoader<String, String>): CompletionStage<SharedBox> =
+        loader.load(key).thenApply { SharedBox() }
 }
