@@ -26,12 +26,15 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.annotation.GraphQLField
+import io.micronaut.graphql.tools.annotation.GraphQLIgnore
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import jakarta.inject.Singleton
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty
 
 // The names that Micronaut's introspection derives from an accessor differ from the schema names for some fields (getIOSVersion is the property
 // IOSVersion, getUpper is upper). An application with generated open interfaces and models starts and answers them all, whoever implements the
@@ -136,6 +139,134 @@ class AccessorNamesBindingTest {
         fun abstractSensor(): AbstractSensor = object : AbstractSensor() {}
 
         fun namedSensor(): NamedSensor = object : NamedSensor {}
+    }
+
+    // A property that names another field on its getter: the getter renames the property, it is no second member of the field. The
+    // properties have names that Micronaut derives differently from the getter (getIOSVersion is IOSVersion), with KSP and with kapt
+    @Test
+    fun aPropertyThatNamesAnotherFieldOnTheGetterBindsIt() {
+        ApplicationContext.run(mapOf(
+            "accessor-names.probe" to "renamed",
+            "micronaut.graphql.tools.schema.locations" to "classpath:graphql/schema.graphqls,classpath:accessor-names-renamed/query.graphqls",
+            "micronaut.graphql.tools.strict" to "false",
+            "micronaut.graphql.tools.manifest.enabled" to "false",
+            "micronaut.graphql.tools.allow.inert-directives" to emptyList<String>(),
+        )).use { context ->
+            val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+                .execute("{ renamedDevice { ios ab upper present index } }")
+
+            assertTrue(result.errors.isEmpty(), result.errors.toString())
+            val data = checkNotNull(result.getData<Map<String, Any>>())
+            assertEquals(
+                mapOf("ios" to "iOSVersion", "ab" to "aB", "upper" to "Upper", "present" to true, "index" to "xIndex"),
+                data["renamedDevice"])
+        }
+    }
+
+    // An ignored setter ignores the property, and the getter that names the field stays the member of the field
+    @Test
+    @DisabledIfSystemProperty(named = "codegen.kotlin.processor", matches = "kapt",
+        disabledReason = "kapt calls the property IOSVersion and reads the getter as that ignored property, so nothing binds the field")
+    fun aGetterBesideAnIgnoredSetterBindsItsField() {
+        assertEquals(
+            mapOf("ignoredOwnName" to mapOf("iOSVersion" to "own"), "ignoredOtherName" to mapOf("ios" to "other")),
+            answer("ignored", "{ ignoredOwnName { iOSVersion } ignoredOtherName { ios } }"))
+    }
+
+    // A getter that Kotlin names differently leaves the name getIOSVersion to a method of the class, which is not dropped for the
+    // property: KSP reads it as a second property, so the field stays ambiguous
+    @Test
+    @DisabledIfSystemProperty(named = "codegen.kotlin.processor", matches = "kapt", disabledReason = "see the test for kapt")
+    fun aMethodBesideAGetterWithAnotherNameStaysAMember() {
+        assertAmbiguous("own-method", "{ ownMethod { ios } }")
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "codegen.kotlin.processor", matches = "kapt",
+        disabledReason = "only kapt reads the property through the method")
+    fun aMethodBesideAGetterWithAnotherNameAnswersTheProperty() {
+        assertEquals(mapOf("ownMethod" to mapOf("ios" to "method")), answer("own-method", "{ ownMethod { ios } }"))
+    }
+
+    // The setter of another property names the field too, and that property binds the name on its getter: a second source
+    @Test
+    @DisabledIfSystemProperty(named = "codegen.kotlin.processor", matches = "kapt",
+        disabledReason = "kapt reads the getter of iOSVersion as its property's own, so the field has one member and starts, as before")
+    fun aFieldThatTheGetterOfAnotherPropertyNamesStaysAmbiguous() {
+        assertAmbiguous("second-source", "{ secondSource { ios } }")
+    }
+
+    private fun answer(probe: String, query: String): Any? =
+        ApplicationContext.run(mapOf(
+            "accessor-names.probe" to probe,
+            "micronaut.graphql.tools.schema.locations" to "classpath:graphql/schema.graphqls,classpath:accessor-names-$probe/query.graphqls",
+            "micronaut.graphql.tools.strict" to "false",
+            "micronaut.graphql.tools.manifest.enabled" to "false",
+            "micronaut.graphql.tools.allow.inert-directives" to emptyList<String>(),
+        )).use { context ->
+            val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build().execute(query)
+            assertTrue(result.errors.isEmpty(), result.errors.toString())
+            result.getData<Any>()
+        }
+
+    private fun assertAmbiguous(probe: String, query: String) {
+        val failure = assertThrows(Exception::class.java) { answer(probe, query) }
+        assertTrue(failure.message.orEmpty().contains("[multiple-methods-found]"), failure.message)
+    }
+
+    @Introspected
+    class IgnoredOwnName(@get:GraphQLField("iOSVersion") @set:GraphQLIgnore var iOSVersion: String)
+
+    @Introspected
+    class IgnoredOtherName(@get:GraphQLField("ios") @set:GraphQLIgnore var iOSVersion: String)
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "ignored")
+    @GraphQLRootResolver
+    class IgnoredQueries {
+        fun ignoredOwnName() = IgnoredOwnName("own")
+
+        fun ignoredOtherName() = IgnoredOtherName("other")
+    }
+
+    @Introspected
+    class OwnMethod(@set:GraphQLField("ios") @get:JvmName("readVersion") var iOSVersion: String) {
+        @GraphQLField("ios")
+        fun getIOSVersion(): String = "method"
+    }
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "own-method")
+    @GraphQLRootResolver
+    class OwnMethodQueries {
+        fun ownMethod() = OwnMethod("property")
+    }
+
+    @Introspected
+    class SecondSource(
+        @get:GraphQLField("other") @set:GraphQLField("ios") var title: String,
+        @get:GraphQLField("ios") val iOSVersion: String)
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "second-source")
+    @GraphQLRootResolver
+    class SecondSourceQueries {
+        fun secondSource() = SecondSource("title", "version")
+    }
+
+    @Introspected
+    data class RenamedDevice(
+        @get:GraphQLField("ios") val iOSVersion: String?,
+        @get:GraphQLField("ab") var aB: String?,
+        @get:GraphQLField("upper") val Upper: String?,
+        @get:GraphQLField("present") val isGift: Boolean,
+        @get:GraphQLField("index") @set:GraphQLField("index") var xIndex: String?)
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "renamed")
+    @GraphQLRootResolver
+    class RenamedQueries {
+        fun renamedDevice() = RenamedDevice("iOSVersion", "aB", "Upper", true, "xIndex")
     }
 
     @Introspected

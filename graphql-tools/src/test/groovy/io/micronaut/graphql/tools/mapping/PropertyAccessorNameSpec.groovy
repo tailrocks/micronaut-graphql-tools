@@ -69,11 +69,12 @@ type ${type} { ${field} }
         e.message.contains('[multiple-methods-found]')
 
         where:
-        type                | field
-        'IsNamedTextDevice' | 'isX: String'
-        'IsNamedFlagDevice' | 'isX: Boolean'
-        'PrefixNamedDevice' | 'iOSVersion: String'
-        'GroovyTextDevice'  | 'isX: String'
+        type                  | field
+        'IsNamedTextDevice'   | 'isX: String'
+        'IsNamedFlagDevice'   | 'isX: Boolean'
+        'PrefixNamedDevice'   | 'iOSVersion: String'
+        'GroovyTextDevice'    | 'isX: String'
+        'PrefixRenamedDevice' | 'ios: String'
     }
 
     @Singleton
@@ -160,6 +161,15 @@ type ${type} { ${field} }
     static class GroovyTextQuery {
         GroovyTextDevice device() {
             new GroovyTextDevice()
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.PrefixRenamedDevice')
+    @GraphQLRootResolver
+    static class PrefixRenamedQuery {
+        PrefixRenamedDevice device() {
+            new PrefixRenamedDevice()
         }
     }
 }

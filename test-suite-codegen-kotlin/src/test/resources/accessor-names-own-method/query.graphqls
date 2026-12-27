@@ -1,0 +1,2 @@
+type OwnMethod { ios: String }
+extend type Query { ownMethod: OwnMethod }
