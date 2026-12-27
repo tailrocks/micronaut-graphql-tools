@@ -1,0 +1,1 @@
+* The binding index that the generator writes for Groovy (option `generateBindingIndex`) compiles when a type has a field such as `Upper` or `aB`, whose getter Groovy does not spell as the index called it.
