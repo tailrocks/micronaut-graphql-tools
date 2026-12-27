@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.config;
 
 import io.micronaut.context.annotation.ConfigurationProperties;
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.format.MapFormat;
@@ -84,10 +85,20 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link ExecutionConfiguration#getDataLoaderExecutor()}: {@value}. */
     public static final String EXECUTION_DATA_LOADER_EXECUTOR = PREFIX + ".execution.data-loader-executor";
 
-    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallback()}: {@value}. */
+    /**
+     * The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallback()}: {@value}.
+     *
+     * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+     */
+    @Experimental
     public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK = PREFIX + ".execution.data-loader-dispatch-fallback";
 
-    /** The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallbackPeriod()}: {@value}. */
+    /**
+     * The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallbackPeriod()}: {@value}.
+     *
+     * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+     */
+    @Experimental
     public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD = EXECUTION_DATA_LOADER_DISPATCH_FALLBACK + "-period";
 
     private Precedence precedence = Precedence.FAIL;
@@ -1090,9 +1101,12 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
+         *
          * @return the delay before the first fallback dispatch of the loaders of an execution, or {@code null} when the
          *         fallback is off
          */
+        @Experimental
         @Nullable
         public Duration getDataLoaderDispatchFallback() {
             return dataLoaderDispatchFallback;
@@ -1113,15 +1127,21 @@ public class GraphQLToolsConfiguration {
          * resolver latency makes smaller batches. The graphql-java 25 strategies make this unnecessary and are the better
          * choice where they exist. A duration such as {@code 50ms}. Unset (the default) schedules nothing.
          *
+         * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+         *
          * @param dataLoaderDispatchFallback the delay, which must be positive, or {@code null} for no fallback
          */
+        @Experimental
         public void setDataLoaderDispatchFallback(@Nullable Duration dataLoaderDispatchFallback) {
             this.dataLoaderDispatchFallback = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK, dataLoaderDispatchFallback);
         }
 
         /**
+         * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
+         *
          * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
          */
+        @Experimental
         @Nullable
         public Duration getDataLoaderDispatchFallbackPeriod() {
             return dataLoaderDispatchFallbackPeriod;
@@ -1131,8 +1151,11 @@ public class GraphQLToolsConfiguration {
          * Sets the interval between two fallback dispatches. It applies only when
          * {@link #getDataLoaderDispatchFallback() data-loader-dispatch-fallback} is set. Default: the delay of that key.
          *
+         * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+         *
          * @param dataLoaderDispatchFallbackPeriod the interval, which must be positive, or {@code null} for the delay
          */
+        @Experimental
         public void setDataLoaderDispatchFallbackPeriod(@Nullable Duration dataLoaderDispatchFallbackPeriod) {
             this.dataLoaderDispatchFallbackPeriod = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD, dataLoaderDispatchFallbackPeriod);
         }
