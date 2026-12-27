@@ -26,12 +26,20 @@ public final class AnnotationNames {
 
     /** Micronaut's marker for a method whose {@code Publisher} return emits at most one value. */
     public static final String SINGLE_RESULT = "io.micronaut.core.async.annotation.SingleResult";
+    public static final String ACCESSORS_STYLE = "io.micronaut.core.annotation.AccessorsStyle";
+    public static final String INTROSPECTED = "io.micronaut.core.annotation.Introspected";
 
     /**
-     * The marker that the processor puts on a Kotlin class it visits, so that the startup knows the class is Kotlin without reading
-     * the Kotlin metadata annotation by reflection (Micronaut's own annotation metadata leaves that annotation out).
+     * The marker of the hand-written guard rule: the processor puts it on a concrete Kotlin class that the code generator did not
+     * write, so that the startup checks the guards of that class.
      */
     public static final String KOTLIN_CLASS = "io.micronaut.graphql.tools.internal.KotlinClass";
+
+    /**
+     * The marker that the processor puts on every Kotlin class it visits, so that the startup knows the class is Kotlin without
+     * reading the Kotlin metadata annotation by reflection (Micronaut's own annotation metadata leaves that annotation out).
+     */
+    public static final String KOTLIN_SOURCE = "io.micronaut.graphql.tools.internal.KotlinSource";
 
     private static final String PACKAGE = "io.micronaut.graphql.tools.annotation.";
     private static final String RESOLVERS = "io.micronaut.graphql.tools.resolver.";

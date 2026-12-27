@@ -1,0 +1,2 @@
+type AnnotatedDevice { iOSVersion: String aB: String Upper: String X: String isGift: Boolean! xIndex: String }
+extend type Query { annotatedDevice: AnnotatedDevice }
