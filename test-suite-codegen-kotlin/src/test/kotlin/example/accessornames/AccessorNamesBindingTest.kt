@@ -16,6 +16,8 @@
 package example.accessornames
 
 import example.accessornames.model.AccessorDevice
+import example.accessornames.model.AccessorEntry
+import example.accessornames.model.AccessorKeyword
 import example.accessornames.model.AccessorPhone
 import example.accessornames.model.AccessorTagged
 import graphql.GraphQL
@@ -50,7 +52,7 @@ class AccessorNamesBindingTest {
         )).use { context ->
             val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build().execute(
                 "{ accessorDevice { iOSVersion aB Upper X Uri URL xIndex iPad" +
-                    "Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } }")
+                    "Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } accessorKeyword { case title default new { name } } }")
 
             assertTrue(result.errors.isEmpty(), result.errors.toString())
             val data = checkNotNull(result.getData<Map<String, Any?>>())
@@ -67,6 +69,8 @@ class AccessorNamesBindingTest {
                     "iPadVersion" to "iPadVersion"),
                 data["accessorDevice"])
             assertEquals(tagged, data["accessorPhone"])
+            assertEquals(mapOf("case" to "case", "title" to "title", "default" to listOf("default"),
+                "new" to listOf(mapOf("name" to "new"))), data["accessorKeyword"])
             assertEquals(mapOf("__typename" to "AccessorPhone") + tagged, data["accessorTagged"])
         }
     }
@@ -170,5 +174,8 @@ class AccessorNamesBindingTest {
         fun accessorPhone(): AccessorPhone = AccessorPhone(iOSVersion = "iOSVersion", aB = "aB", Upper = "Upper")
 
         fun accessorTagged(): AccessorTagged = accessorPhone()
+
+        fun accessorKeyword(): AccessorKeyword = AccessorKeyword(caseValue = "case", title = "title",
+            defaultValues = listOf("default"), newEntries = listOf(AccessorEntry("new")))
     }
 }

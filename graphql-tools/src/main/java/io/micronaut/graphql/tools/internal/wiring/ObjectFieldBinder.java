@@ -103,10 +103,13 @@ final class ObjectFieldBinder {
         List<BeanProperty<Object, Object>> beanProperties = members.properties(fieldDefinition.getName()).stream()
                 .filter(it -> !isIgnored(it, BindingManifestRecorder.propertyMember(it)))
                 .toList();
-        List<BeanMethod<Object, ?>> beanMethods = members.methods(fieldDefinition.getName()).stream()
+        List<BeanMethod<Object, ?>> namedMethods = members.methods(fieldDefinition.getName()).stream()
                 .filter(it -> !isIgnored(it, BindingManifestRecorder.methodMember(it,
                         beanIntrospection.getBeanType())))
                 .toList();
+        // a record component and its accessor are one member, which is bound as the property
+        List<BeanMethod<Object, ?>> beanMethods = isComponentWithAccessor(beanIntrospection, members, fieldDefinition.getName(),
+                beanProperties, namedMethods) ? List.of() : namedMethods;
 
         if (beanProperties.size() + beanMethods.size() > 1) {
             throw new MultipleMethodsFoundException(mappingContext, toMap(beanMethods, beanProperties));
@@ -152,6 +155,18 @@ final class ObjectFieldBinder {
 
         bindTypeResolver(objectTypeDefinition, fieldDefinition, typeRuntimeWiringBuilder, sourceClass,
                 beanDefinitionAndMethods, declaringInterfaces);
+    }
+
+    // A getter or setter that renamed a property to this field is a second source of it, so the field stays ambiguous
+    private static boolean isComponentWithAccessor(BeanIntrospection<Object> introspection, ModelMemberIndex members,
+                                                   String fieldName, List<BeanProperty<Object, Object>> properties,
+                                                   List<BeanMethod<Object, ?>> methods) {
+        if (!introspection.getBeanType().isRecord() || properties.size() != 1 || methods.size() != 1) {
+            return false;
+        }
+        String name = properties.get(0).getName();
+        return methods.get(0).getArguments().length == 0 && methods.get(0).getName().equals(name)
+                && !members.renamedByAccessor(fieldName);
     }
 
     void processModelMemberField(ObjectTypeDefinition objectTypeDefinition, FieldDefinition fieldDefinition,
