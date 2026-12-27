@@ -241,6 +241,8 @@ snippet::example.client.ServiceClient[project-base="test-suite", source="serdeTe
 
 snippet::example.client.ServiceClientTest[project-base="test-suite", source="serdeTest", tags="retry", indent="0"]
 
+`GraphQLHttpClient` has no retry of its own either. Call it from a method of a bean and put `@Retryable` on that method: each attempt is then a new request, with the headers that a `@ClientFilter` or the request sets at that moment, such as a renewed token. A server that reports a throttled call in a response with the status 200 raises no exception, so throw one of your own from that method when `errorsWithCode("THROTTLED")` is not empty, and name it in `includes` beside the transport exception. `delay`, `multiplier`, `maxDelay` and `jitter` set the waits, and a `predicate`, used instead of `includes`, can decide by the status. A `Retry-After` header is not read by `@Retryable`.
+
 Do not retry a mutation whose response was lost: it might run twice. The compile-time check `client-retry-mutation` fails the build when an interface with a retry annotation on the type declares a mutation (see <<clientChecks,the checks>>); a retry annotation on a single method is your decision about that method.
 
 A call that is stopped by a timeout is a `GraphQLTransportException` with `isTimeout()` set. The timeouts are the Micronaut ones, see <<clientServer,Configuration and discovery>>, and the deadline of one call, which ends the same way, see <<clientTimeouts,Deadlines>>.
