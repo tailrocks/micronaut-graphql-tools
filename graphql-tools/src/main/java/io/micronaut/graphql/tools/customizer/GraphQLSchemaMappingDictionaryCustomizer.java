@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.customizer;
 
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
 
 /**
@@ -32,6 +31,6 @@ public interface GraphQLSchemaMappingDictionaryCustomizer {
      *
      * @param schemaMappingDictionary the dictionary that every customizer registers in
      */
-    void customize(@NonNull SchemaMappingDictionary schemaMappingDictionary);
+    void customize(SchemaMappingDictionary schemaMappingDictionary);
 
 }

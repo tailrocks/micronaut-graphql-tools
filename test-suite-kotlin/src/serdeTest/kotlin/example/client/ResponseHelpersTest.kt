@@ -64,7 +64,7 @@ class ResponseHelpersTest(
         assertNull(data.unreliable)
 
         val failure = assertThrows(GraphQLErrorsException::class.java) { response.dataOrThrow() }
-        assertEquals(listOf<Any>("unreliable"), failure.response.errors().first().path())
+        assertEquals(listOf<Any>("unreliable"), failure.response!!.errors().first().path())
         // end::partial[]
     }
 

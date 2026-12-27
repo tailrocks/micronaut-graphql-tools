@@ -21,7 +21,6 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.internal.GraphQLClientConfiguration;
@@ -32,6 +31,7 @@ import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.websocket.WebSocketClientRegistry;
 import jakarta.inject.Named;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Creates the {@link GraphQLWebSocketClient} of an injection point. The transport is the WebSocket client that the registry returns for

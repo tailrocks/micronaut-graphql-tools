@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.client.testing.junit;
 
 import io.micronaut.core.annotation.Experimental;
 import io.micronaut.graphql.tools.client.testing.GraphQLStubServer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -69,7 +70,7 @@ public final class GraphQLStubExtension extends TypeBasedParameterResolver<Graph
 
     private final String endpointPath;
     private final boolean sharedByClass;
-    private final AtomicReference<GraphQLStubServer> current = new AtomicReference<>();
+    private final AtomicReference<@Nullable GraphQLStubServer> current = new AtomicReference<>();
 
     /** Creates the extension for {@code @ExtendWith}: the endpoint is {@code /graphql} and each test gets its own server. */
     public GraphQLStubExtension() {

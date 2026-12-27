@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.security;
 
 import graphql.GraphQLContext;
 import graphql.language.OperationDefinition;
-import io.micronaut.core.annotation.NonNull;
 
 import java.util.List;
 
@@ -52,7 +51,7 @@ public interface GraphQLRootFieldsHook {
      *                   fragments included; the directives {@code @skip} and {@code @include} are not applied
      * @param context    the context of the execution, with what the {@code GraphQLContextContributor} beans put in it
      */
-    void onRootFields(@NonNull OperationDefinition.Operation operation, @NonNull List<String> rootFields,
-                      @NonNull GraphQLContext context);
+    void onRootFields(OperationDefinition.Operation operation, List<String> rootFields,
+                      GraphQLContext context);
 
 }

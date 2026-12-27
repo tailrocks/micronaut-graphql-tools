@@ -15,8 +15,7 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -61,7 +60,7 @@ public final class InputValue<T> {
     private static final InputValue<?> NULL = new InputValue<>(false, null);
 
     private final boolean omitted;
-    private final T value;
+    private final @Nullable T value;
 
     private InputValue(boolean omitted, @Nullable T value) {
         this.omitted = omitted;
@@ -73,7 +72,6 @@ public final class InputValue<T> {
      * @return the value that is left out of the request
      */
     @SuppressWarnings("unchecked")
-    @NonNull
     public static <T> InputValue<T> omitted() {
         return (InputValue<T>) OMITTED;
     }
@@ -83,7 +81,6 @@ public final class InputValue<T> {
      * @return the value that is sent as an explicit JSON {@code null}
      */
     @SuppressWarnings("unchecked")
-    @NonNull
     public static <T> InputValue<T> nullValue() {
         return (InputValue<T>) NULL;
     }
@@ -94,8 +91,7 @@ public final class InputValue<T> {
      * @return a value that is sent
      * @throws NullPointerException if the value is {@code null}
      */
-    @NonNull
-    public static <T> InputValue<T> of(@NonNull T value) {
+    public static <T> InputValue<T> of(T value) {
         return new InputValue<>(false, Objects.requireNonNull(value, "value; use InputValue.nullValue() to send null"));
     }
 
@@ -104,7 +100,6 @@ public final class InputValue<T> {
      * @param <T>   the type of the value
      * @return a value that is sent, or {@link #nullValue()} for {@code null}
      */
-    @NonNull
     public static <T> InputValue<T> ofNullable(@Nullable T value) {
         return value == null ? nullValue() : new InputValue<>(false, value);
     }
@@ -115,7 +110,6 @@ public final class InputValue<T> {
      * @return a value that is sent, or {@link #omitted()} for {@code null}; the counterpart of {@link #ofNullable(Object)}, which sends
      * an explicit null for {@code null}
      */
-    @NonNull
     public static <T> InputValue<T> presentIfNotNull(@Nullable T value) {
         return value == null ? omitted() : new InputValue<>(false, value);
     }
@@ -153,8 +147,7 @@ public final class InputValue<T> {
     /**
      * @return the value, {@code null} when it is omitted or an explicit {@code null}
      */
-    @Nullable
-    public T getValue() {
+    public @Nullable T getValue() {
         return value;
     }
 
@@ -162,7 +155,6 @@ public final class InputValue<T> {
      * @return the value
      * @throws NoSuchElementException if the value is omitted or an explicit {@code null}
      */
-    @NonNull
     public T getRequired() {
         if (value == null) {
             throw new NoSuchElementException(omitted ? "The value is omitted" : "The value is null");
@@ -174,8 +166,7 @@ public final class InputValue<T> {
      * @param other the value to return when this one is omitted
      * @return {@code other} if the value is omitted, and otherwise the value, which is {@code null} for an explicit {@code null}
      */
-    @Nullable
-    public T orElse(@Nullable T other) {
+    public @Nullable T orElse(@Nullable T other) {
         return omitted ? other : value;
     }
 
@@ -183,7 +174,6 @@ public final class InputValue<T> {
      * @return the value, or an empty optional if the value is omitted or an explicit {@code null}: this method goes on ignoring
      * {@code null}, although {@link #isPresent()} is {@code true} for it
      */
-    @NonNull
     public Optional<T> asOptional() {
         return Optional.ofNullable(value);
     }
@@ -194,7 +184,7 @@ public final class InputValue<T> {
      *
      * @param action the action to run with the value
      */
-    public void ifPresent(@NonNull Consumer<? super T> action) {
+    public void ifPresent(Consumer<? super T> action) {
         if (value != null) {
             action.accept(value);
         }
@@ -209,13 +199,12 @@ public final class InputValue<T> {
      * @param <R>    the type of the result
      * @return the changed value, {@link #omitted()} or {@link #nullValue()}
      */
-    @NonNull
-    public <R> InputValue<R> map(@NonNull Function<? super T, ? extends R> mapper) {
+    public <R> InputValue<R> map(Function<? super T, ? extends @Nullable R> mapper) {
         return value == null ? (omitted ? omitted() : nullValue()) : ofNullable(mapper.apply(value));
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         return this == o || o instanceof InputValue<?> that && omitted == that.omitted && Objects.equals(value, that.value);
     }
 

@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The length that a span holds of an operation name, which a client picks. A class of its own, because the client span uses it
@@ -30,8 +30,7 @@ final class OperationNameLimit {
     private OperationNameLimit() {
     }
 
-    @Nullable
-    static String cut(@Nullable String operationName) {
+    static @Nullable String cut(@Nullable String operationName) {
         return operationName != null && operationName.length() > MAX_LENGTH ? operationName.substring(0, MAX_LENGTH) : operationName;
     }
 

@@ -107,7 +107,7 @@ A `GraphQLError` is a record with the message, the locations, the path and the e
 
 == GraphQL errors and partial data
 
-A response with errors can hold data too, because a field that fails is `null` and the others are returned. The response carries both. `dataOrThrow()` throws `GraphQLErrorsException` as soon as there is an error, and the exception keeps the response, so the partial data is not lost. `requireData()` is the lenient reading: it returns the partial data and throws only when there is no data at all. Code that moves from Apollo Kotlin should note that the names are the other way round there, where `dataOrThrow()` is lenient:
+A response with errors can hold data too, because a field that fails is `null` and the others are returned. The response carries both. `dataOrThrow()` throws `GraphQLErrorsException` as soon as there is an error, and the exception keeps the response, so the partial data is not lost. `requireData()` is the lenient reading: it returns the partial data and throws only when there is no data at all. Code that moves from Apollo Kotlin should note that the names are the other way round there, where `dataOrThrow()` is lenient: In Kotlin `dataOrThrow()` is `T?`, because `data` can be `null` without an error, so most Kotlin examples of this guide read `requireData()`; `dataOrThrow()!!` is the strict form.
 
 snippet::example.client.ExampleClient[project-base="test-suite", source="serdeTest", tags="partial-data", indent="0"]
 

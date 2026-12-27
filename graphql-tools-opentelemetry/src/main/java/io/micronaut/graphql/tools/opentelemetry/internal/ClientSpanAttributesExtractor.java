@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.client.GraphQLClientAttributes;
 import io.micronaut.graphql.tools.client.OperationType;
@@ -30,6 +29,7 @@ import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.api.instrumenter.AttributesExtractor;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 

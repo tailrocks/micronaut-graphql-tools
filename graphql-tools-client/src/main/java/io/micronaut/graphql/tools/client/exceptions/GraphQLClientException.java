@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The base of every failure of a client call. {@link #getCode()} is a lower-case kebab-case word that never changes after a

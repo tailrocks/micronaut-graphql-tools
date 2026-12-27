@@ -16,13 +16,13 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.serde.ObjectMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Clock;
 import java.util.Map;
@@ -35,16 +35,14 @@ import java.util.function.Consumer;
 @Internal
 final class ManagedGraphQLHttpClient extends DefaultGraphQLHttpClient implements GraphQLHttpClient.Managed {
 
-    @Nullable
-    private final HttpClient ownedTransport;
-    @Nullable
-    private final ObjectMapper.CloseableObjectMapper ownedMapper;
+    private final @Nullable HttpClient ownedTransport;
+    private final ObjectMapper.@Nullable CloseableObjectMapper ownedMapper;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     ManagedGraphQLHttpClient(HttpClient transport, GraphQLCodec codec, String endpoint, String path, CookieJar.Limits cookieLimits,
                              GraphQLClientObserver[] observers, @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                              Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
-                             @Nullable HttpClient ownedTransport, @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
+                             @Nullable HttpClient ownedTransport, ObjectMapper.@Nullable CloseableObjectMapper ownedMapper) {
         // a client from the builder has no WebSocket transport: its sessions refuse webSocket()
         super(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders, sessionClock, failOnErrorStatus,
                 null);

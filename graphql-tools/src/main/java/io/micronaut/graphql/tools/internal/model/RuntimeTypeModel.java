@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.internal.model;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.beans.BeanProperty;
@@ -39,6 +38,7 @@ import io.micronaut.graphql.tools.internal.checks.StrictModeChecks;
 import io.micronaut.graphql.tools.internal.input.EnumIntrospections;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.ExecutableMethod;
+import org.jspecify.annotations.Nullable;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -174,8 +174,7 @@ public final class RuntimeTypeModel implements TypeModel {
     private static final class LazyView implements AnnotationView {
 
         private final Supplier<AnnotationView> source;
-        @Nullable
-        private AnnotationView resolved;
+        private @Nullable AnnotationView resolved;
 
         LazyView(Supplier<AnnotationView> source) {
             this.source = source;
@@ -208,14 +207,11 @@ public final class RuntimeTypeModel implements TypeModel {
     private final class RuntimeClass implements JClass {
 
         private final Class<?> type;
-        @Nullable
-        private final BeanDefinition<?> beanDefinition;
-        @Nullable
-        private BeanIntrospection<?> introspection;
+        private final @Nullable BeanDefinition<?> beanDefinition;
+        private @Nullable BeanIntrospection<?> introspection;
         private boolean introspectionLooked;
 
-        @Nullable
-        private Set<String> supertypeNames;
+        private @Nullable Set<String> supertypeNames;
 
         RuntimeClass(Class<?> type, @Nullable BeanDefinition<?> beanDefinition,
                      @Nullable BeanIntrospection<?> introspection) {
@@ -225,8 +221,7 @@ public final class RuntimeTypeModel implements TypeModel {
             this.introspectionLooked = introspection != null;
         }
 
-        @Nullable
-        private BeanIntrospection<?> introspection() {
+        private @Nullable BeanIntrospection<?> introspection() {
             if (!introspectionLooked) {
                 introspectionLooked = true;
                 introspection = BeanIntrospector.SHARED.findIntrospection((Class<Object>) type).orElse(null);

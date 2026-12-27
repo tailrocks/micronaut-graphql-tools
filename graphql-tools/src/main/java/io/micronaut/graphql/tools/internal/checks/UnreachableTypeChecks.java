@@ -29,7 +29,6 @@ import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.ScalarInfo;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.exceptions.SchemaBindingException;
@@ -38,6 +37,7 @@ import io.micronaut.graphql.tools.internal.exceptions.checks.InvalidAllowUnreach
 import io.micronaut.graphql.tools.internal.exceptions.checks.UnreachableTypesException;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;

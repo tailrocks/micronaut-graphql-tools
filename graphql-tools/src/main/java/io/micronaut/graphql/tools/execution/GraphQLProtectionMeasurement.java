@@ -18,8 +18,7 @@ package io.micronaut.graphql.tools.execution;
 import graphql.ExecutionInput;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -55,7 +54,7 @@ import java.util.Objects;
  */
 @Experimental
 public record GraphQLProtectionMeasurement(@Nullable String operationName,
-                                           OperationDefinition.@NonNull Operation operationType,
+                                           OperationDefinition.Operation operationType,
                                            @Nullable Integer depth,
                                            @Nullable Integer maxDepth,
                                            boolean depthExceeded,
@@ -64,7 +63,7 @@ public record GraphQLProtectionMeasurement(@Nullable String operationName,
                                            @Nullable Integer maxComplexity,
                                            boolean complexityExceeded,
                                            boolean complexityObserveOnly,
-                                           @NonNull ExecutionInput executionInput) {
+                                           ExecutionInput executionInput) {
 
     /**
      * Checks the components that are never {@code null}.

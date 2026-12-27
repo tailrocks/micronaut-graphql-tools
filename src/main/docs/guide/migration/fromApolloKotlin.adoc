@@ -123,7 +123,7 @@ The second spec of this sample sets all three. The first writes every type to on
 include::{samples}/client-layouts/packages/build.gradle.kts[tags=imports;packages]
 ----
 
-A project with many call sites and tests that read `response.data.book.title` keeps those reads in this style, because the response carries the whole `data` object and the records have the accessors that the reads use. It keeps the class names, the nested result types and the builders of the requests and the inputs. It does not keep what Apollo Kotlin 3 and 4 generate: a constructor with `Optional` arguments, such as `FindBookQuery(id = "1", limit = Optional.present(2))`, becomes a builder call. Port the imports, the call that executes the request and every `Optional` argument by hand. The shapes and the exact differences are in <<codegenClientStyle,Client styles>>, and a test before and after is in <<migrationBeforeAfter,A test, before and after>>.
+A project with many call sites and tests that read `response.data!!.book!!.title` keeps those reads in this style, because the response carries the whole `data` object and the records have the accessors that the reads use. It keeps the class names, the nested result types and the builders of the requests and the inputs. It does not keep what Apollo Kotlin 3 and 4 generate: a constructor with `Optional` arguments, such as `FindBookQuery(id = "1", limit = Optional.present(2))`, becomes a builder call. Port the imports, the call that executes the request and every `Optional` argument by hand. The shapes and the exact differences are in <<codegenClientStyle,Client styles>>, and a test before and after is in <<migrationBeforeAfter,A test, before and after>>.
 
 [[apolloDefaultStyle]]
 === The recommended default

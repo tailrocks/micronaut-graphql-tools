@@ -17,10 +17,10 @@ package io.micronaut.graphql.tools.upload.internal;
 
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.http.multipart.CompletedPart;
 import io.micronaut.json.JsonMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -108,8 +108,7 @@ final class MultipartRequestReader {
         }
     }
 
-    @Nullable
-    private static String text(@Nullable Object value) {
+    private static @Nullable String text(@Nullable Object value) {
         if (value == null) {
             return null;
         }

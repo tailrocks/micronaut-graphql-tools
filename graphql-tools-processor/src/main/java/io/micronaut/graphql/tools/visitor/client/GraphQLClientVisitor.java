@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.visitor.client;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.client.ClientDirectories;
 import io.micronaut.graphql.tools.binding.internal.client.ClientOperation;
@@ -42,6 +40,7 @@ import io.micronaut.inject.ast.ParameterElement;
 import io.micronaut.inject.visitor.TypeElementQuery;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -80,8 +79,7 @@ public final class GraphQLClientVisitor implements TypeElementVisitor<Object, Ob
 
     private static final String RETRYABLE = "io.micronaut.retry.annotation.Retryable";
 
-    @Nullable
-    private Compilation compilation;
+    private @Nullable Compilation compilation;
 
     // after the resolver visitor (-95) and Micronaut Validation's (-90); nothing here depends on the others
     @Override
@@ -90,22 +88,22 @@ public final class GraphQLClientVisitor implements TypeElementVisitor<Object, Ob
     }
 
     @Override
-    public @NonNull Set<String> getSupportedAnnotationNames() {
+    public Set<String> getSupportedAnnotationNames() {
         return Set.of(CLIENT, OPERATION);
     }
 
     @Override
-    public @NonNull Set<String> getSupportedOptions() {
+    public Set<String> getSupportedOptions() {
         return Set.of(ProcessorOptions.CLIENT_DIRS, ProcessorOptions.CLIENT_CHECKS);
     }
 
     @Override
-    public @NonNull VisitorKind getVisitorKind() {
+    public VisitorKind getVisitorKind() {
         return VisitorKind.ISOLATING;
     }
 
     @Override
-    public @NonNull TypeElementQuery query() {
+    public TypeElementQuery query() {
         return TypeElementQuery.onlyClass();
     }
 
@@ -249,8 +247,7 @@ public final class GraphQLClientVisitor implements TypeElementVisitor<Object, Ob
         final VisitorContext context;
         final ClientElements elements;
         // built on the first operation: a compilation with no client reads no directory
-        @Nullable
-        ClientOperations built;
+        @Nullable ClientOperations built;
         boolean failed;
         boolean noted;
         int findings;

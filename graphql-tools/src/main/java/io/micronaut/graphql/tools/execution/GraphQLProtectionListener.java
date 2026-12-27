@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.execution;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Observes what the depth and complexity limits measure, so that a limit can be chosen from metrics and so that rejections
@@ -46,6 +45,6 @@ public interface GraphQLProtectionListener {
      *
      * @param measurement what the operation measured and how the limits judge it
      */
-    void onMeasured(@NonNull GraphQLProtectionMeasurement measurement);
+    void onMeasured(GraphQLProtectionMeasurement measurement);
 
 }

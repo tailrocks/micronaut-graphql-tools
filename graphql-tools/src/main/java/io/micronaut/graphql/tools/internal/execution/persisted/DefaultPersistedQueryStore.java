@@ -19,13 +19,13 @@ import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.context.annotation.Secondary;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.io.ResourceResolver;
 import io.micronaut.core.util.clhm.ConcurrentLinkedHashMap;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.PersistedQueriesConfiguration;
 import io.micronaut.graphql.tools.persisted.PersistedQueryStore;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,8 +65,7 @@ final class DefaultPersistedQueryStore implements PersistedQueryStore {
     }
 
     @Override
-    @Nullable
-    public String find(String hash) {
+    public @Nullable String find(String hash) {
         String query = fixed.get(hash);
         return query != null ? query : learned.get(hash);
     }

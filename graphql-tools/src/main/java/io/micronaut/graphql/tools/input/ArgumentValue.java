@@ -15,8 +15,8 @@
  */
 package io.micronaut.graphql.tools.input;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -37,13 +37,13 @@ import java.util.function.Consumer;
  * @param <T> the Java type of the value
  * @since 1.0.0
  */
-public final class ArgumentValue<T> {
+public final class ArgumentValue<T extends @Nullable Object> {
 
     private static final ArgumentValue<?> OMITTED = new ArgumentValue<>(true, null);
     private static final ArgumentValue<?> NULL = new ArgumentValue<>(false, null);
 
     private final boolean omitted;
-    private final T value;
+    private final @Nullable T value;
 
     private ArgumentValue(boolean omitted, @Nullable T value) {
         this.omitted = omitted;
@@ -51,8 +51,7 @@ public final class ArgumentValue<T> {
     }
 
     @SuppressWarnings("unchecked")
-    @NonNull
-    public static <T> ArgumentValue<T> omitted() {
+    public static <T extends @Nullable Object> ArgumentValue<T> omitted() {
         return (ArgumentValue<T>) OMITTED;
     }
 
@@ -62,8 +61,7 @@ public final class ArgumentValue<T> {
      * @return a provided value
      */
     @SuppressWarnings("unchecked")
-    @NonNull
-    public static <T> ArgumentValue<T> ofNullable(@Nullable T value) {
+    public static <T extends @Nullable Object> ArgumentValue<T> ofNullable(@Nullable T value) {
         return value == null ? (ArgumentValue<T>) NULL : new ArgumentValue<>(false, value);
     }
 
@@ -91,8 +89,7 @@ public final class ArgumentValue<T> {
         return !omitted;
     }
 
-    @Nullable
-    public T getValue() {
+    public @Nullable T getValue() {
         return value;
     }
 
@@ -100,8 +97,7 @@ public final class ArgumentValue<T> {
      * @return the provided value
      * @throws NoSuchElementException if the value is omitted or an explicit {@code null}
      */
-    @NonNull
-    public T getRequired() {
+    public @NonNull T getRequired() {
         if (value == null) {
             throw new NoSuchElementException(omitted ? "The value is omitted" : "The value is null");
         }
@@ -112,8 +108,7 @@ public final class ArgumentValue<T> {
      * @param other the value to return when this one is omitted
      * @return {@code other} if the value is omitted, and otherwise the value, which is {@code null} for an explicit {@code null}
      */
-    @Nullable
-    public T orElse(@Nullable T other) {
+    public @Nullable T orElse(@Nullable T other) {
         return omitted ? other : value;
     }
 
@@ -121,8 +116,7 @@ public final class ArgumentValue<T> {
      * @return the provided value, or an empty optional if the value is omitted or an explicit {@code null}: this method goes on
      * ignoring {@code null}, although {@link #isPresent()} is {@code true} for it
      */
-    @NonNull
-    public Optional<T> asOptional() {
+    public Optional<@NonNull T> asOptional() {
         return Optional.ofNullable(value);
     }
 
@@ -132,14 +126,14 @@ public final class ArgumentValue<T> {
      *
      * @param action the action to run with the provided value
      */
-    public void ifPresent(@NonNull Consumer<? super T> action) {
+    public void ifPresent(Consumer<? super @NonNull T> action) {
         if (value != null) {
             action.accept(value);
         }
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }

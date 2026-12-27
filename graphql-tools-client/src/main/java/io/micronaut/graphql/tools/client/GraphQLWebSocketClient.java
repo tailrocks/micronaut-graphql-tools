@@ -15,8 +15,8 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.MutableHttpRequest;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 import java.util.function.Consumer;
@@ -63,7 +63,7 @@ public interface GraphQLWebSocketClient {
      * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}: a subscription is a stream
      * with no end of its own, so it has no deadline
      */
-    <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request);
+    <D extends @Nullable Object> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request);
 
     /**
      * Subscribes to an operation and sends a payload with {@code connection_init}, for example the credentials of the client.
@@ -75,7 +75,7 @@ public interface GraphQLWebSocketClient {
      * @return a publisher of the results
      * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}
      */
-    <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload);
+    <D extends @Nullable Object> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload);
 
     /**
      * Subscribes to an operation, sends a payload with {@code connection_init} and lets the customizer change the HTTP request of the
@@ -88,7 +88,7 @@ public interface GraphQLWebSocketClient {
      * @return a publisher of the results
      * @throws IllegalArgumentException when the request sets a {@link GraphQLRequest#getTimeout() timeout}
      */
-    <D> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload,
+    <D extends @Nullable Object> Publisher<GraphQLResponse<D>> subscribe(GraphQLRequest<D> request, @Nullable Object connectionPayload,
                                                 @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
@@ -100,7 +100,7 @@ public interface GraphQLWebSocketClient {
      * @param <R>       the type of the result
      * @return a publisher of the results
      */
-    <V, R> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation);
+    <V extends @Nullable Object, R extends @Nullable Object> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation);
 
     /**
      * Subscribes to an operation that a descriptor describes, and sends a payload with {@code connection_init}.
@@ -111,7 +111,7 @@ public interface GraphQLWebSocketClient {
      * @param <R>               the type of the result
      * @return a publisher of the results
      */
-    <V, R> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation, @Nullable Object connectionPayload);
+    <V extends @Nullable Object, R extends @Nullable Object> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation, @Nullable Object connectionPayload);
 
     /**
      * Subscribes to an operation that a descriptor describes, sends a payload with {@code connection_init} and lets the customizer change
@@ -124,6 +124,6 @@ public interface GraphQLWebSocketClient {
      * @param <R>               the type of the result
      * @return a publisher of the results
      */
-    <V, R> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation, @Nullable Object connectionPayload,
+    <V extends @Nullable Object, R extends @Nullable Object> Publisher<GraphQLResponse<R>> subscribe(OperationDescriptor<V, R> operation, @Nullable Object connectionPayload,
                                                    @Nullable Consumer<MutableHttpRequest<?>> customizer);
 }

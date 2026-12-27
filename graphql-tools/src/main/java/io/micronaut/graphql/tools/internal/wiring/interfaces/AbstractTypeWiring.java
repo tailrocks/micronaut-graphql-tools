@@ -24,7 +24,6 @@ import graphql.language.UnionTypeDefinition;
 import graphql.schema.idl.RuntimeWiring;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
 import io.micronaut.graphql.tools.internal.exceptions.implementation.AmbiguousAbstractTypeException;
@@ -34,6 +33,7 @@ import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.model.GraphQLBeanIntrospectionRegistry;
 import io.micronaut.graphql.tools.internal.resolver.AbstractTypeResolver;
 import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
+import org.jspecify.annotations.Nullable;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,13 +86,11 @@ public final class AbstractTypeWiring {
      * @param mappingContext where a failure is reported
      * @return its class: the dictionary entry, else the derived class, else {@code null}
      */
-    @Nullable
-    public Class<?> findClass(ObjectTypeDefinition objectType, Class<?> declaredClass, TypeMappingContext mappingContext) {
+    public @Nullable Class<?> findClass(ObjectTypeDefinition objectType, Class<?> declaredClass, TypeMappingContext mappingContext) {
         return typeClasses.find(objectType, declaredClass, mappingContext);
     }
 
-    @Nullable
-    public Class<?> findInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext) {
+    public @Nullable Class<?> findInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext) {
         Set<String> implementationNames = getImplementations(interfaceType).stream()
                 .map(ObjectTypeDefinition::getName).collect(java.util.stream.Collectors.toSet());
         List<GeneratedBindingsIndex.AbstractTypeBinding> candidates = generatedBindings.abstractTypes(interfaceType.getName())
@@ -274,8 +272,7 @@ public final class AbstractTypeWiring {
         }
     }
 
-    @Nullable
-    private Class<?> getBoundClass(ObjectTypeDefinition objectTypeDefinition,
+    private @Nullable Class<?> getBoundClass(ObjectTypeDefinition objectTypeDefinition,
                                    Map<String, Class<?>> processedTypes) {
         Class<?> processedClass = processedTypes.get(objectTypeDefinition.getName());
         if (processedClass == null) {

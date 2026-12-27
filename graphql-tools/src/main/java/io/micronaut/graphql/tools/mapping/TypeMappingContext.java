@@ -20,8 +20,7 @@ import graphql.language.InputValueDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.SourceLocation;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -34,10 +33,10 @@ public final class TypeMappingContext implements MappingContext {
 
     private final ObjectTypeDefinition objectTypeDefinition;
     private final String fieldName;
-    private final String argumentName;
+    private final @Nullable String argumentName;
 
-    private final Class<?> mappedClass;
-    private final String mappedMethod;
+    private final @Nullable Class<?> mappedClass;
+    private final @Nullable String mappedMethod;
 
     private TypeMappingContext(ObjectTypeDefinition objectTypeDefinition, String fieldName,
                                @Nullable String argumentName, @Nullable Class<?> mappedClass,
@@ -55,7 +54,7 @@ public final class TypeMappingContext implements MappingContext {
      * @return the context of the field; for the library's own use
      */
     @Internal
-    public static TypeMappingContext forField(@NonNull ObjectTypeDefinition objectTypeDefinition, @NonNull String fieldName) {
+    public static TypeMappingContext forField(ObjectTypeDefinition objectTypeDefinition, String fieldName) {
         requireNonNull("objectTypeDefinition", objectTypeDefinition);
         requireNonNull("fieldName", fieldName);
 
@@ -70,7 +69,7 @@ public final class TypeMappingContext implements MappingContext {
      * @return the context with the Java element; for the library's own use
      */
     @Internal
-    public static TypeMappingContext forField(@NonNull TypeMappingContext mappingContext, @NonNull Class<?> mappedClass,
+    public static TypeMappingContext forField(TypeMappingContext mappingContext, Class<?> mappedClass,
                                               @Nullable String mappedMethod) {
         requireNonNull("mappingContext", mappingContext);
         requireNonNull("mappedClass", mappedClass);
@@ -85,7 +84,7 @@ public final class TypeMappingContext implements MappingContext {
      * @return the context of the argument; for the library's own use
      */
     @Internal
-    public static TypeMappingContext forArgument(@NonNull TypeMappingContext mappingContext, @NonNull String argumentName) {
+    public static TypeMappingContext forArgument(TypeMappingContext mappingContext, String argumentName) {
         requireNonNull("mappingContext", mappingContext);
         requireNonNull("mappingContext.objectTypeDefinition", mappingContext.objectTypeDefinition);
         requireNonNull("mappingContext.fieldName", mappingContext.fieldName);
@@ -125,24 +124,20 @@ public final class TypeMappingContext implements MappingContext {
         return objectTypeDefinition.getName();
     }
 
-    @Nullable
     public String getGraphQlField() {
         return fieldName;
     }
 
-    @Nullable
-    public String getGraphQlArgument() {
+    public @Nullable String getGraphQlArgument() {
         return argumentName;
     }
 
     @Override
-    @Nullable
-    public Class<?> getMappedClass() {
+    public @Nullable Class<?> getMappedClass() {
         return mappedClass;
     }
 
-    @Nullable
-    public String getMappedMethod() {
+    public @Nullable String getMappedMethod() {
         return mappedMethod;
     }
 
@@ -153,8 +148,7 @@ public final class TypeMappingContext implements MappingContext {
     }
 
     @Override
-    @Nullable
-    public SourceLocation getSourceLocation() {
+    public @Nullable SourceLocation getSourceLocation() {
         if (argumentName != null) {
             return getInputValueDefinition().map(InputValueDefinition::getSourceLocation).orElse(null);
         }

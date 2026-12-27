@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.execution;
 
 import graphql.ExecutionInput;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Sets what lives on the {@link ExecutionInput} itself: the locale, the execution id, the root object, the local context
@@ -64,7 +63,6 @@ public interface GraphQLExecutionInputContributor {
      * @param request a read-only view of the execution; its {@code getExecutionInput()} is {@code input}
      * @return the input to continue with, never {@code null}
      */
-    @NonNull
-    ExecutionInput contribute(@NonNull ExecutionInput input, @NonNull GraphQLExecutionRequest request);
+    ExecutionInput contribute(ExecutionInput input, GraphQLExecutionRequest request);
 
 }

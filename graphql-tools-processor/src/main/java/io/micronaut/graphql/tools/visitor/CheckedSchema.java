@@ -16,13 +16,13 @@
 package io.micronaut.graphql.tools.visitor;
 
 import graphql.schema.idl.TypeDefinitionRegistry;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSourceException;
 import io.micronaut.graphql.tools.binding.internal.schema.TypeExtensions;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,11 +39,9 @@ import java.util.Optional;
 final class CheckedSchema {
 
     private final List<Path> directories;
-    @Nullable
-    private final Integer maxTokens;
+    private final @Nullable Integer maxTokens;
     private boolean loaded;
-    @Nullable
-    private SchemaModel model;
+    private @Nullable SchemaModel model;
     private List<Finding> problems = List.of();
     private int files;
     private int loads;

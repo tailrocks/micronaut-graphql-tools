@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.customizer;
 
 import graphql.schema.GraphQLSchema;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Changes the {@link GraphQLSchema} that the library generated, for example with
@@ -41,7 +40,6 @@ public interface GraphQLSchemaCustomizer {
      * @param schema the schema so far
      * @return the changed schema, or {@code schema} itself; never {@code null}
      */
-    @NonNull
-    GraphQLSchema customize(@NonNull GraphQLSchema schema);
+    GraphQLSchema customize(GraphQLSchema schema);
 
 }

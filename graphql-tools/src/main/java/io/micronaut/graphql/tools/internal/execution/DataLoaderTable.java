@@ -19,7 +19,6 @@ import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.order.OrderUtil;
 import io.micronaut.graphql.tools.execution.GraphQLDataLoaderOptionsCustomizer;
 import io.micronaut.core.type.Argument;
@@ -45,6 +44,7 @@ import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderWithContext;
 import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,8 +77,7 @@ public final class DataLoaderTable {
     private final Map<Class<?>, Entry> byType;
     private final Set<Class<?>> ambiguousTypes;
     private final boolean statistics;
-    @Nullable
-    private final GraphQLSharedCachePartitioner partitioner;
+    private final @Nullable GraphQLSharedCachePartitioner partitioner;
 
     DataLoaderTable(BeanContext beanContext, GraphQLToolsConfiguration configuration, List<GraphQLDataLoaderOptionsCustomizer> customizers,
                     List<SharedDataLoaderConfiguration> sharedConfigurations, List<GraphQLSharedLoaderListener> listeners,
@@ -275,8 +274,7 @@ public final class DataLoaderTable {
      * @param type the class as the application wrote it
      * @return the entry, or null when no batch loader bean has the class
      */
-    @Nullable
-    Entry entry(Class<?> type) {
+    @Nullable Entry entry(Class<?> type) {
         if (ambiguousTypes.contains(type)) {
             List<String> several = new ArrayList<>();
             for (Entry entry : entries) {
@@ -291,8 +289,7 @@ public final class DataLoaderTable {
     }
 
     /** @return the one partitioner bean, or null when the application has none or several (then no loader is partitioned: the startup failed) */
-    @Nullable
-    GraphQLSharedCachePartitioner partitioner() {
+    @Nullable GraphQLSharedCachePartitioner partitioner() {
         return partitioner;
     }
 
@@ -404,8 +401,7 @@ public final class DataLoaderTable {
      * @return the executor that runs the batch function, or null when it runs inline
      * @throws ExecutionSetupException with code {@code unknown-executor} when the name matches no executor bean
      */
-    @Nullable
-    private static Executor executorOf(BeanDefinition<?> definition, String loader, @Nullable String defaultName, BeanContext context) {
+    private static @Nullable Executor executorOf(BeanDefinition<?> definition, String loader, @Nullable String defaultName, BeanContext context) {
         String annotated = definition.getAnnotationMetadata().stringValue(ExecuteOn.class).orElse(null);
         if (annotated != null) {
             return select(annotated, "@ExecuteOn(\"" + annotated + "\") on the batch loader '" + loader + "' ("
@@ -485,7 +481,7 @@ public final class DataLoaderTable {
      */
     record Entry(int index, String name, Kind kind, BeanDefinition<?> definition, Argument<?> key, Argument<?> value,
                  GraphQLDataLoaderOptionsCustomizer[] customizers, @Nullable SharedLoaderStore<Object, Object> shared,
-                 boolean sharedInSubscriptions, boolean partitioned, @Nullable BatchObserver.Handle timing,
+                 boolean sharedInSubscriptions, boolean partitioned, BatchObserver.@Nullable Handle timing,
                  @Nullable Executor executor) {
 
         /** @return the loader as a description for a message: its name and types */

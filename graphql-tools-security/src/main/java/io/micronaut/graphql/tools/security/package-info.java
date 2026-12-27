@@ -22,4 +22,7 @@
  * <p><b>Audience.</b> Public API. An application reads the constants and implements the hook; it never calls into the
  * implementation.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.security;
+
+import org.jspecify.annotations.NullMarked;

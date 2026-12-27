@@ -18,8 +18,8 @@ package io.micronaut.graphql.tools.internal.input;
 import graphql.language.SourceLocation;
 import graphql.language.TypeDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.MappingContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The mapping context of a finding about the Java class that backs an input type or an enum: the coordinate is the schema
@@ -50,8 +50,7 @@ public final class TypeDefinitionMappingContext implements MappingContext {
     }
 
     @Override
-    @Nullable
-    public SourceLocation getSourceLocation() {
+    public @Nullable SourceLocation getSourceLocation() {
         return typeDefinition.getSourceLocation();
     }
 

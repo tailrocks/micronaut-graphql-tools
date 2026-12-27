@@ -19,8 +19,6 @@ import graphql.schema.DataFetcher;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.FieldDescriptor;
 import io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator;
 import io.micronaut.graphql.tools.security.GraphQLSecurity;
@@ -31,6 +29,8 @@ import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.security.token.DefaultRolesFinder;
 import io.micronaut.security.token.RolesFinder;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Set;
@@ -71,8 +71,7 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
     }
 
     @Override
-    @NonNull
-    public DataFetcher<Object> decorate(@NonNull FieldDescriptor field, @NonNull DataFetcher<Object> fetcher) {
+    public @NonNull DataFetcher<Object> decorate(@NonNull FieldDescriptor field, @NonNull DataFetcher<Object> fetcher) {
         if (field.annotationMetadata().getAnnotation(Secured.class) instanceof EvaluatedAnnotationValue<?>) {
             rejectExpression(field);
         }

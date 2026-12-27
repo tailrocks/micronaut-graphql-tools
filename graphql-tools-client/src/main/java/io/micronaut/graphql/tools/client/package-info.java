@@ -29,4 +29,7 @@
  *
  * <p><b>Audience.</b> Mixed. An application imports the public types from here; {@code DescriptorJson} is {@code @Internal}.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client;
+
+import org.jspecify.annotations.NullMarked;

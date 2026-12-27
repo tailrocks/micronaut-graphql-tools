@@ -141,7 +141,7 @@ class SharedPartLoader(private val probe: SharedProbe) : MappedBatchLoader<Strin
 @Requires(property = "tck.scenario", value = "shared-data-loader")
 class SharedVariablePartitioner : GraphQLSharedCachePartitioner {
 
-    override fun partition(request: GraphQLExecutionRequest): Any? = request.executionInput.variables["p"]
+    override fun partition(request: GraphQLExecutionRequest): Any = request.executionInput.variables["p"]!!
 }
 
 @Singleton

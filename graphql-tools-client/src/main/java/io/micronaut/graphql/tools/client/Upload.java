@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.client;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
+import org.jspecify.annotations.Nullable;
 
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -63,13 +63,13 @@ public final class Upload {
 
     private final String fileName;
     private final String contentType;
-    private final byte[] bytes;
-    private final Path path;
-    private final InputStream stream;
+    private final byte @Nullable [] bytes;
+    private final @Nullable Path path;
+    private final @Nullable InputStream stream;
     private final long length;
     private final AtomicBoolean consumed = new AtomicBoolean();
 
-    private Upload(String fileName, String contentType, @Nullable byte[] bytes, @Nullable Path path, @Nullable InputStream stream, long length) {
+    private Upload(String fileName, @Nullable String contentType, byte @Nullable [] bytes, @Nullable Path path, @Nullable InputStream stream, long length) {
         this.fileName = checkFileName(Objects.requireNonNull(fileName, "fileName"));
         this.contentType = contentType == null ? DEFAULT_CONTENT_TYPE : checkContentType(contentType);
         this.bytes = bytes;
@@ -179,8 +179,7 @@ public final class Upload {
      * @return the bytes, or {@code null} when the file is a path or a stream
      */
     @Internal
-    @Nullable
-    public byte[] getBytes() {
+    public byte @Nullable [] getBytes() {
         return bytes;
     }
 
@@ -190,8 +189,7 @@ public final class Upload {
      * @return the path, or {@code null} when the file is bytes or a stream
      */
     @Internal
-    @Nullable
-    public Path getPath() {
+    public @Nullable Path getPath() {
         return path;
     }
 
@@ -209,11 +207,11 @@ public final class Upload {
      * Takes the stream of the file for sending, which marks it as read. This method is single-use: the stream can be taken once, when
      * the request is built, and a second call throws. For use by the client, not API.
      *
-     * @return the stream
+     * @return the stream, or {@code null} when the file is bytes or a path
      * @throws GraphQLClientException with the code {@link GraphQLClientException#UPLOAD_ERROR} when the stream was taken before
      */
     @Internal
-    public InputStream asStream() {
+    public @Nullable InputStream asStream() {
         if (!consumed.compareAndSet(false, true)) {
             throw new GraphQLClientException(GraphQLClientException.UPLOAD_ERROR,
                     "The stream of the upload '" + fileName + "' was already sent and cannot be read again, so the request is not retried; "

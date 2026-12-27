@@ -15,8 +15,7 @@
  */
 package io.micronaut.graphql.tools.websocket;
 
-import io.micronaut.core.annotation.NonNull;
-
+import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -37,11 +36,11 @@ public final class GraphQLConnectionResult {
     private static final GraphQLConnectionResult ACCEPTED = new GraphQLConnectionResult(true, Collections.emptyMap(), 0, "");
 
     private final boolean accepted;
-    private final Map<String, Object> attributes;
+    private final Map<String, @Nullable Object> attributes;
     private final int closeCode;
     private final String reason;
 
-    private GraphQLConnectionResult(boolean accepted, Map<String, Object> attributes, int closeCode, String reason) {
+    private GraphQLConnectionResult(boolean accepted, Map<String, @Nullable Object> attributes, int closeCode, String reason) {
         this.accepted = accepted;
         this.attributes = attributes;
         this.closeCode = closeCode;
@@ -51,7 +50,6 @@ public final class GraphQLConnectionResult {
     /**
      * @return a result that accepts the connection without attributes
      */
-    @NonNull
     public static GraphQLConnectionResult accept() {
         return ACCEPTED;
     }
@@ -61,8 +59,7 @@ public final class GraphQLConnectionResult {
      *                   copies them, and every operation of the connection receives them in its execution
      * @return a result that accepts the connection
      */
-    @NonNull
-    public static GraphQLConnectionResult accept(@NonNull Map<String, Object> attributes) {
+    public static GraphQLConnectionResult accept(Map<String, @Nullable Object> attributes) {
         Objects.requireNonNull(attributes, "attributes");
         return new GraphQLConnectionResult(true, Collections.unmodifiableMap(new LinkedHashMap<>(attributes)), 0, "");
     }
@@ -70,7 +67,6 @@ public final class GraphQLConnectionResult {
     /**
      * @return a result that closes the connection with {@link #DEFAULT_REJECT_CODE} and the reason {@code Forbidden}
      */
-    @NonNull
     public static GraphQLConnectionResult reject() {
         return reject(DEFAULT_REJECT_CODE, "Forbidden");
     }
@@ -80,8 +76,7 @@ public final class GraphQLConnectionResult {
      * @param reason    the close reason that the client receives, at most 123 bytes in UTF-8; keep it short and free of internals
      * @return a result that closes the connection
      */
-    @NonNull
-    public static GraphQLConnectionResult reject(int closeCode, @NonNull String reason) {
+    public static GraphQLConnectionResult reject(int closeCode, String reason) {
         if (closeCode < 4000 || closeCode > 4999) {
             throw new IllegalArgumentException("The close code of a rejection is in 4000..4999, was " + closeCode);
         }
@@ -103,8 +98,7 @@ public final class GraphQLConnectionResult {
     /**
      * @return the attributes of an accepted connection; empty for a rejection
      */
-    @NonNull
-    public Map<String, Object> getAttributes() {
+    public Map<String, @Nullable Object> getAttributes() {
         return attributes;
     }
 
@@ -118,7 +112,6 @@ public final class GraphQLConnectionResult {
     /**
      * @return the close reason of a rejection, empty for an accepted connection
      */
-    @NonNull
     public String getReason() {
         return reason;
     }

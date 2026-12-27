@@ -18,8 +18,7 @@ package io.micronaut.graphql.tools.execution;
 import graphql.schema.FieldCoordinates;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.Executor;
 
@@ -37,7 +36,7 @@ import java.util.concurrent.Executor;
  * @param resolver           the method or property that serves the field, as the declaring class, a space and the signature (for messages)
  */
 @Experimental
-public record FieldDescriptor(@NonNull FieldCoordinates coordinates, @NonNull FieldExecutionKind kind, boolean hasArguments,
-                              @Nullable Executor fieldExecutor, @NonNull AnnotationMetadata annotationMetadata,
-                              @NonNull String resolver) {
+public record FieldDescriptor(FieldCoordinates coordinates, FieldExecutionKind kind, boolean hasArguments,
+                              @Nullable Executor fieldExecutor, AnnotationMetadata annotationMetadata,
+                              String resolver) {
 }

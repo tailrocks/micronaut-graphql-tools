@@ -21,7 +21,6 @@ import graphql.GraphQLError;
 import graphql.execution.UnknownOperationException;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
@@ -36,6 +35,7 @@ import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.api.instrumenter.Instrumenter;
 import io.opentelemetry.instrumentation.api.instrumenter.SpanNameExtractor;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,8 +72,7 @@ final class RequestSpanObserver implements GraphQLRequestObserver {
 
     private final Instrumenter<GraphQLServerRequest, ExecutionResult> instrumenter;
     private final boolean addOperationName;
-    @Nullable
-    private final SpanNameExtractor<GraphQLServerRequest> names;
+    private final @Nullable SpanNameExtractor<GraphQLServerRequest> names;
     private final FailureLog failures = new FailureLog(LOG);
 
     RequestSpanObserver(Instrumenter<GraphQLServerRequest, ExecutionResult> instrumenter, GraphQLTracingConfiguration configuration,
@@ -176,8 +175,7 @@ final class RequestSpanObserver implements GraphQLRequestObserver {
      * graphql-java puts the name that a request asked for into the message of this exception, and the span records the message
      * and the stack trace; so it is copied for a long name. Any other failure stays as it is, with its type and its cause.
      */
-    @Nullable
-    private static Throwable recorded(@Nullable Throwable failure, @Nullable String operationName, @Nullable String name) {
+    private static @Nullable Throwable recorded(@Nullable Throwable failure, @Nullable String operationName, @Nullable String name) {
         if (operationName == name) {
             return failure;
         }

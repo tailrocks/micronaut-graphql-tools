@@ -19,4 +19,7 @@
  *
  * <p><b>Audience.</b> Public API. An application implements {@code GraphQLContextContributor}, {@code GraphQLExecutionInputContributor}, {@code GraphQLFieldFetcherDecorator} or {@code GraphQLRequestObserver} as a bean and reads the request view.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.execution;
+
+import org.jspecify.annotations.NullMarked;

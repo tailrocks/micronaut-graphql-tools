@@ -16,8 +16,7 @@
 package io.micronaut.graphql.tools.error;
 
 import graphql.GraphQLError;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -58,8 +57,7 @@ public interface GraphQLExceptionMapper<E extends Throwable> {
      * @param context   the field that failed
      * @return the error, or {@code null} to let the next mapper handle the exception
      */
-    @Nullable
-    GraphQLError map(@NonNull E exception, @NonNull GraphQLExceptionContext context);
+    @Nullable GraphQLError map(E exception, GraphQLExceptionContext context);
 
     /**
      * Maps the exception to any number of errors, for an exception that carries several failures. The default is
@@ -69,8 +67,7 @@ public interface GraphQLExceptionMapper<E extends Throwable> {
      * @param context   the field that failed
      * @return the errors, or {@code null} to let the next mapper handle the exception; an empty list answers with no error
      */
-    @Nullable
-    default List<GraphQLError> mapAll(@NonNull E exception, @NonNull GraphQLExceptionContext context) {
+    default @Nullable List<GraphQLError> mapAll(E exception, GraphQLExceptionContext context) {
         GraphQLError error = map(exception, context);
         return error == null ? null : List.of(error);
     }

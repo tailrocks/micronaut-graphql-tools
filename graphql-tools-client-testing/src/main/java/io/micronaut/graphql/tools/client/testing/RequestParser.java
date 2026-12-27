@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.client.testing;
 
 import com.sun.net.httpserver.HttpExchange;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

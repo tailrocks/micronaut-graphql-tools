@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.visitor;
 
 import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationValue;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers;
 import io.micronaut.graphql.tools.binding.internal.rules.ResolverClassRules;
@@ -26,6 +25,7 @@ import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.ParameterElement;
 import io.micronaut.inject.visitor.VisitorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -384,8 +384,7 @@ final class ResolverContractsWriter {
         return out.append(')').toString();
     }
 
-    @Nullable
-    private static String modelClass(AnnotationValue<?> annotation) {
+    private static @Nullable String modelClass(AnnotationValue<?> annotation) {
         AnnotationClassValue<?>[] values = annotation.annotationClassValues("value");
         // the annotation on the marker TypeResolver has no source type: its value is the default, void
         return values.length == 0 || values[0].getName().equals("void") ? null : values[0].getName();

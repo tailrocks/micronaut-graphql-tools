@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.checks;
 import graphql.language.ObjectTypeDefinition;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.internal.exceptions.mapping.AmbiguousTypeMappingException;
 
 import java.util.ArrayList;
@@ -28,6 +27,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The check of the {@link SchemaMappingDictionary}: two entries must not map one type to an interface and another to a
@@ -88,8 +88,7 @@ public final class DictionaryValidator {
         }
     }
 
-    @Nullable
-    private String describeAmbiguity(Map.Entry<String, Class<?>> interfaceEntry, Map.Entry<String, Class<?>> other) {
+    private @Nullable String describeAmbiguity(Map.Entry<String, Class<?>> interfaceEntry, Map.Entry<String, Class<?>> other) {
         Class<?> interfaceClass = interfaceEntry.getValue();
         Class<?> otherClass = other.getValue();
 

@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What a header that the client sets for its callers may be: a name that is an HTTP token, a value that is ISO-8859-1 text without a

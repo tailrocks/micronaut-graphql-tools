@@ -20,13 +20,13 @@ import io.micrometer.core.instrument.Timer;
 import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 

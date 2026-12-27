@@ -19,7 +19,6 @@ import graphql.scalars.ExtendedScalars;
 import graphql.schema.GraphQLScalarType;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping;
 import io.micronaut.graphql.tools.scalars.ScalarCompatibility;
 import io.micronaut.graphql.tools.scalars.ScalarConfiguration;
@@ -29,6 +28,7 @@ import io.micronaut.graphql.tools.scalars.internal.json.JsonCoercing;
 import io.micronaut.graphql.tools.scalars.internal.time.TimeScalars;
 import io.micronaut.graphql.tools.scalars.internal.time.WireProfile;
 import io.micronaut.json.JsonMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.List;

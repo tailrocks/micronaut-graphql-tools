@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
@@ -27,6 +26,7 @@ import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.http.client.HttpVersionSelection;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Clock;
 import java.util.Collection;

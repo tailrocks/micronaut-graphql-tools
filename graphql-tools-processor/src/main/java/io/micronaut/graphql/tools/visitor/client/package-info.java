@@ -20,4 +20,7 @@
  * {@code graphql-tools-binding}; this package is the adapter over the {@code ClassElement} model. {@code GraphQLClientVisitor}
  * is the one public type, loaded by the compiler and never imported.
  */
+@NullMarked
 package io.micronaut.graphql.tools.visitor.client;
+
+import org.jspecify.annotations.NullMarked;

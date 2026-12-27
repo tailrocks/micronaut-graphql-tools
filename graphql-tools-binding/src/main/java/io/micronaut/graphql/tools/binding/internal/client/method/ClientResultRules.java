@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.binding.internal.client.method;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.client.ClientDocuments;
 import io.micronaut.graphql.tools.binding.internal.client.ClientOperation;
 import io.micronaut.graphql.tools.binding.internal.client.PayloadMode;
@@ -26,6 +25,7 @@ import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;

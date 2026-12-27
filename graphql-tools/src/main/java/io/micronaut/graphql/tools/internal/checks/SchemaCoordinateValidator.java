@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.checks;
 import graphql.language.SchemaDefinition;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver;
 import io.micronaut.graphql.tools.binding.BindingCode;
@@ -34,6 +33,7 @@ import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry.Schema
 import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry;
 import io.micronaut.graphql.tools.internal.wiring.GraphQLRuntimeWiringGenerator;
 import io.micronaut.inject.BeanDefinition;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -114,8 +114,7 @@ public final class SchemaCoordinateValidator {
 
     // a coordinate on a root type that the marker contracts of the method do not bind: the startup does not bind the method to
     // it, whether another bean binds the field or not, and the compile-time check reports the same finding
-    @Nullable
-    private String contradiction(SchemaCoordinateMethod coordinateMethod, Set<String> operationTypeNames,
+    private @Nullable String contradiction(SchemaCoordinateMethod coordinateMethod, Set<String> operationTypeNames,
                                  Map<String, String> typeByOperation) {
         String coordinate = coordinateMethod.coordinate();
         if (coordinate.indexOf('.') <= 0 || !operationTypeNames.contains(SchemaCoordinates.typeName(coordinate))) {
@@ -130,8 +129,7 @@ public final class SchemaCoordinateValidator {
                 + "they bind " + String.join(", ", operations) + " only";
     }
 
-    @Nullable
-    private String checkSchemaCoordinate(SchemaCoordinateMethod coordinateMethod, Set<String> operationTypeNames) {
+    private @Nullable String checkSchemaCoordinate(SchemaCoordinateMethod coordinateMethod, Set<String> operationTypeNames) {
         BeanDefinition<?> beanDefinition = coordinateMethod.beanDefinition();
         boolean rootResolver = beanDefinition.hasStereotype(GraphQLRootResolver.class);
         boolean typeResolver = beanDefinition.hasStereotype(GraphQLTypeResolver.class);

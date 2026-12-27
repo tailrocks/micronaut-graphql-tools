@@ -15,9 +15,9 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLError;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -34,7 +34,7 @@ public class GraphQLErrorsException extends GraphQLClientException {
     private static final long serialVersionUID = 1L;
 
     private final transient List<GraphQLError> errors;
-    private final transient GraphQLResponse<?> response;
+    private final transient @Nullable GraphQLResponse<?> response;
 
     /**
      * Creates an exception.
@@ -51,7 +51,7 @@ public class GraphQLErrorsException extends GraphQLClientException {
     /**
      * Returns the errors of the response.
      *
-     * @return an unmodifiable list
+     * @return an unmodifiable list; {@code null} only on an exception that was deserialized, because the errors are not serialized
      */
     public List<GraphQLError> getErrors() {
         return errors;
@@ -62,8 +62,7 @@ public class GraphQLErrorsException extends GraphQLClientException {
      *
      * @return the response, or {@code null} when there is none
      */
-    @Nullable
-    public GraphQLResponse<?> getResponse() {
+    public @Nullable GraphQLResponse<?> getResponse() {
         return response;
     }
 

@@ -17,8 +17,7 @@ package io.micronaut.graphql.tools.execution;
 
 import graphql.GraphQLContext;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
@@ -37,15 +36,13 @@ public interface DataLoaderBatchStatistics {
      * @param context the GraphQL context of an execution
      * @return the statistics of that execution, or null when they are off or the library's invocation did not start it
      */
-    @Nullable
-    static DataLoaderBatchStatistics of(@NonNull GraphQLContext context) {
+    static @Nullable DataLoaderBatchStatistics of(GraphQLContext context) {
         return context.get(CONTEXT_KEY);
     }
 
     /**
      * @return the counts so far, by the name of the batch loader bean; a loader that dispatched no batch is not listed
      */
-    @NonNull
     Map<String, Counts> getCounts();
 
     /**

@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.client.testing;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.json.tree.JsonNode;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -133,7 +133,7 @@ public record RecordedRequest(
      * @return {@code true} when it is a request with equal components
      */
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         return other instanceof RecordedRequest that
                 && sequence == that.sequence
                 && method.equals(that.method)

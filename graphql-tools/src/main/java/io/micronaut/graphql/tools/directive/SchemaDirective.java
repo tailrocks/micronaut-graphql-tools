@@ -16,9 +16,8 @@
 package io.micronaut.graphql.tools.directive;
 
 import graphql.schema.idl.SchemaDirectiveWiring;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.ArgumentUtils;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -68,8 +67,7 @@ public final class SchemaDirective {
      * @param wiring the wiring graphql-java calls for the elements that apply the directive
      * @return the binding
      */
-    @NonNull
-    public static SchemaDirective named(@NonNull String name, @NonNull SchemaDirectiveWiring wiring) {
+    public static SchemaDirective named(String name, SchemaDirectiveWiring wiring) {
         ArgumentUtils.requireNonNull("wiring", wiring);
         return new SchemaDirective(Set.of(requireDirectiveName(name)), wiring, false);
     }
@@ -79,9 +77,8 @@ public final class SchemaDirective {
      * @param wiring         the wiring graphql-java calls for every schema element
      * @return the binding
      */
-    @NonNull
-    public static SchemaDirective everyElement(@NonNull Collection<String> directiveNames,
-                                               @NonNull SchemaDirectiveWiring wiring) {
+    public static SchemaDirective everyElement(Collection<String> directiveNames,
+                                               SchemaDirectiveWiring wiring) {
         ArgumentUtils.requireNonNull("directiveNames", directiveNames);
         ArgumentUtils.requireNonNull("wiring", wiring);
         if (directiveNames.isEmpty()) {
@@ -104,12 +101,10 @@ public final class SchemaDirective {
      * @return the directive name of a {@link #named(String, SchemaDirectiveWiring) named} wiring, without {@code @};
      * {@code null} for a wiring of {@link #everyElement(Collection, SchemaDirectiveWiring) every element}
      */
-    @Nullable
-    public String getName() {
+    public @Nullable String getName() {
         return everyElement ? null : directiveNames.iterator().next();
     }
 
-    @NonNull
     public Set<String> getDirectiveNames() {
         return directiveNames;
     }
@@ -118,7 +113,6 @@ public final class SchemaDirective {
         return everyElement;
     }
 
-    @NonNull
     public SchemaDirectiveWiring getWiring() {
         return wiring;
     }

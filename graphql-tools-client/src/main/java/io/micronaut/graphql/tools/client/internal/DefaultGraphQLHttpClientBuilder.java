@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
@@ -25,6 +24,7 @@ import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.serde.ObjectMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -50,8 +50,7 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
     /** The package of the client's own types, which every mapper that the builder creates can decode. */
     private static final String CLIENT_PACKAGE = "io.micronaut.graphql.tools.client";
 
-    @Nullable
-    private final ClassLoader stampLoader;
+    private final @Nullable ClassLoader stampLoader;
     private final Function<List<String>, ObjectMapper.CloseableObjectMapper> mappers;
     private final BiFunction<URL, HttpClientConfiguration, HttpClient> transportFactory;
     private URI endpoint;

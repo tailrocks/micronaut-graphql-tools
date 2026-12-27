@@ -37,7 +37,7 @@ import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -67,14 +67,10 @@ final class SelectionCounter {
 
     private final Map<String, FragmentDefinition> fragments;
     private final Map<String, Object> variables;
-    @Nullable
-    private FieldComplexityCalculator calculator;
-    @Nullable
-    private GraphQLSchema schema;
-    @Nullable
-    private RuntimeException weighing;
-    @Nullable
-    private Map<String, Size> counted;
+    private @Nullable FieldComplexityCalculator calculator;
+    private @Nullable GraphQLSchema schema;
+    private @Nullable RuntimeException weighing;
+    private @Nullable Map<String, Size> counted;
     private Frame[] stack = new Frame[8];
     private int top = -1;
 
@@ -209,8 +205,7 @@ final class SelectionCounter {
         calculator = null;
     }
 
-    @Nullable
-    private GraphQLCompositeType typeOf(@Nullable TypeName condition, @Nullable GraphQLCompositeType parent) {
+    private @Nullable GraphQLCompositeType typeOf(@Nullable TypeName condition, @Nullable GraphQLCompositeType parent) {
         return calculator == null || condition == null ? parent : (GraphQLCompositeType) schema.getType(condition.getName());
     }
 
@@ -269,13 +264,10 @@ final class SelectionCounter {
         private int next;
         private int depth;
         private int complexity;
-        @Nullable
-        private Object owner;
+        private @Nullable Object owner;
         /** The type that the selections are on, and the environment of the field above them; with a calculator only. */
-        @Nullable
-        private GraphQLCompositeType type;
-        @Nullable
-        private FieldComplexityEnvironment environment;
+        private @Nullable GraphQLCompositeType type;
+        private @Nullable FieldComplexityEnvironment environment;
 
         private void add(int childDepth, long childComplexity) {
             depth = Math.max(depth, childDepth);

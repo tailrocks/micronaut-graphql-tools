@@ -17,8 +17,7 @@ package io.micronaut.graphql.tools.opentelemetry;
 
 import graphql.GraphQLContext;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the request instrumenter sees of a server request: the type that an {@code AttributesExtractor} bean and a
@@ -40,21 +39,18 @@ public interface GraphQLServerRequest {
     /**
      * @return the GraphQL context of the execution, where the context contributors put what the request knows
      */
-    @NonNull
     GraphQLContext getContext();
 
     /**
      * @return the name of the operation, cut to 256 characters when it is longer, or null for an anonymous operation or while
      * the operation is not known
      */
-    @Nullable
-    String getOperationName();
+    @Nullable String getOperationName();
 
     /**
      * @return {@code query}, {@code mutation} or {@code subscription}, or null while the operation is not known or when the request
      * never reaches one
      */
-    @Nullable
-    String getOperationType();
+    @Nullable String getOperationType();
 
 }

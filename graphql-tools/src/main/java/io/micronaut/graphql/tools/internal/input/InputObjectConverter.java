@@ -16,12 +16,12 @@
 package io.micronaut.graphql.tools.internal.input;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.input.ArgumentValue;
 import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -78,13 +78,12 @@ public final class InputObjectConverter implements ValueConverter {
      * @return a builder that collects the fields
      */
     public static Builder builder(BeanIntrospection<Object> introspection,
-                                  @Nullable GeneratedBindingsIndex.InputBinding generatedConstructor) {
+                                  GeneratedBindingsIndex.@Nullable InputBinding generatedConstructor) {
         return new Builder(introspection, generatedConstructor);
     }
 
     @Override
-    @Nullable
-    public Object convert(@Nullable Object value) {
+    public @Nullable Object convert(@Nullable Object value) {
         if (value == null || type.isInstance(value)) {
             return value;
         }
@@ -135,8 +134,7 @@ public final class InputObjectConverter implements ValueConverter {
         return result;
     }
 
-    @Nullable
-    private static Object defaultValue(Class<?> type) {
+    private static @Nullable Object defaultValue(Class<?> type) {
         if (!type.isPrimitive()) {
             return null;
         }
@@ -172,11 +170,10 @@ public final class InputObjectConverter implements ValueConverter {
         private final BeanIntrospection<Object> introspection;
         private final Argument<?>[] constructorArguments;
         private final List<Slot> pending = new ArrayList<>();
-        @Nullable
-        private final GeneratedBindingsIndex.InputBinding generatedConstructor;
+        private final GeneratedBindingsIndex.@Nullable InputBinding generatedConstructor;
 
         private Builder(BeanIntrospection<Object> introspection,
-                        @Nullable GeneratedBindingsIndex.InputBinding generatedConstructor) {
+                        GeneratedBindingsIndex.@Nullable InputBinding generatedConstructor) {
             this.introspection = introspection;
             this.constructorArguments = introspection.getConstructorArguments();
             List<String> argumentNames = Arrays.stream(constructorArguments).map(Argument::getName).toList();

@@ -20,7 +20,6 @@ import io.micronaut.aop.InterceptorBean;
 import io.micronaut.aop.MethodInterceptor;
 import io.micronaut.aop.MethodInvocationContext;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.order.Ordered;
@@ -32,6 +31,7 @@ import io.micronaut.graphql.tools.client.internal.ws.SubscriptionTransports;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.inject.ExecutableMethod;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 import java.util.List;
@@ -59,8 +59,7 @@ public final class GraphQLClientIntroductionAdvice implements MethodInterceptor<
     private final GraphQLCodec codec;
     private final ConversionService conversionService;
     private final GraphQLClientObserver[] observers;
-    @Nullable
-    private final SubscriptionTransports transports;
+    private final @Nullable SubscriptionTransports transports;
     private final ConcurrentHashMap<Class<?>, ConcurrentHashMap<ExecutableMethod<?, ?>, OperationPlan>> plans = new ConcurrentHashMap<>();
 
     GraphQLClientIntroductionAdvice(HttpClientRegistry<?> registry, ServiceEndpoints endpoints, GraphQLCodec codec,

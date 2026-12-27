@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.micrometer.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.ConcurrentHashMap;
 

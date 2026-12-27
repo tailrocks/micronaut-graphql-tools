@@ -20,7 +20,6 @@ import graphql.language.ObjectTypeDefinition;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.aop.Intercepted;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.type.Executable;
@@ -33,6 +32,7 @@ import io.micronaut.graphql.tools.internal.JavaTypeNames;
 import io.micronaut.graphql.tools.internal.MicronautUtils;
 import io.micronaut.graphql.tools.internal.resolver.ReturnTypes;
 import io.micronaut.graphql.tools.internal.wiring.GraphQLSpecifiedDirectives;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -170,8 +170,7 @@ public final class BindingManifestRecorder {
         return diagnostics;
     }
 
-    @Nullable
-    public BindingManifest build(TypeDefinitionRegistry registry) {
+    public @Nullable BindingManifest build(TypeDefinitionRegistry registry) {
         return build(registry, List::of);
     }
 
@@ -180,8 +179,7 @@ public final class BindingManifestRecorder {
      * @param generatedBindingsProjection the matching generated candidate projection
      * @return the startup manifest, or {@code null} when recording is disabled
      */
-    @Nullable
-    public BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection) {
+    public @Nullable BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection) {
         return build(registry, generatedBindingsProjection, List::of);
     }
 
@@ -191,8 +189,7 @@ public final class BindingManifestRecorder {
      * @param selectedGeneratedBindingsProjection the candidates accepted by the runtime binders
      * @return the startup manifest, or {@code null} when recording is disabled
      */
-    @Nullable
-    public BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection,
+    public @Nullable BindingManifest build(TypeDefinitionRegistry registry, Supplier<List<String>> generatedBindingsProjection,
                                  Supplier<List<String>> selectedGeneratedBindingsProjection) {
         if (!recording) {
             return null;

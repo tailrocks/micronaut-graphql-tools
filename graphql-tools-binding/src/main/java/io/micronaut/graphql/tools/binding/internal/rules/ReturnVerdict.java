@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.binding.internal.rules;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the wrappers of a Java return type, checked against the type of the schema field, leave behind.
@@ -60,8 +60,7 @@ public record ReturnVerdict(int depth, boolean primitiveOptional, @Nullable Stri
     /**
      * @return the sentence for the first violation at this level or below, or {@code null} when there is none
      */
-    @Nullable
-    public String firstFailure() {
+    public @Nullable String firstFailure() {
         if (failure != null) {
             return failure;
         }

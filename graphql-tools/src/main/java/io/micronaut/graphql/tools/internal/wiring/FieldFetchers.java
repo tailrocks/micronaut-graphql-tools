@@ -22,7 +22,6 @@ import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationMetadataProvider;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Executable;
 import io.micronaut.core.type.ReturnType;
 import io.micronaut.graphql.tools.binding.BindingCode;
@@ -43,6 +42,7 @@ import io.micronaut.graphql.tools.internal.resolver.MicronautExecutableMethodDat
 import io.micronaut.graphql.tools.internal.resolver.ReturnTypes;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
 import io.micronaut.inject.ExecutableMethod;
+import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.concurrent.Executor;
 
@@ -72,7 +72,7 @@ public final class FieldFetchers {
                                  @Nullable Class<?> sourceClass, @Nullable Object instance,
                                  TypeRuntimeWiring.Builder typeRuntimeWiringBuilder,
                                  TypeMappingContext mappingContext, @Nullable AnnotationMetadata owner,
-                                 @Nullable GeneratedBindingsIndex.ResolverBinding generatedBinding) {
+                                 GeneratedBindingsIndex.@Nullable ResolverBinding generatedBinding) {
         mappingContext = TypeMappingContext.forField(
                 mappingContext,
                 executable.getDeclaringType(),
@@ -132,8 +132,7 @@ public final class FieldFetchers {
      * @return the invoker of a Kotlin {@code suspend} method, null for any other method
      * @throws FieldSetupException with code {@code suspend-without-coroutines} when the invoker does not exist
      */
-    @Nullable
-    SuspendInvoker suspendInvoker(Executable<Object, ?> executable, TypeMappingContext mappingContext) {
+    @Nullable SuspendInvoker suspendInvoker(Executable<Object, ?> executable, TypeMappingContext mappingContext) {
         if (!(executable instanceof ExecutableMethod<?, ?> method && method.isSuspend())) {
             return null;
         }

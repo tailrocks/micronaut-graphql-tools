@@ -23,7 +23,6 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration;
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration;
 import com.google.devtools.ksp.symbol.KSType;
 import com.google.devtools.ksp.symbol.KSTypeReference;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.Nullability;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.MethodElement;
@@ -33,6 +32,7 @@ import io.micronaut.kotlin.processing.visitor.KotlinClassNativeElement;
 import io.micronaut.kotlin.processing.visitor.KotlinMethodNativeElement;
 import io.micronaut.kotlin.processing.visitor.KotlinPropertyNativeElement;
 import io.micronaut.kotlin.processing.visitor.KotlinVisitorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Iterator;
 
@@ -44,8 +44,7 @@ final class KspResultTypes {
     private KspResultTypes() {
     }
 
-    @Nullable
-    static ResultTypeCursor methodReturnType(VisitorContext context, ClassElement client, MethodElement method) {
+    static @Nullable ResultTypeCursor methodReturnType(VisitorContext context, ClassElement client, MethodElement method) {
         if (!(context instanceof KotlinVisitorContext kotlinContext)
                 || !method.getClass().getName().startsWith(KOTLIN_ELEMENTS)
                 || !(method.getNativeType() instanceof KotlinMethodNativeElement nativeMethod)) {
@@ -59,8 +58,7 @@ final class KspResultTypes {
         return cursor(member.getReturnType(), kotlinContext.getResolver().getBuiltIns());
     }
 
-    @Nullable
-    static ResultTypeCursor classType(ClassElement element, @Nullable ResultTypeCursor active) {
+    static @Nullable ResultTypeCursor classType(ClassElement element, @Nullable ResultTypeCursor active) {
         if (!(active instanceof Cursor cursor)) {
             return null;
         }

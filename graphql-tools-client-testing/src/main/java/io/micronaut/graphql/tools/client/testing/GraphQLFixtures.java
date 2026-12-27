@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.client.testing;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.json.JsonMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -169,7 +169,7 @@ public final class GraphQLFixtures {
      *                                  UTF-8
      * @throws NullPointerException     when an argument is {@code null}
      */
-    public static <R> @Nullable R decodeData(OperationDescriptor<?, R> operation, JsonMapper mapper, Class<?> anchor, String name) {
+    public static <R extends @Nullable Object> @Nullable R decodeData(OperationDescriptor<?, R> operation, JsonMapper mapper, Class<?> anchor, String name) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(mapper, "mapper");
         return operation.decodeData(mapper, resource(anchor, name));
@@ -189,7 +189,7 @@ public final class GraphQLFixtures {
      *                                  UTF-8
      * @throws NullPointerException     when an argument is {@code null}
      */
-    public static <R> GraphQLResponse<R> decodeResponse(OperationDescriptor<?, R> operation, JsonMapper mapper, Class<?> anchor,
+    public static <R extends @Nullable Object> GraphQLResponse<R> decodeResponse(OperationDescriptor<?, R> operation, JsonMapper mapper, Class<?> anchor,
                                                         String name) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(mapper, "mapper");

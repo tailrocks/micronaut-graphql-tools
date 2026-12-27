@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.internal.execution;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.DataLoaderKey;
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
@@ -30,6 +29,7 @@ import org.dataloader.DataLoaderOptions;
 import org.dataloader.DataLoaderRegistry;
 import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,17 +55,13 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     private static final Created NONE = new Created(new int[0], new DataLoader<?, ?>[0]);
     private final DataLoaderTable table;
     private final ExecutionState state;
-    @Nullable
-    private final BatchCounters counters;
+    private final @Nullable BatchCounters counters;
     private volatile Created created = NONE;
     // the threads that run the method of a field that hopped, and whether each looked a loader up; null until a field hops
-    @Nullable
-    private volatile Map<Thread, Boolean> hopThreads;
+    private volatile @Nullable Map<Thread, Boolean> hopThreads;
     private final Object partitionLock = new Object();
-    @Nullable
-    private volatile Object partition;
-    @Nullable
-    private volatile SharedPartitionException partitionFailure;
+    private volatile @Nullable Object partition;
+    private volatile @Nullable SharedPartitionException partitionFailure;
 
     LazyDataLoaderRegistry(DataLoaderTable table, ExecutionState state, @Nullable BatchCounters counters) {
         this.table = table;
@@ -275,9 +271,8 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
         }
     }
 
-    @Nullable
     @SuppressWarnings("unchecked")
-    private <K, V> DataLoader<K, V> find(String key) {
+    private <K, V> @Nullable DataLoader<K, V> find(String key) {
         noteLookup();
         DataLoader<K, V> registered = super.getDataLoader(key);
         if (registered != null) {
@@ -362,13 +357,11 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     }
 
     /** The shared cache of the loader, which a subscription uses only when its configuration says so. */
-    @Nullable
-    private SharedLoaderStore<Object, Object> shared(DataLoaderTable.Entry entry) {
+    private @Nullable SharedLoaderStore<Object, Object> shared(DataLoaderTable.Entry entry) {
         return state.isSubscription() && !entry.sharedInSubscriptions() ? null : entry.shared();
     }
 
-    @Nullable
-    private DataLoaderOptions options(DataLoaderTable.Entry entry) {
+    private @Nullable DataLoaderOptions options(DataLoaderTable.Entry entry) {
         // a contributor may look a loader up before the operation is known to be a subscription, so the loader asks on each load
         DataLoaderOptions options = new ExecutionOptions(state);
         for (GraphQLDataLoaderOptionsCustomizer customizer : entry.customizers()) {

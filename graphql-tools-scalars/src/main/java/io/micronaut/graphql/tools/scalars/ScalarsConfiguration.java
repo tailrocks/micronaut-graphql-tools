@@ -18,10 +18,9 @@ package io.micronaut.graphql.tools.scalars;
 import io.micronaut.context.annotation.ConfigurationProperties;
 import io.micronaut.context.env.Environment;
 import io.micronaut.context.exceptions.ConfigurationException;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.Toggleable;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -62,7 +61,7 @@ public class ScalarsConfiguration implements Toggleable {
     private boolean enabled = DEFAULT_ENABLED;
     private ScalarCompatibility compatibility = ScalarCompatibility.NONE;
     private boolean zoneConversionEnabled;
-    private ZoneId zone;
+    private @Nullable ZoneId zone;
     // final, so that the configuration metadata does not list it as a key (a mutable field would be)
     private final Map<String, ScalarConfiguration> scalars = new LinkedHashMap<>();
 
@@ -86,7 +85,6 @@ public class ScalarsConfiguration implements Toggleable {
     /**
      * @return the wire profile of the date and time scalars; {@link ScalarCompatibility#NONE} by default
      */
-    @NonNull
     public ScalarCompatibility getCompatibility() {
         return compatibility;
     }
@@ -98,7 +96,7 @@ public class ScalarsConfiguration implements Toggleable {
      *
      * @param compatibility the profile
      */
-    public void setCompatibility(@NonNull ScalarCompatibility compatibility) {
+    public void setCompatibility(ScalarCompatibility compatibility) {
         this.compatibility = compatibility;
     }
 
@@ -123,24 +121,23 @@ public class ScalarsConfiguration implements Toggleable {
     /**
      * @return the zone of the conversion, or {@code null} for the default zone of the JVM, which is read at each conversion
      */
-    @Nullable
-    public ZoneId getZone() {
+    public @Nullable ZoneId getZone() {
         return zone;
     }
 
     /**
      * Sets the zone that {@code zone-conversion-enabled} converts to and from. Default: the default zone of the JVM.
      *
-     * @param zone the zone, a region such as {@code Europe/Paris} or an offset such as {@code +02:00}
+     * @param zone the zone, a region such as {@code Europe/Paris} or an offset such as {@code +02:00},
+     *             or {@code null} for the default
      */
-    public void setZone(@NonNull ZoneId zone) {
+    public void setZone(@Nullable ZoneId zone) {
         this.zone = zone;
     }
 
     /**
      * @return the configuration of the scalars that have a key, by {@link StandardScalar#getId()}
      */
-    @NonNull
     public Map<String, ScalarConfiguration> getScalars() {
         return Collections.unmodifiableMap(scalars);
     }
@@ -202,8 +199,7 @@ public class ScalarsConfiguration implements Toggleable {
      * @param scalar a scalar
      * @return its configuration, or {@code null} when the application configures nothing for it
      */
-    @Nullable
-    public ScalarConfiguration get(@NonNull StandardScalar scalar) {
+    public @Nullable ScalarConfiguration get(StandardScalar scalar) {
         return scalars.get(scalar.getId());
     }
 

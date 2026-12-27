@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.mapping;
 
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.util.ArgumentUtils;
 
 import java.util.Collections;
@@ -55,7 +54,7 @@ public class SchemaMappingDictionary {
      *                                  GraphQL type is already mapped, or if the Java type is already mapped to another
      *                                  GraphQL type
      */
-    public SchemaMappingDictionary registerType(@NonNull String graphqlType, @NonNull Class<?> implementationClass) {
+    public SchemaMappingDictionary registerType(String graphqlType, Class<?> implementationClass) {
         ArgumentUtils.requireNonNull("graphqlType", graphqlType);
         ArgumentUtils.requireNonNull("implementationClass", implementationClass);
 

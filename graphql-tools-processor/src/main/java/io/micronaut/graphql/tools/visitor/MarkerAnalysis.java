@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.visitor;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.ResolverMarkers;
 import io.micronaut.inject.ast.ClassElement;
@@ -23,6 +22,7 @@ import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.GenericPlaceholderElement;
 import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.ParameterElement;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -112,8 +112,7 @@ final class MarkerAnalysis {
     // The type argument of the marker TypeResolver<T> as the hierarchy declares it. The class element itself is asked for its
     // supertypes only: a question that the compiler answers for the class (isAssignable, getTypeArguments) before the visitor
     // annotates the class makes the annotation miss the bean definition under javac and KSP.
-    @Nullable
-    private static String sourceType(ClassElement element) {
+    private static @Nullable String sourceType(ClassElement element) {
         Deque<ClassElement> types = new ArrayDeque<>(List.of(element));
         Set<String> visited = new HashSet<>();
         while (!types.isEmpty()) {
@@ -145,8 +144,7 @@ final class MarkerAnalysis {
         return null;
     }
 
-    @Nullable
-    private static String nameOf(ClassElement argument) {
+    private static @Nullable String nameOf(ClassElement argument) {
         ClassElement type = argument;
         if (type instanceof GenericPlaceholderElement placeholder) {
             type = placeholder.getResolved().orElse(null);
@@ -158,8 +156,7 @@ final class MarkerAnalysis {
     // contract with what that contract fixes: the class implements each of them, so these are the methods of the class that
     // are contract methods. The methods of the class itself are not listed here: asking the class element for its methods
     // before the visitor annotates it makes the annotation not reach the bean definition.
-    @Nullable
-    private static List<ResolverMarkers.ContractMethod> contractMethods(List<ClassElement> markerContracts,
+    private static @Nullable List<ResolverMarkers.ContractMethod> contractMethods(List<ClassElement> markerContracts,
                                                                        List<ClassElement> annotatedContracts,
                                                                        @Nullable String sourceType) {
         Map<String, ResolverMarkers.ContractMethod> entries = new TreeMap<>();
@@ -187,8 +184,7 @@ final class MarkerAnalysis {
     }
 
     // the model class that @GraphQLTypeResolver names on a contract interface; null when it names none
-    @Nullable
-    private static String declaredModel(ClassElement contract) {
+    private static @Nullable String declaredModel(ClassElement contract) {
         return contract.findDeclaredAnnotation(AnnotationNames.TYPE_RESOLVER)
                 .map(it -> it.annotationClassValues("value"))
                 .filter(it -> it.length > 0 && !it[0].getName().equals("void"))

@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The server rejected the connection: it closed the WebSocket with the close code {@value #CLOSE_CODE} (forbidden), for example

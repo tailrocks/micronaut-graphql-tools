@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.exceptions.IntrospectionException;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
@@ -24,6 +23,7 @@ import io.micronaut.graphql.tools.client.internal.serde.UnwrappedResponse;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.config.annotation.SerdeConfig;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -54,7 +54,7 @@ final class DescriptorJson {
      * @return the JSON body
      */
     static byte[] encodeRequest(JsonMapper mapper, OperationDescriptor<?, ?> operation) {
-        Map<String, Object> body = new LinkedHashMap<>(4);
+        Map<String, @Nullable Object> body = new LinkedHashMap<>(4);
         body.put("query", operation.getDocument());
         body.put("operationName", operation.getName());
         body.put("variables", operation.getVariables());
@@ -74,8 +74,7 @@ final class DescriptorJson {
      * @param <R>       the type of the result
      * @return the result, or {@code null} for a JSON null
      */
-    @Nullable
-    static <R> R decodeData(JsonMapper mapper, OperationDescriptor<?, R> operation, byte[] data) {
+    static <R extends @Nullable Object> @Nullable R decodeData(JsonMapper mapper, OperationDescriptor<?, R> operation, byte[] data) {
         try {
             return readData(mapper, operation, mapper.readValue(data, TREE));
         } catch (IOException e) {
@@ -92,7 +91,7 @@ final class DescriptorJson {
      * @param <R>       the type of the result
      * @return the response, without an HTTP response
      */
-    static <R> GraphQLResponse<R> decodeResponse(JsonMapper mapper, OperationDescriptor<?, R> operation, byte[] body) {
+    static <R extends @Nullable Object> GraphQLResponse<R> decodeResponse(JsonMapper mapper, OperationDescriptor<?, R> operation, byte[] body) {
         try {
             JsonNode root = mapper.readValue(body, TREE);
             if (root == null || !root.isObject()) {
@@ -124,9 +123,9 @@ final class DescriptorJson {
         }
     }
 
-    @Nullable
     @SuppressWarnings("unchecked")
-    private static <R> R readData(JsonMapper mapper, OperationDescriptor<?, R> operation, @Nullable JsonNode data) throws IOException {
+    private static <R extends @Nullable Object> @Nullable R readData(JsonMapper mapper, OperationDescriptor<?, R> operation,
+                                                                     @Nullable JsonNode data) throws IOException {
         if (data == null || data.isNull()) {
             return null;
         }

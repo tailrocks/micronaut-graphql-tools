@@ -17,12 +17,12 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.internal.observer.FailureLog;
 import io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.api.instrumenter.AttributesExtractor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An application {@code AttributesExtractor} that cannot break the request span. The {@code Instrumenter} does not catch what an

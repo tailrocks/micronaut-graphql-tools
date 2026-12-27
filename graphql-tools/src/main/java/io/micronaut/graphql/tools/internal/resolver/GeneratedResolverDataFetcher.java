@@ -17,9 +17,9 @@ package io.micronaut.graphql.tools.internal.resolver;
 
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Executable;
 import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;

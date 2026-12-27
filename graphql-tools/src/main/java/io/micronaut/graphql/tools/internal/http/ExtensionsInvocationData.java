@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.internal.http;
 
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 

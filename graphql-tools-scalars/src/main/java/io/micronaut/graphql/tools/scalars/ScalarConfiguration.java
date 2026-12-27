@@ -18,9 +18,8 @@ package io.micronaut.graphql.tools.scalars;
 import io.micronaut.context.annotation.EachProperty;
 import io.micronaut.context.annotation.Parameter;
 import io.micronaut.context.exceptions.ConfigurationException;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.Toggleable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,10 +37,10 @@ public class ScalarConfiguration implements Toggleable {
     private static final Pattern NAME = Pattern.compile("[_A-Za-z][_0-9A-Za-z]*");
 
     private final String id;
-    private final StandardScalar scalar;
+    private final @Nullable StandardScalar scalar;
     private boolean enabled;
     private String name;
-    private String format;
+    private @Nullable String format;
     // final, so that the configuration metadata does not list it as a key (a mutable field would be)
     private final AtomicBoolean configured = new AtomicBoolean();
 
@@ -57,7 +56,6 @@ public class ScalarConfiguration implements Toggleable {
     /**
      * @return the id of the scalar, the key under which it is configured
      */
-    @NonNull
     public String getId() {
         return id;
     }
@@ -100,7 +98,6 @@ public class ScalarConfiguration implements Toggleable {
     /**
      * @return the name of the scalar in the schema: the configured name, or the default name of the scalar
      */
-    @NonNull
     public String getName() {
         return name != null ? name : scalar != null ? scalar.getDefaultName() : id;
     }
@@ -112,7 +109,7 @@ public class ScalarConfiguration implements Toggleable {
      * @param name the name
      * @throws ConfigurationException when the name is blank or not a valid GraphQL name
      */
-    public void setName(@NonNull String name) {
+    public void setName(String name) {
         String key = key("name");
         if (name.isBlank()) {
             throw new ConfigurationException(key + " is empty. Remove the key to use the default.");
@@ -128,8 +125,7 @@ public class ScalarConfiguration implements Toggleable {
     /**
      * @return the configured wire format, or {@code null} for the default
      */
-    @Nullable
-    public String getFormat() {
+    public @Nullable String getFormat() {
         return format;
     }
 
@@ -138,10 +134,14 @@ public class ScalarConfiguration implements Toggleable {
      * for the scalars that graphql-java-datetime has, {@code graphql-java-datetime}. Default: {@code iso}, or the profile of
      * {@code micronaut.graphql.tools.scalars.compatibility}.
      *
-     * @param format the format
+     * @param format the format, or {@code null} for the default
      * @throws ConfigurationException when the format is blank or the scalar has one wire format only
      */
-    public void setFormat(@NonNull String format) {
+    public void setFormat(@Nullable String format) {
+        if (format == null) {
+            this.format = null;
+            return;
+        }
         String key = key("format");
         if (format.isBlank()) {
             throw new ConfigurationException(key + " is empty. Remove the key to use the default.");

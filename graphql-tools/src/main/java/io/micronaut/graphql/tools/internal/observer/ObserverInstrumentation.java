@@ -28,10 +28,10 @@ import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperat
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -233,13 +233,11 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
     private static final class RequestState implements InstrumentationState {
 
         private final Object[] tokens;
-        @Nullable
-        private TimeoutClaim claim;
+        private @Nullable TimeoutClaim claim;
         private volatile String operationName;
         private volatile String operationType;
         /** The thread that runs the synchronous part of the operation, until the observers are told that it is over. */
-        @Nullable
-        private volatile Thread dispatching;
+        private volatile @Nullable Thread dispatching;
 
         private RequestState(int observers) {
             this.tokens = new Object[observers];

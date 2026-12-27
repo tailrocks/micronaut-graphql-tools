@@ -51,7 +51,7 @@ class PrecedenceTest {
         // a failure about one field names its schema coordinate and is no aggregate
         assertEquals(BindingCode.PRECEDENCE_AMBIGUITY, e.getCode())
         assertEquals("Gadget.label", e.coordinate)
-        assertEquals("Gadget.label", e.mappingContext.coordinate)
+        assertEquals("Gadget.label", e.mappingContext!!.coordinate)
         assertTrue(e.failures.isEmpty())
         assertTrue(e.codes.isEmpty())
         assertFails(mapOf("micronaut.graphql.tools.strict" to false), PRECEDENCE_AMBIGUOUS, "precedence-ambiguity")

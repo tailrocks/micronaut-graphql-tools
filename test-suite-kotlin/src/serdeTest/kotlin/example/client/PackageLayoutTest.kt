@@ -39,7 +39,7 @@ class PackageLayoutTest(@GraphQLClient("/") private val http: GraphQLHttpClient)
     @Test
     fun aQueryWithAFragmentIsReadFromThePackagesOfTheLayout() {
         // tag::query[]
-        val book = http.executeBlocking(LayoutBooksQuery.builder().build()).dataOrThrow().recentBooks[0]
+        val book = http.executeBlocking(LayoutBooksQuery.builder().build()).requireData().recentBooks[0]
 
         val parts: LayoutBookParts = book.fragments.layoutBookParts
         assertEquals(book.title, parts.title())
@@ -54,7 +54,7 @@ class PackageLayoutTest(@GraphQLClient("/") private val http: GraphQLHttpClient)
             LayoutSignUpMutation.builder()
                 .input(SignUpInput.builder().username("test").password("secret").firstName("Test").lastName("User").build())
                 .build()
-        ).dataOrThrow()
+        ).requireData()
 
         val error = assertInstanceOf(LayoutSignUpMutation.AsValidationError::class.java, data.signUp.error)
         assertEquals(ValidationErrorCode.DUPLICATE, error.validationCode)
@@ -63,6 +63,6 @@ class PackageLayoutTest(@GraphQLClient("/") private val http: GraphQLHttpClient)
 
     @Test
     fun aDocumentAtTheRootOfTheOperationDirectoryStaysInTheModelPackage() {
-        assertFalse(http.executeBlocking(LayoutAllBooksQuery.builder().build()).dataOrThrow().allBooks.isEmpty())
+        assertFalse(http.executeBlocking(LayoutAllBooksQuery.builder().build()).requireData().allBooks.isEmpty())
     }
 }

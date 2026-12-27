@@ -21,4 +21,7 @@
  * <p><b>Audience.</b> Public API. Application code implements the interceptor and reads the request and the result types.
  * The handler that calls it is in the {@code internal.ws} package.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.websocket;
+
+import org.jspecify.annotations.NullMarked;

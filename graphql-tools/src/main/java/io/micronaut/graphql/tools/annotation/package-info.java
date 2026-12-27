@@ -23,4 +23,7 @@
  * <p><b>Audience.</b> Public API. Application code imports the annotations of this package. The bean condition behind the resolver
  * annotations is internal.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.annotation;
+
+import org.jspecify.annotations.NullMarked;

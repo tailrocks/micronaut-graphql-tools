@@ -16,10 +16,10 @@
 package io.micronaut.graphql.tools.client.internal.serde;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.http.HttpMethod;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One call of a declarative client: the fixed parts of its operation and the values of its variables. The variables are two

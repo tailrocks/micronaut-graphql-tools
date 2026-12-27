@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client.internal.ws;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
@@ -31,6 +30,7 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.websocket.WebSocketClient;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;

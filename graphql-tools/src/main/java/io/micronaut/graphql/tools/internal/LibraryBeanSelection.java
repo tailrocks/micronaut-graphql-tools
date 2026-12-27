@@ -34,7 +34,6 @@ import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.value.PropertyCatalog;
 import io.micronaut.inject.FieldInjectionPoint;
@@ -42,6 +41,7 @@ import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanDefinitionReference;
 import io.micronaut.inject.qualifiers.Qualifiers;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -71,13 +71,11 @@ public final class LibraryBeanSelection {
      * @param type    the bean type
      * @return the application bean that makes the library's bean of this type step aside, or null
      */
-    @Nullable
-    public static Provided competitor(BeanContext context, Class<?> type) {
+    public static @Nullable Provided competitor(BeanContext context, Class<?> type) {
         return competitor(context, type, new Visits());
     }
 
-    @Nullable
-    private static Provided competitor(BeanContext context, Class<?> type, Visits visits) {
+    private static @Nullable Provided competitor(BeanContext context, Class<?> type, Visits visits) {
         if (!visits.judging().add(type)) {
             return null;
         }

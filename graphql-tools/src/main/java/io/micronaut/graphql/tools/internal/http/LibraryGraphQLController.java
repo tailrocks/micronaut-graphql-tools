@@ -24,7 +24,6 @@ import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
@@ -42,6 +41,7 @@ import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.http.exceptions.HttpStatusException;
 import io.micronaut.web.router.exceptions.UnsatisfiedQueryValueRouteException;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 
@@ -98,10 +98,10 @@ public final class LibraryGraphQLController {
      * @return the response
      */
     @Get(produces = MediaType.ALL, single = true)
-    public Publisher<MutableHttpResponse<String>> get(@Nullable @QueryValue("query") String query,
-                                                      @Nullable @QueryValue("operationName") String operationName,
-                                                      @Nullable @QueryValue("variables") String variables,
-                                                      @Nullable @QueryValue("extensions") String extensions,
+    public Publisher<MutableHttpResponse<String>> get(@QueryValue("query") @Nullable String query,
+                                                      @QueryValue("operationName") @Nullable String operationName,
+                                                      @QueryValue("variables") @Nullable String variables,
+                                                      @QueryValue("extensions") @Nullable String extensions,
                                                       HttpRequest<?> request) {
         if (!getAllowed) {
             // Checked here and not in a filter of the path, so it holds for every request that the router gives this route.
@@ -132,11 +132,11 @@ public final class LibraryGraphQLController {
      * @return the response
      */
     @Post(consumes = MediaType.ALL, produces = MediaType.ALL, single = true)
-    public Publisher<MutableHttpResponse<String>> post(@Nullable @QueryValue("query") String query,
-                                                       @Nullable @QueryValue("operationName") String operationName,
-                                                       @Nullable @QueryValue("variables") String variables,
-                                                       @Nullable @QueryValue("extensions") String extensions,
-                                                       @Nullable @Body String body, HttpRequest<?> request) {
+    public Publisher<MutableHttpResponse<String>> post(@QueryValue("query") @Nullable String query,
+                                                       @QueryValue("operationName") @Nullable String operationName,
+                                                       @QueryValue("variables") @Nullable String variables,
+                                                       @QueryValue("extensions") @Nullable String extensions,
+                                                       @Body @Nullable String body, HttpRequest<?> request) {
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
             return Flux.just(GraphQLHttpResponses.notAcceptable());

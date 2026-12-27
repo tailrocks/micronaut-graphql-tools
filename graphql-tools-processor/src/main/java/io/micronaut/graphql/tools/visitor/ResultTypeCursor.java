@@ -15,9 +15,9 @@
  */
 package io.micronaut.graphql.tools.visitor;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.Nullability;
 import io.micronaut.inject.ast.PropertyElement;
+import org.jspecify.annotations.Nullable;
 
 interface ResultTypeCursor {
 

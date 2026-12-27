@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Public API. An application implements the store as a bean to keep its persisted queries somewhere of its own.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.persisted;
+
+import org.jspecify.annotations.NullMarked;

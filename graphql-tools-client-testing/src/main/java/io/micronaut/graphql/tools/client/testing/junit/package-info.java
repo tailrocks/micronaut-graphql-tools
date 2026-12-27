@@ -23,4 +23,7 @@
  * <p>Every public type of this package is experimental: the kit is new, and its types may change, a record by getting more
  * components.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client.testing.junit;
+
+import org.jspecify.annotations.NullMarked;

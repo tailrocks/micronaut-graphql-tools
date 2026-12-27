@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLSession.Cookie;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -125,8 +125,7 @@ final class CookieJar {
         return List.copyOf(live());
     }
 
-    @Nullable
-    synchronized String header(String requestPath) {
+    synchronized @Nullable String header(String requestPath) {
         List<Cookie> matching = new ArrayList<>();
         for (Cookie cookie : live()) {
             if (pathMatches(cookie.path(), requestPath)) {
@@ -242,8 +241,7 @@ final class CookieJar {
         return cookie.expires() != null && !cookie.expires().isAfter(now);
     }
 
-    @Nullable
-    private static Instant maxAge(String value, Instant now) {
+    private static @Nullable Instant maxAge(String value, Instant now) {
         if (!DELTA.matcher(value).matches()) {
             return null;
         }
@@ -258,8 +256,7 @@ final class CookieJar {
         }
     }
 
-    @Nullable
-    private static Instant date(String value) {
+    private static @Nullable Instant date(String value) {
         for (DateTimeFormatter format : DATE_FORMATS) {
             try {
                 return ZonedDateTime.parse(value, format).toInstant();

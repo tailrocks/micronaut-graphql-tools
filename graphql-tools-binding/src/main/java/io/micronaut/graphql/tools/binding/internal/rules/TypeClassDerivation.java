@@ -30,7 +30,6 @@ import graphql.language.Directive;
 import graphql.language.InputValueDefinition;
 import graphql.language.InterfaceTypeDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.SchemaLocation;
@@ -41,6 +40,7 @@ import io.micronaut.graphql.tools.binding.internal.model.JProperty;
 import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.graphql.tools.binding.internal.schema.WrapperRules;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -80,8 +80,7 @@ public final class TypeClassDerivation {
      * @param convention the naming convention, or {@code null} or blank for none
      * @return why the convention is not valid, or {@code null} if it is valid or absent
      */
-    @Nullable
-    public static String validate(@Nullable String convention) {
+    public static @Nullable String validate(@Nullable String convention) {
         if (convention == null || convention.isBlank()) {
             return null;
         }
@@ -377,8 +376,7 @@ public final class TypeClassDerivation {
                 new TypeClassDerivation.Candidate(simpleName, simpleName, ""))).isEmpty() || simpleName.equals(typeName);
     }
 
-    @Nullable
-    private static SchemaLocation location(SchemaModel schema, String coordinate) {
+    private static @Nullable SchemaLocation location(SchemaModel schema, String coordinate) {
         SourceLocation at = schema.locationOf(coordinate).orElse(null);
         if (at != null && at.getLine() > 0) {
             return new SchemaLocation(at.getSourceName() == null ? "schema" : at.getSourceName(), at.getLine(), at.getColumn());
@@ -416,8 +414,7 @@ public final class TypeClassDerivation {
      * @param own        the names of the annotation types that the class declares on its own property, never inherited ones
      * @return the finding, or {@code null} when the class declares what it must
      */
-    @Nullable
-    public static Finding handWrittenGuard(TypeDefinitionRegistry schema, String typeName, String fieldName, String className,
+    public static @Nullable Finding handWrittenGuard(TypeDefinitionRegistry schema, String typeName, String fieldName, String className,
                                 List<InterfaceProperty> interfaces, Set<String> own) {
         Set<String> required = new TreeSet<>();
         List<String> carriers = new ArrayList<>();
@@ -456,8 +453,7 @@ public final class TypeClassDerivation {
 
     // a schema interface that repeats the field it inherits and adds or changes a directive on it: the generator leaves the
     // repeat out of a plain interface, so no annotation says so
-    @Nullable
-    private static Added added(TypeDefinitionRegistry schema, String typeName, String fieldName) {
+    private static @Nullable Added added(TypeDefinitionRegistry schema, String typeName, String fieldName) {
         if (!(schema.getType(typeName).orElse(null) instanceof ObjectTypeDefinition object)) {
             return null;
         }
@@ -501,8 +497,7 @@ public final class TypeClassDerivation {
         return found;
     }
 
-    @Nullable
-    private static FieldDefinition field(InterfaceTypeDefinition type, String name) {
+    private static @Nullable FieldDefinition field(InterfaceTypeDefinition type, String name) {
         return type.getFieldDefinitions().stream().filter(it -> it.getName().equals(name)).findFirst().orElse(null);
     }
 
@@ -517,8 +512,7 @@ public final class TypeClassDerivation {
         return AstPrinter.printAstCompact(directive.transform(builder -> builder.arguments(arguments)));
     }
 
-    @Nullable
-    private static SchemaLocation location(TypeDefinitionRegistry schema, String typeName, String fieldName) {
+    private static @Nullable SchemaLocation location(TypeDefinitionRegistry schema, String typeName, String fieldName) {
         if (!(schema.getType(typeName).orElse(null) instanceof ObjectTypeDefinition object)) {
             return null;
         }

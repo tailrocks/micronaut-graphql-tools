@@ -51,7 +51,7 @@ class StampedClientTest(private val server: EmbeddedServer) {
             .endpoint(endpoint)
             .build().use { client ->
                 val response = client.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(2))))
-                assertEquals(2, response.dataOrThrow().size)
+                assertEquals(2, response.requireData().size)
             }
         // end::stamped-client[]
     }
@@ -66,7 +66,7 @@ class StampedClientTest(private val server: EmbeddedServer) {
             .modelPackages("example.codegen.current.model")
             .build().use { client ->
                 val response = client.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(1))))
-                assertEquals(1, response.dataOrThrow().size)
+                assertEquals(1, response.requireData().size)
             }
         // end::model-packages[]
 
@@ -107,7 +107,7 @@ class StampedClientTest(private val server: EmbeddedServer) {
             GraphQLHttpClient.builder()
                 .endpoint(URI.create(server.url.toString() + "/graphql"))
                 .build().use { client ->
-                    assertEquals(2, client.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(2)))).dataOrThrow().size)
+                    assertEquals(2, client.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(2)))).requireData().size)
                     assertEquals(7L, client.executeBlocking(EchoLong(EchoLongVariables(7L))).dataOrThrow())
                 }
         } finally {

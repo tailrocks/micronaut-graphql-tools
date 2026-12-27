@@ -59,11 +59,11 @@ class TracePropagationTest {
                     val caller = SpanContext.create(TRACE_ID, SPAN_ID, TraceFlags.getSampled(), TraceState.getDefault())
                     Span.wrap(caller).makeCurrent().use {
                         Baggage.builder().put("tenant", "books").build().makeCurrent().use {
-                            client.executeBlocking<Map<String, Any>>(request)
+                            client.executeBlocking<Map<String, Any?>>(request)
                         }
                     }
                     // no current span and no baggage: the client starts no trace of its own
-                    client.executeBlocking<Map<String, Any>>(request)
+                    client.executeBlocking<Map<String, Any?>>(request)
 
                     assertEquals(
                         listOf("traceparent=00-$TRACE_ID-$SPAN_ID-01 baggage=tenant=books", "traceparent=null baggage=null"),

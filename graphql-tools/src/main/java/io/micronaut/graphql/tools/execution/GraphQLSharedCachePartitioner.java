@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.execution;
 
-import io.micronaut.core.annotation.NonNull;
-
 /**
  * Names the partition of an execution for a shared batch loader cache with the {@code partitioned} scope (see
  * {@code micronaut.graphql.tools.execution.shared-data-loaders}). The cache of such a loader is split by partition: a value that
@@ -44,7 +42,6 @@ public interface GraphQLSharedCachePartitioner {
      * @param request the execution that creates its first partitioned loader
      * @return the partition of the execution, never null
      */
-    @NonNull
-    Object partition(@NonNull GraphQLExecutionRequest request);
+    Object partition(GraphQLExecutionRequest request);
 
 }

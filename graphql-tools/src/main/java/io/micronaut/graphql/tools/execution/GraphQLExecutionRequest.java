@@ -16,11 +16,10 @@
 package io.micronaut.graphql.tools.execution;
 
 import graphql.ExecutionInput;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -34,33 +33,28 @@ public interface GraphQLExecutionRequest {
     /**
      * @return the HTTP request, or the upgrade request of a WebSocket connection; {@code null} for a direct call
      */
-    @Nullable
-    HttpRequest<?> getHttpRequest();
+    @Nullable HttpRequest<?> getHttpRequest();
 
     /**
      * @return the HTTP response, which a contributor may change (for example to add a header); empty when the transport
      * has none, as on a WebSocket connection
      */
-    @NonNull
     Optional<MutableHttpResponse<?>> getHttpResponse();
 
     /**
      * @return how the operation arrived
      */
-    @NonNull
     GraphQLTransport getTransport();
 
     /**
      * @return the attributes of the WebSocket connection; empty on every other transport
      */
-    @NonNull
     ConvertibleValues<Object> getConnectionAttributes();
 
     /**
      * @return the input of the execution, as the {@code GraphQLExecutionInputCustomizer} left it; for a
      * {@link GraphQLExecutionInputContributor}, as the contributors before it left it
      */
-    @NonNull
     ExecutionInput getExecutionInput();
 
 }

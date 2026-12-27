@@ -21,4 +21,7 @@
  *
  * <p><b>Audience.</b> Public. A caller catches these to tell a failed call from a failed server.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client.exceptions;
+
+import org.jspecify.annotations.NullMarked;

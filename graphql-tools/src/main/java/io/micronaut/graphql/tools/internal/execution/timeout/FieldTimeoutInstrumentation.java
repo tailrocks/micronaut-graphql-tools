@@ -33,11 +33,11 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLType;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -86,8 +86,7 @@ public final class FieldTimeoutInstrumentation extends SimplePerformantInstrumen
      * @throws ConfigurationException when a key names no field of an object or interface type (or several fields, once case, hyphens and
      *         underscores are ignored), names a field twice, or names a root field of a subscription
      */
-    @Nullable
-    public static FieldTimeoutInstrumentation create(GraphQLSchema schema, GraphQLToolsConfiguration.ExecutionConfiguration configuration,
+    public static @Nullable FieldTimeoutInstrumentation create(GraphQLSchema schema, GraphQLToolsConfiguration.ExecutionConfiguration configuration,
                                                      TimeoutScheduler scheduler) {
         Duration defaultTimeout = configuration.getFieldTimeout();
         Map<String, Duration> entries = configuration.getFieldTimeouts();

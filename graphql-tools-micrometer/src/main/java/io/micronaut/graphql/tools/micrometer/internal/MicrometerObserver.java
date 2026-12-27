@@ -25,7 +25,6 @@ import io.micrometer.core.instrument.Timer;
 import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics;
 import io.micronaut.graphql.tools.execution.GraphQLRequestObserver;
@@ -33,6 +32,7 @@ import io.micronaut.graphql.tools.internal.observer.FailureLog;
 import io.micronaut.graphql.tools.micrometer.GraphQLMeterTags;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

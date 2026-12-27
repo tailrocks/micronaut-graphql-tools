@@ -15,8 +15,7 @@
  */
 package io.micronaut.graphql.tools.scalars;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.net.URL;
 import java.time.Duration;
@@ -116,9 +115,9 @@ public enum StandardScalar {
     private final String defaultName;
     private final Class<?> javaClass;
     private final Group group;
-    private final String defaultFormat;
+    private final @Nullable String defaultFormat;
 
-    StandardScalar(String id, String defaultName, Class<?> javaClass, Group group, String defaultFormat) {
+    StandardScalar(String id, String defaultName, Class<?> javaClass, Group group, @Nullable String defaultFormat) {
         this.id = id;
         this.defaultName = defaultName;
         this.javaClass = javaClass;
@@ -129,7 +128,6 @@ public enum StandardScalar {
     /**
      * @return the id, the key of the scalar in the configuration: a lower-case kebab-case word
      */
-    @NonNull
     public String getId() {
         return id;
     }
@@ -137,7 +135,6 @@ public enum StandardScalar {
     /**
      * @return the name of the scalar in the schema when the configuration does not rename it
      */
-    @NonNull
     public String getDefaultName() {
         return defaultName;
     }
@@ -145,7 +142,6 @@ public enum StandardScalar {
     /**
      * @return the Java class that stands for the scalar: the class of a field, argument or input field of this scalar
      */
-    @NonNull
     public Class<?> getJavaClass() {
         return javaClass;
     }
@@ -153,7 +149,6 @@ public enum StandardScalar {
     /**
      * @return where the scalar comes from
      */
-    @NonNull
     public Group getGroup() {
         return group;
     }
@@ -161,8 +156,7 @@ public enum StandardScalar {
     /**
      * @return the default wire format ({@code iso}), or {@code null} when the scalar has one format that cannot be configured
      */
-    @Nullable
-    public String getDefaultFormat() {
+    public @Nullable String getDefaultFormat() {
         return defaultFormat;
     }
 

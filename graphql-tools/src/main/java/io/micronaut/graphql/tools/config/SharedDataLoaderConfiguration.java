@@ -17,8 +17,7 @@ package io.micronaut.graphql.tools.config;
 
 import io.micronaut.context.annotation.EachProperty;
 import io.micronaut.context.annotation.Parameter;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.List;
@@ -56,12 +55,12 @@ public class SharedDataLoaderConfiguration {
     public static final String SCOPE_PARTITIONED = "partitioned";
 
     private final String name;
-    private String scope;
-    private Integer maxSize;
-    private Duration timeToLive;
+    private @Nullable String scope;
+    private @Nullable Integer maxSize;
+    private @Nullable Duration timeToLive;
     private boolean allowContext;
     private boolean inSubscriptions;
-    private List<String> appliesTo;
+    private @Nullable List<String> appliesTo;
     private boolean valueCache;
 
     /**
@@ -74,7 +73,6 @@ public class SharedDataLoaderConfiguration {
     /**
      * @return the name of the entry, as written in the property key
      */
-    @NonNull
     public String getName() {
         return name;
     }
@@ -82,8 +80,7 @@ public class SharedDataLoaderConfiguration {
     /**
      * @return who shares the cache: {@code global}, or {@code null} when it is not set
      */
-    @Nullable
-    public String getScope() {
+    public @Nullable String getScope() {
         return scope;
     }
 
@@ -105,8 +102,7 @@ public class SharedDataLoaderConfiguration {
     /**
      * @return the maximum number of cached values, or {@code null} when it is not set
      */
-    @Nullable
-    public Integer getMaxSize() {
+    public @Nullable Integer getMaxSize() {
         return maxSize;
     }
 
@@ -123,8 +119,7 @@ public class SharedDataLoaderConfiguration {
     /**
      * @return how long a value stays in the cache, or {@code null} for as long as the size allows
      */
-    @Nullable
-    public Duration getTimeToLive() {
+    public @Nullable Duration getTimeToLive() {
         return timeToLive;
     }
 
@@ -178,8 +173,7 @@ public class SharedDataLoaderConfiguration {
     /**
      * @return the patterns of the loader names that the default entry covers, or {@code null} when it is not set
      */
-    @Nullable
-    public List<String> getAppliesTo() {
+    public @Nullable List<String> getAppliesTo() {
         return appliesTo;
     }
 

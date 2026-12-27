@@ -22,6 +22,6 @@ object KotlinOptionsCaller {
         val request = HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofByteArray(operation.encodeRequest(mapper))).build()
         val reply = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
-        return operation.decodeResponse(mapper, reply.body()).dataOrThrow()
+        return operation.decodeResponse(mapper, reply.body()).dataOrThrow()!!
     }
 }

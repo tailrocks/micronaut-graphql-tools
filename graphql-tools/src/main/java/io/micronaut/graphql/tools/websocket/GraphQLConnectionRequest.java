@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.websocket;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.http.HttpRequest;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +34,7 @@ import java.util.Objects;
  * @param httpRequest the HTTP request that upgraded the connection; never null
  */
 @Experimental
-public record GraphQLConnectionRequest(@NonNull Map<String, Object> payload, @NonNull HttpRequest<?> httpRequest) {
+public record GraphQLConnectionRequest(Map<String, @Nullable Object> payload, HttpRequest<?> httpRequest) {
 
     /**
      * @param payload     the {@code payload} of the {@code connection_init} message, empty when the client sent none

@@ -34,8 +34,8 @@ class LibraryApi(client: GraphQLHttpClient, tenant: String, seededCookies: List<
         try {
             val response = session.executeBlocking(operation)
             return LibraryResult(
-                response.data, response.errors, response.httpResponse().code(),
-                response.httpResponse().headers.get("Content-Type")
+                response.data, response.errors, response.httpResponse()!!.code(),
+                response.httpResponse()!!.headers.get("Content-Type")
             )
         } catch (e: GraphQLTransportException) {
             throw LibraryApiException(e.status, "The service answered ${e.status}", e)

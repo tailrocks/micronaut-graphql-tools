@@ -41,7 +41,7 @@ class DefaultStyleTest(@GraphQLClient("/") private val http: GraphQLHttpClient) 
         // tag::sign-up[]
         val response = http.executeBlocking(SignUp(SignUpVariables(SignUpInput("test", "secret", "Test", "User"))))
 
-        val payload = response.dataOrThrow()
+        val payload = response.requireData()
         val error = assertInstanceOf(SignUpSignUpErrorValidationError::class.java, payload.error)
         assertEquals(ValidationErrorCode.DUPLICATE, error.validationCode)
         assertEquals("User with username test already exists.", error.message)
@@ -52,9 +52,9 @@ class DefaultStyleTest(@GraphQLClient("/") private val http: GraphQLHttpClient) 
     @Test
     fun aVariableThatMayBeLeftOutIsAnInputValue() {
         // tag::presence[]
-        val byDefault = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.omitted()))).dataOrThrow()
-        val unlimited = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.nullValue()))).dataOrThrow()
-        val two = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(2)))).dataOrThrow()
+        val byDefault = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.omitted()))).requireData()
+        val unlimited = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.nullValue()))).requireData()
+        val two = http.executeBlocking(RecentBooks(RecentBooksVariables(InputValue.of(2)))).requireData()
 
         assertEquals(3, byDefault.size)
         assertEquals(5, unlimited.size)

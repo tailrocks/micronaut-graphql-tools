@@ -17,8 +17,6 @@ package io.micronaut.graphql.tools.visitor;
 
 import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationValue;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.FindingRenderer;
@@ -37,6 +35,7 @@ import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.visitor.TypeElementQuery;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -92,8 +91,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
 
     private static final String FACTORY = "io.micronaut.context.annotation.Factory";
 
-    @Nullable
-    private Compilation compilation;
+    private @Nullable Compilation compilation;
 
     // Micronaut runs the visitors from the highest order to the lowest: this one runs after Micronaut Validation's visitor (-90),
     // which rewrites @Introspected, and before the one that generates the introspections (-100)
@@ -103,23 +101,23 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     }
 
     @Override
-    public @NonNull Set<String> getSupportedAnnotationNames() {
+    public Set<String> getSupportedAnnotationNames() {
         return Set.of(AnnotationNames.ROOT_RESOLVER, AnnotationNames.TYPE_RESOLVER, AnnotationNames.SCHEMA_COORDINATE,
                 AnnotationNames.MODELS, AnnotationNames.TYPE, INTROSPECTED, EXECUTE_ON);
     }
 
     @Override
-    public @NonNull Set<String> getSupportedOptions() {
+    public Set<String> getSupportedOptions() {
         return ProcessorOptions.ADVERTISED;
     }
 
     @Override
-    public @NonNull VisitorKind getVisitorKind() {
+    public VisitorKind getVisitorKind() {
         return VisitorKind.ISOLATING;
     }
 
     @Override
-    public @NonNull TypeElementQuery query() {
+    public TypeElementQuery query() {
         return TypeElementQuery.onlyClass();
     }
 
@@ -913,7 +911,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
         context.fail(FindingRenderer.render(finding), element);
     }
 
-    private record PropertyFinding(String field, Finding finding, @Nullable ModelCoverage.Missed uncovered,
+    private record PropertyFinding(String field, Finding finding, ModelCoverage.@Nullable Missed uncovered,
                                    @Nullable String inputClass) {
     }
 
@@ -923,7 +921,7 @@ public final class GraphQLToolsVisitor implements TypeElementVisitor<Object, Obj
     // restate puts into the sentence of the finding what the warning cannot see from one class: an introspection that another class
     // adds, a dictionary entry that maps the source class to another type, or the class, the customizer or the resolver that the
     // startup picks for a property
-    private record Pending(int group, Finding finding, @Nullable ModelCoverage.Missed missed,
+    private record Pending(int group, Finding finding, ModelCoverage.@Nullable Missed missed,
                            UnaryOperator<Finding> restate) {
     }
 

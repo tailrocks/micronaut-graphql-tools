@@ -21,4 +21,7 @@
  *
  * <p><b>Audience.</b> Public API. An application reads the enum; it never calls into the implementation.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.scalars;
+
+import org.jspecify.annotations.NullMarked;

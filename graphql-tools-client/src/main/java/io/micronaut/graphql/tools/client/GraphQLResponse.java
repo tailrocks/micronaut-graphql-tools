@@ -15,12 +15,12 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.http.HttpResponse;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -42,19 +42,29 @@ import java.util.Objects;
  * @param <D>          the type of the {@code data}
  * @since 1.0.0
  */
-public record GraphQLResponse<D>(
+public record GraphQLResponse<D extends @Nullable Object>(
         @Nullable D data,
         boolean hasData,
         List<GraphQLError> errors,
-        Map<String, Object> extensions,
+        Map<String, @Nullable Object> extensions,
         @Nullable HttpResponse<?> httpResponse) {
 
     /**
      * Copies the collections and replaces an absent value with an empty one.
+     *
+     * @param data         the decoded {@code data}, or {@code null}
+     * @param hasData      whether the response has a {@code data} entry
+     * @param errors       the errors, or {@code null} for none
+     * @param extensions   the extensions, or {@code null} for none
+     * @param httpResponse the HTTP response, or {@code null} for none
      */
-    public GraphQLResponse {
-        errors = errors == null || errors.isEmpty() ? List.of() : List.copyOf(errors);
-        extensions = extensions == null || extensions.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(extensions));
+    public GraphQLResponse(@Nullable D data, boolean hasData, @Nullable List<GraphQLError> errors,
+                           @Nullable Map<String, @Nullable Object> extensions, @Nullable HttpResponse<?> httpResponse) {
+        this.data = data;
+        this.hasData = hasData;
+        this.errors = errors == null || errors.isEmpty() ? List.of() : List.copyOf(errors);
+        this.extensions = extensions == null || extensions.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(extensions));
+        this.httpResponse = httpResponse;
     }
 
     /**
@@ -62,8 +72,7 @@ public record GraphQLResponse<D>(
      *
      * @return the {@code data}, or {@code null} when it is absent or {@code null}
      */
-    @Nullable
-    public D getData() {
+    public @Nullable D getData() {
         return data;
     }
 
@@ -73,15 +82,14 @@ public record GraphQLResponse<D>(
      *
      * @return the errors, or {@code null} when the response has none
      */
-    @Nullable
-    public List<GraphQLError> getErrors() {
+    public @Nullable List<GraphQLError> getErrors() {
         return errors.isEmpty() ? null : errors;
     }
 
     /**
      * Returns the response with an HTTP response attached.
      *
-     * @param httpResponse the HTTP response
+     * @param httpResponse the HTTP response, or {@code null} for none
      * @return a copy of this response
      */
     public GraphQLResponse<D> withHttpResponse(@Nullable HttpResponse<?> httpResponse) {
@@ -98,8 +106,7 @@ public record GraphQLResponse<D>(
      * @throws GraphQLErrorsException when the response has errors, even when it has partial data
      * @throws GraphQLClientException when the response has no errors and no {@code data} entry
      */
-    @Nullable
-    public D dataOrThrow() {
+    public @Nullable D dataOrThrow() {
         if (!errors.isEmpty()) {
             throw new GraphQLErrorsException(errors, this);
         }
@@ -142,8 +149,7 @@ public record GraphQLResponse<D>(
      *                                and the response has no errors
      * @since 2.0.0
      */
-    @NonNull
-    public D requireData() {
+    public @NonNull D requireData() {
         if (data != null) {
             return data;
         }
@@ -228,7 +234,7 @@ public record GraphQLResponse<D>(
      * @param <D> the type of the {@code data}
      * @since 2.0.0
      */
-    public sealed interface Outcome<D> permits Outcome.Success, Outcome.Partial, Outcome.Failure {
+    public sealed interface Outcome<D extends @Nullable Object> permits Outcome.Success, Outcome.Partial, Outcome.Failure {
 
         /**
          * A response with {@code data} and no errors.
@@ -237,7 +243,7 @@ public record GraphQLResponse<D>(
          * @param <D>  the type of the {@code data}
          * @since 2.0.0
          */
-        record Success<D>(@NonNull D data) implements Outcome<D> {
+        record Success<D extends @Nullable Object>(@NonNull D data) implements Outcome<D> {
 
             /**
              * Rejects a {@code null} data.
@@ -257,7 +263,7 @@ public record GraphQLResponse<D>(
          * @param <D>    the type of the {@code data}
          * @since 2.0.0
          */
-        record Partial<D>(@NonNull D data, List<GraphQLError> errors) implements Outcome<D> {
+        record Partial<D extends @Nullable Object>(@NonNull D data, List<GraphQLError> errors) implements Outcome<D> {
 
             /**
              * Rejects a {@code null} data and an empty list of errors, and copies the errors.
@@ -282,7 +288,7 @@ public record GraphQLResponse<D>(
          * @param <D>    the type of the {@code data}
          * @since 2.0.0
          */
-        record Failure<D>(List<GraphQLError> errors) implements Outcome<D> {
+        record Failure<D extends @Nullable Object>(List<GraphQLError> errors) implements Outcome<D> {
 
             /**
              * Copies the errors.

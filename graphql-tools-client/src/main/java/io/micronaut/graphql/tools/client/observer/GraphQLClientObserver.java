@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.client.observer;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.http.HttpHeaders;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Observes the HTTP query and mutation calls of a GraphQL client: one {@link #start} and one {@link #end} for each call, and in

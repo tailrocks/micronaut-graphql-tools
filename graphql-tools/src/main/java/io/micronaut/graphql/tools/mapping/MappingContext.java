@@ -16,15 +16,14 @@
 package io.micronaut.graphql.tools.mapping;
 
 import graphql.language.SourceLocation;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Alexey Zhokhov
  */
 public interface MappingContext {
 
-    @Nullable
-    Class<?> getMappedClass();
+    @Nullable Class<?> getMappedClass();
 
     String getMessage(String superMessage);
 
@@ -40,8 +39,7 @@ public interface MappingContext {
      * @return where the element being mapped is declared in the schema, or {@code null} if the schema was built
      * without source locations or the implementation does not know it
      */
-    @Nullable
-    default SourceLocation getSourceLocation() {
+    default @Nullable SourceLocation getSourceLocation() {
         return null;
     }
 

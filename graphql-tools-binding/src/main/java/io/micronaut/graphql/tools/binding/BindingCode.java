@@ -15,8 +15,7 @@
  */
 package io.micronaut.graphql.tools.binding;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -358,7 +357,6 @@ public enum BindingCode {
     /**
      * @return the code token, for example {@code unbound-resolver-method}
      */
-    @NonNull
     public String getCode() {
         return code;
     }
@@ -380,7 +378,6 @@ public enum BindingCode {
     /**
      * @return one sentence about what the code means, for the error reference
      */
-    @NonNull
     public String getSummary() {
         return summary;
     }
@@ -389,7 +386,6 @@ public enum BindingCode {
      * @param message a diagnostic text
      * @return the text with {@code [code] } in front
      */
-    @NonNull
     public String tag(String message) {
         return "[" + code + "] " + message;
     }
@@ -398,8 +394,7 @@ public enum BindingCode {
      * @param code a code token
      * @return the code, or {@code null} if the token is not in the registry
      */
-    @Nullable
-    public static BindingCode fromCode(String code) {
+    public static @Nullable BindingCode fromCode(String code) {
         return BY_CODE.get(code);
     }
 

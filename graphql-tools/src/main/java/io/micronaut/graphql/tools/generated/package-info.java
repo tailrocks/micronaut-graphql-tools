@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Experimental API. Application code normally consumes the generated bean without importing its SPI.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.generated;
+
+import org.jspecify.annotations.NullMarked;

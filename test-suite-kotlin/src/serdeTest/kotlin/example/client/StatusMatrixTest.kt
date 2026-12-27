@@ -78,7 +78,7 @@ class StatusMatrixTest : TestPropertyProvider {
 
     private fun isResponse(status: Int) = status in 200..299 || status in 400..599 && status != 404
 
-    private fun call(answerStatus: Int, answerBody: String): GraphQLResponse<Map<String, Any>> {
+    private fun call(answerStatus: Int, answerBody: String): GraphQLResponse<Map<String, Any?>> {
         status = answerStatus
         body = answerBody
         return client.executeBlocking(GraphQLRequest.builder().document("{ a }").build())
@@ -89,9 +89,9 @@ class StatusMatrixTest : TestPropertyProvider {
         for (s in STATUSES) {
             if (isResponse(s)) {
                 val response = call(s, GRAPHQL)
-                assertEquals(s, response.httpResponse().code(), "status $s")
-                assertEquals("status-$s", response.httpResponse().headers.get("X-Probe"), "status $s")
-                assertEquals(1, response.data()["a"], "status $s")
+                assertEquals(s, response.httpResponse()!!.code(), "status $s")
+                assertEquals("status-$s", response.httpResponse()!!.headers.get("X-Probe"), "status $s")
+                assertEquals(1, response.requireData()["a"], "status $s")
             } else {
                 assertTransportFailure(s, GRAPHQL)
             }
@@ -105,7 +105,7 @@ class StatusMatrixTest : TestPropertyProvider {
             "\"extensions\":{\"code\":\"EXECUTION_TIMEOUT\",\"classification\":\"DataFetchingException\"}}]}"
         for (s in listOf(400, 408, 429, 500, 502, 503, 504)) {
             val response = call(s, failure)
-            assertEquals(s, response.httpResponse().code(), "status $s")
+            assertEquals(s, response.httpResponse()!!.code(), "status $s")
             assertFalse(response.hasData(), "status $s")
             assertEquals("EXECUTION_TIMEOUT", response.errors()[0].extensions()["code"], "status $s")
             assertThrows(GraphQLErrorsException::class.java, { response.dataOrThrow() }, "status $s")
@@ -158,7 +158,7 @@ class StatusMatrixTest : TestPropertyProvider {
         assertEquals(emptyList<Any>(), empty.getPath())
         assertEquals(emptyMap<String, Any>(), empty.getExtensions())
 
-        assertArrayEquals(json.toByteArray(), response.httpResponse().getBody(ByteArray::class.java).orElseThrow())
+        assertArrayEquals(json.toByteArray(), response.httpResponse()!!.getBody(ByteArray::class.java).orElseThrow())
     }
 
     private fun assertTransportFailure(s: Int, raw: String): GraphQLTransportException {

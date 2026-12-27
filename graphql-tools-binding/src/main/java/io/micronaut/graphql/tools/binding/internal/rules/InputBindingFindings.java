@@ -27,7 +27,6 @@ import graphql.language.Type;
 import graphql.language.TypeDefinition;
 import graphql.language.TypeName;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.SchemaLocation;
@@ -42,6 +41,7 @@ import io.micronaut.graphql.tools.binding.internal.rules.InputTypeRules.InputFie
 import io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaTypes;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -199,8 +199,7 @@ public final class InputBindingFindings {
     }
 
     // the startup reads the bean introspection of the class that backs an object type, and names the field that reaches it
-    @Nullable
-    private Halt objectType(Site site, ObjectTypeDefinition definition, TypeRef declared) {
+    private @Nullable Halt objectType(Site site, ObjectTypeDefinition definition, TypeRef declared) {
         if (declared.array() || declared.primitive() || isPlatformClass(declared.rawName())) {
             return null;
         }
@@ -229,8 +228,7 @@ public final class InputBindingFindings {
         return false;
     }
 
-    @Nullable
-    private Halt walk(Site site, TypeRef declared, Type<?> schemaType, boolean fieldLevel) {
+    private @Nullable Halt walk(Site site, TypeRef declared, Type<?> schemaType, boolean fieldLevel) {
         if (!declared.array() && !declared.primitive() && isAssignable(declared, COMPLETION_STAGE)) {
             // the startup binds what a CompletionStage argument wraps, once, before it unwraps an ArgumentValue; a plain
             // Future is not unwrapped there, so it is a wrong class for an input type, like any other interface
@@ -242,8 +240,7 @@ public final class InputBindingFindings {
         return walkType(site, declared, schemaType, fieldLevel, false);
     }
 
-    @Nullable
-    private Halt walkType(Site site, TypeRef declared, Type<?> schemaType, boolean fieldLevel, boolean argumentValue) {
+    private @Nullable Halt walkType(Site site, TypeRef declared, Type<?> schemaType, boolean fieldLevel, boolean argumentValue) {
         boolean nonNull = schemaType instanceof NonNullType;
         if (!declared.array() && InputTypeRules.ARGUMENT_VALUE.equals(declared.rawName())) {
             ArgumentValueMisuse misuse = InputTypeRules.argumentValueMisuse(declared, fieldLevel, nonNull);
@@ -293,8 +290,7 @@ public final class InputBindingFindings {
         return Halt.SILENT;
     }
 
-    @Nullable
-    private Halt list(Site site, TypeRef declared, ListType list) {
+    private @Nullable Halt list(Site site, TypeRef declared, ListType list) {
         if (declared.array() || declared.primitive() || !isAssignable(declared, ITERABLE)) {
             return Halt.SILENT;
         }
@@ -309,8 +305,7 @@ public final class InputBindingFindings {
         return walk(site, declared.typeArguments().get(0), list.getType(), false);
     }
 
-    @Nullable
-    private Halt input(Site site, InputObjectTypeDefinition definition, TypeRef declared) {
+    private @Nullable Halt input(Site site, InputObjectTypeDefinition definition, TypeRef declared) {
         String name = definition.getName();
         if (!declared.array() && !declared.primitive()) {
             recordInputUse(site, definition, declared.rawName());
@@ -347,8 +342,7 @@ public final class InputBindingFindings {
     /**
      * Starts the binding of an input type: a stop, or the frame that binds its fields.
      */
-    @Nullable
-    private Halt open(Site site, InputObjectTypeDefinition definition, TypeRef declared) {
+    private @Nullable Halt open(Site site, InputObjectTypeDefinition definition, TypeRef declared) {
         if (declared.array() || declared.primitive()) {
             return Halt.SILENT;
         }
@@ -377,8 +371,7 @@ public final class InputBindingFindings {
      * Binds the input types that a type needs, depth first and in the order of the fields, from a stack of frames: the
      * stop of a frame is the stop of the field that reached it, and ends that frame and the frames below it in turn.
      */
-    @Nullable
-    private Halt drive(@Nullable Halt first) {
+    private @Nullable Halt drive(@Nullable Halt first) {
         Deque<InputFrame> stack = new ArrayDeque<>();
         Halt outcome = first;
         while (true) {
@@ -408,8 +401,7 @@ public final class InputBindingFindings {
      * @param result how the field that the frame waited for was bound: {@code null} for bound
      * @return the next input type to bind (a pending stop), where the frame waits for it, or how the frame ends
      */
-    @Nullable
-    private Halt advance(InputFrame frame, @Nullable Halt result) {
+    private @Nullable Halt advance(InputFrame frame, @Nullable Halt result) {
         InputValueDefinition waiting = frame.waiting;
         if (waiting != null) {
             frame.waiting = null;
@@ -485,8 +477,7 @@ public final class InputBindingFindings {
         return result;
     }
 
-    @Nullable
-    private Halt afterField(InputFrame frame, InputValueDefinition field, Site fieldSite, FieldBinding binding) {
+    private @Nullable Halt afterField(InputFrame frame, InputValueDefinition field, Site fieldSite, FieldBinding binding) {
         if (binding == FieldBinding.NOT_SETTABLE
                 && InputTypeRules.ARGUMENT_VALUE.equals(frame.properties.get(field.getName()).type().rawName())) {
             return failed(fieldSite, BindingCode.UNSUPPORTED_INPUT_TYPE,
@@ -503,8 +494,7 @@ public final class InputBindingFindings {
         return null;
     }
 
-    @Nullable
-    private Halt enumType(Site site, EnumTypeDefinition definition, TypeRef declared) {
+    private @Nullable Halt enumType(Site site, EnumTypeDefinition definition, TypeRef declared) {
         String name = definition.getName();
         String bound = boundClass.get(name);
         if (bound != null) {
@@ -619,8 +609,7 @@ public final class InputBindingFindings {
      * @return the declared type and the schema type of the innermost element, or {@code null} when a level does not
      * adapt
      */
-    @Nullable
-    public static Leaf leaf(TypeRef declared, Type<?> fieldType, ReturnVerdict verdict) {
+    public static @Nullable Leaf leaf(TypeRef declared, Type<?> fieldType, ReturnVerdict verdict) {
         if (verdict.failure() != null || verdict.primitiveOptional() || verdict.reactive() == ReturnVerdict.Reactive.VALUELESS) {
             return null;
         }
@@ -734,12 +723,9 @@ public final class InputBindingFindings {
         final InputFields fields;
         final Map<String, JProperty> properties;
         int next;
-        @Nullable
-        InputValueDefinition waiting;
-        @Nullable
-        Site waitingSite;
-        @Nullable
-        FieldBinding waitingBinding;
+        @Nullable InputValueDefinition waiting;
+        @Nullable Site waitingSite;
+        @Nullable FieldBinding waitingBinding;
 
         InputFrame(Site site, InputObjectTypeDefinition definition, JClass inputClass, InputFields fields,
                    Map<String, JProperty> properties) {

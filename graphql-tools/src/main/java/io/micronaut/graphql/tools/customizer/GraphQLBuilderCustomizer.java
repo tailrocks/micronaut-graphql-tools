@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.customizer;
 
 import graphql.GraphQL;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Configures the {@link GraphQL} bean the library creates: a
@@ -48,6 +47,6 @@ public interface GraphQLBuilderCustomizer {
      *
      * @param builder the builder of the library's {@code GraphQL} bean, created with the library's schema
      */
-    void customize(@NonNull GraphQL.Builder builder);
+    void customize(GraphQL.Builder builder);
 
 }
