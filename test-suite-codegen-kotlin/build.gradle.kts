@@ -349,10 +349,22 @@ if (processor == "ksp") {
 tasks.matching { it.name.startsWith(processor) && it.name.endsWith("Kotlin") }.configureEach {
     inputs.files(graphqlSchemaDirs).withPropertyName("graphqlSchemaDirs").withPathSensitivity(PathSensitivity.RELATIVE)
 }
-// The GraphQL checks cover main only. Keep Micronaut's own test processors.
-configurations.named("${processor}Test") {
-    val graphqlProcessor = project(projects.micronautGraphqlToolsProcessor.path)
-    exclude(group = graphqlProcessor.group.toString(), module = graphqlProcessor.name)
+// The startup reads what the GraphQL processor writes on the Kotlin classes of the tests too (AccessorNamesBindingTest). The checks
+// cover main only: the test resolvers bind schemas of their own.
+dependencies {
+    add("${processor}Test", projects.micronautGraphqlToolsProcessor)
+}
+if (processor == "ksp") {
+    tasks.matching { it.name == "kspTestKotlin" }.configureEach {
+        (this as com.google.devtools.ksp.gradle.KspAATask).commandLineArgumentProviders.add(
+            CommandLineArgumentProvider { listOf("micronaut.graphql.tools.processor.checks=false") })
+    }
+} else {
+    // kapt has no public way to give one of its tasks an option of its own
+    tasks.matching { it.name == "kaptTestKotlin" }.configureEach {
+        (this as org.jetbrains.kotlin.gradle.internal.KaptTask).annotationProcessorOptionProviders.add(
+            listOf(CommandLineArgumentProvider { listOf("-Amicronaut.graphql.tools.processor.checks=false") }))
+    }
 }
 
 // -Pmanifest.update rewrites the golden binding manifest (GeneratedManifestTest)

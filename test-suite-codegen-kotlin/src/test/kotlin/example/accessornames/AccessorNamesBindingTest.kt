@@ -96,6 +96,48 @@ class AccessorNamesBindingTest {
         }
     }
 
+    // An abstract class and an interface as model types: the guard rule does not apply to them, and they are Kotlin all the same
+    @Test
+    fun anAbstractClassAndAnInterfaceBindAPropertyThatNamesItsOwnFieldOnTheGetter() {
+        ApplicationContext.run(mapOf(
+            "accessor-names.probe" to "abstract",
+            "micronaut.graphql.tools.schema.locations" to "classpath:graphql/schema.graphqls,classpath:accessor-names-abstract/query.graphqls",
+            "micronaut.graphql.tools.strict" to "false",
+            "micronaut.graphql.tools.manifest.enabled" to "false",
+            "micronaut.graphql.tools.allow.inert-directives" to emptyList<String>(),
+        )).use { context ->
+            val result = GraphQL.newGraphQL(context.getBean(GraphQLSchema::class.java)).build()
+                .execute("{ abstractSensor { iOSVersion aB } namedSensor { iOSVersion aB } }")
+
+            assertTrue(result.errors.isEmpty(), result.errors.toString())
+            val data = checkNotNull(result.getData<Map<String, Any>>())
+            val fields = mapOf("iOSVersion" to "iOSVersion", "aB" to "aB")
+            assertEquals(mapOf("abstractSensor" to fields, "namedSensor" to fields), data)
+        }
+    }
+
+    // the getters have bodies: an abstract getter is no introspected method, so the rule would not be asked about it
+    @Introspected
+    abstract class AbstractSensor {
+        @get:GraphQLField("iOSVersion") val iOSVersion: String? = "iOSVersion"
+        @get:GraphQLField("aB") val aB: String? = "aB"
+    }
+
+    @Introspected
+    interface NamedSensor {
+        @get:GraphQLField("iOSVersion") val iOSVersion: String? get() = "iOSVersion"
+        @get:GraphQLField("aB") val aB: String? get() = "aB"
+    }
+
+    @Singleton
+    @Requires(property = "accessor-names.probe", value = "abstract")
+    @GraphQLRootResolver
+    class AbstractQueries {
+        fun abstractSensor(): AbstractSensor = object : AbstractSensor() {}
+
+        fun namedSensor(): NamedSensor = object : NamedSensor {}
+    }
+
     @Introspected
     data class AnnotatedDevice(
         @get:GraphQLField("iOSVersion") val iOSVersion: String?,
