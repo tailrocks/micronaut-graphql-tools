@@ -28,7 +28,6 @@ import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.StringUtils;
@@ -49,6 +48,7 @@ import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
 import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -121,8 +121,7 @@ public class LibraryGraphQLWsHandler {
     private final JsonMapper json;
     private final WsSupport support;
     private final ConnectionInterceptors interceptors;
-    @Nullable
-    private final Duration pingInterval;
+    private final @Nullable Duration pingInterval;
     private final long pongTimeoutNanos;
     private final int maxOperations;
 

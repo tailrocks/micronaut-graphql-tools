@@ -29,8 +29,8 @@ import graphql.language.OperationDefinition;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ProtectionConfiguration;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The depth and complexity limits and the listeners of {@code count-fragments: expanded}: one instrumentation that counts an
@@ -48,10 +48,8 @@ public final class ExpandedLimits extends SimplePerformantInstrumentation {
     private final boolean complexityObserveOnly;
     private final MeasurementFailures complexityFailures = new MeasurementFailures();
 
-    @Nullable
-    private final FieldComplexityCalculator calculator;
-    @Nullable
-    private final ProtectionListeners listeners;
+    private final @Nullable FieldComplexityCalculator calculator;
+    private final @Nullable ProtectionListeners listeners;
 
     private final ProtectionConfiguration protection;
 

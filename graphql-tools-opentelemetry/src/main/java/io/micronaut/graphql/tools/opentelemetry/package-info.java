@@ -21,4 +21,7 @@
  * <p><b>Audience.</b> Public API, experimental. An application reads the request in an extractor bean; it never implements
  * the type.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.opentelemetry;
+
+import org.jspecify.annotations.NullMarked;

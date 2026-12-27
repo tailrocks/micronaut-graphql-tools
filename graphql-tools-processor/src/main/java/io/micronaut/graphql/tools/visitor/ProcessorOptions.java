@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.visitor;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.Severity;
 import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.nio.file.InvalidPathException;

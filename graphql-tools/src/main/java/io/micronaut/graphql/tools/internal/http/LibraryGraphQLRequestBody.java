@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.internal.http;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
@@ -43,8 +43,7 @@ public final class LibraryGraphQLRequestBody {
     /**
      * @return the document
      */
-    @Nullable
-    public String getQuery() {
+    public @Nullable String getQuery() {
         return query;
     }
 
@@ -58,8 +57,7 @@ public final class LibraryGraphQLRequestBody {
     /**
      * @return the name of the operation to run
      */
-    @Nullable
-    public String getOperationName() {
+    public @Nullable String getOperationName() {
         return operationName;
     }
 
@@ -73,8 +71,7 @@ public final class LibraryGraphQLRequestBody {
     /**
      * @return the variables
      */
-    @Nullable
-    public Map<String, Object> getVariables() {
+    public @Nullable Map<String, Object> getVariables() {
         return variables;
     }
 
@@ -88,8 +85,7 @@ public final class LibraryGraphQLRequestBody {
     /**
      * @return the request extensions
      */
-    @Nullable
-    public Map<String, Object> getExtensions() {
+    public @Nullable Map<String, Object> getExtensions() {
         return extensions;
     }
 

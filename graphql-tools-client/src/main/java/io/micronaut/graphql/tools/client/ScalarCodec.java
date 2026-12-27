@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client;
 
 import io.micronaut.core.annotation.AnnotationClassValue;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.type.Argument;
 import io.micronaut.inject.annotation.MutableAnnotationMetadata;
 import io.micronaut.serde.Decoder;
@@ -25,6 +24,7 @@ import io.micronaut.serde.Encoder;
 import io.micronaut.serde.Serializer;
 import io.micronaut.serde.config.annotation.SerdeConfig;
 import io.micronaut.serde.exceptions.SerdeException;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
     /**
      * @param type the Java type of the scalar
      */
-    protected ScalarCodec(@NonNull Class<T> type) {
+    protected ScalarCodec(Class<T> type) {
         this.type = Objects.requireNonNull(type, "type");
     }
 
@@ -66,7 +66,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
      * @param value   the value, not {@code null}
      * @throws IOException if the encoder fails
      */
-    protected abstract void write(@NonNull Encoder encoder, @NonNull T value) throws IOException;
+    protected abstract void write(Encoder encoder, T value) throws IOException;
 
     /**
      * Reads one value, whose JSON value is not {@code null}. Read it as text with {@link Decoder#decodeString()}, which also accepts
@@ -76,8 +76,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
      * @return the value
      * @throws IOException if the decoder fails
      */
-    @NonNull
-    protected abstract T read(@NonNull Decoder decoder) throws IOException;
+    protected abstract T read(Decoder decoder) throws IOException;
 
     /**
      * Gives an argument the codec of a scalar as its deserializer, so that a payload that is one scalar or a list of them, which has no record
@@ -88,9 +87,8 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
      * @param <T>      the type of the payload
      * @return the argument that is read by the codec
      */
-    @NonNull
     @SuppressWarnings("unchecked")
-    public static <T> Argument<T> using(@NonNull Argument<T> argument, @NonNull Class<? extends ScalarCodec<?>> codec) {
+    public static <T> Argument<T> using(Argument<T> argument, Class<? extends ScalarCodec<?>> codec) {
         Objects.requireNonNull(argument, "argument");
         Objects.requireNonNull(codec, "codec");
         MutableAnnotationMetadata metadata = new MutableAnnotationMetadata();
@@ -134,7 +132,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
     }
 
     @Override
-    public Object deserializeNullable(Decoder decoder, DecoderContext context, Argument<? super Object> argument) throws IOException {
+    public @Nullable Object deserializeNullable(Decoder decoder, DecoderContext context, Argument<? super Object> argument) throws IOException {
         if (InputValue.class.equals(argument.getType())) {
             return decoder.decodeNull() ? InputValue.nullValue() : deserialize(decoder, context, argument);
         }
@@ -142,7 +140,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
     }
 
     @Override
-    public Object getDefaultValue(DecoderContext context, Argument<? super Object> argument) {
+    public @Nullable Object getDefaultValue(DecoderContext context, Argument<? super Object> argument) {
         return InputValue.class.equals(argument.getType()) ? InputValue.omitted() : Deserializer.super.getDefaultValue(context, argument);
     }
 
@@ -154,7 +152,7 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
         if (Collection.class.isAssignableFrom(argument.getType())) {
             Argument<?> element = argument.getFirstTypeVariable().orElse(argument);
             Decoder array = decoder.decodeArray();
-            List<Object> items = new ArrayList<>();
+            List<@Nullable Object> items = new ArrayList<>();
             while (array.hasNextArrayValue()) {
                 items.add(array.decodeNull() ? null : readShape(array, element));
             }
@@ -165,12 +163,12 @@ public abstract class ScalarCodec<T> implements Serializer<Object>, Deserializer
     }
 
     @Override
-    public final boolean isEmpty(EncoderContext context, Object value) {
+    public final boolean isEmpty(EncoderContext context, @Nullable Object value) {
         return value instanceof InputValue<?> input && input.isOmitted();
     }
 
     @Override
-    public final boolean isAbsent(EncoderContext context, Object value) {
+    public final boolean isAbsent(EncoderContext context, @Nullable Object value) {
         return value instanceof InputValue<?> input && input.isOmitted();
     }
 }

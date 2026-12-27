@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,20 +30,27 @@ import java.util.Optional;
  * @param message    the message of the error, empty when the response has none
  * @param locations  the places in the document that the error is about, empty when the response has none
  * @param path       the response path of the failed field: field names ({@link String}) and list indexes ({@link Integer}),
- *                   empty when the response has none
+ *                   empty when the response has none; a {@code null} that the server sends is kept
  * @param extensions the extensions of the error, empty when the response has none
  * @since 1.0.0
  */
-public record GraphQLError(String message, List<Location> locations, List<Object> path, Map<String, Object> extensions) {
+public record GraphQLError(String message, List<Location> locations, List<@Nullable Object> path,
+                           Map<String, @Nullable Object> extensions) {
 
     /**
      * Copies the collections and replaces an absent value with an empty one.
+     *
+     * @param message    the message, or {@code null} for an empty one
+     * @param locations  the locations, or {@code null} for none
+     * @param path       the response path, or {@code null} for none
+     * @param extensions the extensions, or {@code null} for none
      */
-    public GraphQLError {
-        message = message == null ? "" : message;
-        locations = locations == null ? List.of() : List.copyOf(locations);
-        path = path == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(path));
-        extensions = extensions == null || extensions.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(extensions));
+    public GraphQLError(@Nullable String message, @Nullable List<Location> locations, @Nullable List<@Nullable Object> path,
+                        @Nullable Map<String, @Nullable Object> extensions) {
+        this.message = message == null ? "" : message;
+        this.locations = locations == null ? List.of() : List.copyOf(locations);
+        this.path = path == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(path));
+        this.extensions = extensions == null || extensions.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(extensions));
     }
 
     /**
@@ -69,7 +76,7 @@ public record GraphQLError(String message, List<Location> locations, List<Object
      *
      * @return the response path, empty when the response has none
      */
-    public List<Object> getPath() {
+    public List<@Nullable Object> getPath() {
         return path();
     }
 
@@ -78,7 +85,7 @@ public record GraphQLError(String message, List<Location> locations, List<Object
      *
      * @return the extensions, empty when the response has none
      */
-    public Map<String, Object> getExtensions() {
+    public Map<String, @Nullable Object> getExtensions() {
         return extensions();
     }
 
@@ -89,8 +96,7 @@ public record GraphQLError(String message, List<Location> locations, List<Object
      * @return the {@code code} extension when it is a {@link String}, {@code null} when it is absent or has another type
      * @since 2.0.0
      */
-    @Nullable
-    public String code() {
+    public @Nullable String code() {
         return extensions.get("code") instanceof String code ? code : null;
     }
 

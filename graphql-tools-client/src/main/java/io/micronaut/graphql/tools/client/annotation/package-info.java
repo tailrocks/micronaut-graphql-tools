@@ -19,4 +19,7 @@
  *
  * <p><b>Audience.</b> Public. An application that declares a client imports from here.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client.annotation;
+
+import org.jspecify.annotations.NullMarked;

@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.execution;
 
-import io.micronaut.core.annotation.NonNull;
-
 import java.util.Collection;
 
 /**
@@ -50,7 +48,7 @@ public interface GraphQLSharedLoaderCache {
      * @throws IllegalArgumentException when the loader is unknown or not shared
      * @throws IllegalStateException    when the {@code ValueCache} of the loader fails to delete, or cannot delete
      */
-    void invalidate(@NonNull String loader, @NonNull Object key);
+    void invalidate(String loader, Object key);
 
     /**
      * Drops several keys.
@@ -60,7 +58,7 @@ public interface GraphQLSharedLoaderCache {
      * @throws IllegalArgumentException when the loader is unknown or not shared
      * @throws IllegalStateException    when the {@code ValueCache} of the loader fails to delete, or cannot delete
      */
-    void invalidate(@NonNull String loader, @NonNull Collection<?> keys);
+    void invalidate(String loader, Collection<?> keys);
 
     /**
      * Drops every key of one loader. The caches of other loaders stay.
@@ -69,7 +67,7 @@ public interface GraphQLSharedLoaderCache {
      * @throws IllegalArgumentException when the loader is unknown or not shared
      * @throws IllegalStateException    when the {@code ValueCache} of the loader fails to clear, or cannot clear
      */
-    void invalidateAll(@NonNull String loader);
+    void invalidateAll(String loader);
 
     /**
      * Drops every key of every shared loader. The loaders are emptied one after the other, so the call is not atomic across loaders. A

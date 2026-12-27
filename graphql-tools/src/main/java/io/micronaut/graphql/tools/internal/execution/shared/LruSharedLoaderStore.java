@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;

@@ -15,8 +15,7 @@
  */
 package io.micronaut.graphql.tools.testing;
 
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -31,7 +30,7 @@ public final class GraphQLTestRequest {
 
     private final GraphQLTester tester;
     private final String document;
-    private String operationName;
+    private @Nullable String operationName;
     private final Map<String, Object> variables = new LinkedHashMap<>();
     private final Map<String, Object> extensions = new LinkedHashMap<>();
     private final Map<String, Object> context = new LinkedHashMap<>();
@@ -47,7 +46,6 @@ public final class GraphQLTestRequest {
      * @param name the operation of the document to run, for a document with several
      * @return this request
      */
-    @NonNull
     public GraphQLTestRequest operationName(@Nullable String name) {
         this.operationName = name;
         return this;
@@ -58,8 +56,7 @@ public final class GraphQLTestRequest {
      * @param value its value: a scalar, a {@code Map} for an input object or a {@code List}
      * @return this request
      */
-    @NonNull
-    public GraphQLTestRequest variable(@NonNull String name, @Nullable Object value) {
+    public GraphQLTestRequest variable(String name, @Nullable Object value) {
         variables.put(Objects.requireNonNull(name, "name"), value);
         return this;
     }
@@ -68,8 +65,7 @@ public final class GraphQLTestRequest {
      * @param values the variables to add
      * @return this request
      */
-    @NonNull
-    public GraphQLTestRequest variables(@NonNull Map<String, ?> values) {
+    public GraphQLTestRequest variables(Map<String, ?> values) {
         variables.putAll(values);
         return this;
     }
@@ -83,8 +79,7 @@ public final class GraphQLTestRequest {
      * @return this request
      * @since 2.0.0
      */
-    @NonNull
-    public GraphQLTestRequest extension(@NonNull String name, @Nullable Object value) {
+    public GraphQLTestRequest extension(String name, @Nullable Object value) {
         extensions.put(Objects.requireNonNull(name, "name"), value);
         return this;
     }
@@ -96,8 +91,7 @@ public final class GraphQLTestRequest {
      * @return this request
      * @since 2.0.0
      */
-    @NonNull
-    public GraphQLTestRequest extensions(@NonNull Map<String, ?> values) {
+    public GraphQLTestRequest extensions(Map<String, ?> values) {
         extensions.putAll(values);
         return this;
     }
@@ -110,8 +104,7 @@ public final class GraphQLTestRequest {
      * @param value the value, which is not null
      * @return this request
      */
-    @NonNull
-    public GraphQLTestRequest context(@NonNull String key, @NonNull Object value) {
+    public GraphQLTestRequest context(String key, Object value) {
         context.put(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value"));
         return this;
     }
@@ -124,8 +117,7 @@ public final class GraphQLTestRequest {
      * @param value the header value
      * @return this request
      */
-    @NonNull
-    public GraphQLTestRequest header(@NonNull String name, @NonNull String value) {
+    public GraphQLTestRequest header(String name, String value) {
         headers.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));
         return this;
     }
@@ -134,8 +126,7 @@ public final class GraphQLTestRequest {
      * @param limit how long {@link #execute()} waits for the operation; {@link GraphQLTester#DEFAULT_TIMEOUT} by default
      * @return this request
      */
-    @NonNull
-    public GraphQLTestRequest timeout(@NonNull Duration limit) {
+    public GraphQLTestRequest timeout(Duration limit) {
         this.timeout = Objects.requireNonNull(limit, "limit");
         return this;
     }
@@ -145,7 +136,6 @@ public final class GraphQLTestRequest {
      *
      * @return the response, which carries the data, the errors and the extensions
      */
-    @NonNull
     public GraphQLTestResponse execute() {
         return tester.run(this);
     }
@@ -154,7 +144,7 @@ public final class GraphQLTestRequest {
         return document;
     }
 
-    String operationName() {
+    @Nullable String operationName() {
         return operationName;
     }
 

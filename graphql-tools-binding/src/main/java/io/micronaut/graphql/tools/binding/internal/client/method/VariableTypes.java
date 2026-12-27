@@ -25,7 +25,6 @@ import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.DocumentLocation;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
@@ -36,6 +35,7 @@ import io.micronaut.graphql.tools.binding.internal.model.JProperty;
 import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
 import io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;

@@ -26,7 +26,6 @@ import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.schema.idl.TypeRuntimeWiring;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.checks.Ambiguities;
@@ -47,6 +46,7 @@ import io.micronaut.graphql.tools.internal.resolver.ArgumentPlanner;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
 import io.micronaut.inject.ExecutableMethod;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -104,8 +104,7 @@ final class WiringState {
 
     Ambiguities ambiguities = Ambiguities.NONE;
     Map<String, String> claimedFields = Map.of();
-    @Nullable
-    String subscriptionTypeName;
+    @Nullable String subscriptionTypeName;
 
     /** The root operation types of the schema: the name of each, and the operation. */
     Map<String, String> rootTypeOperations = Map.of();

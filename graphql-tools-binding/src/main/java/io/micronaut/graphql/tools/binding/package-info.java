@@ -20,4 +20,7 @@
  * <p><b>Audience.</b> Public. The rules themselves are in the {@code internal} packages below this one. Applications
  * get this module as a transitive dependency of {@code micronaut-graphql-tools}.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.binding;
+
+import org.jspecify.annotations.NullMarked;

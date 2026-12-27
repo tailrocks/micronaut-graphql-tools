@@ -20,4 +20,7 @@
  *
  * <p><b>Audience.</b> Public API. An application implements the observer to time calls or to read response headers.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client.observer;
+
+import org.jspecify.annotations.NullMarked;

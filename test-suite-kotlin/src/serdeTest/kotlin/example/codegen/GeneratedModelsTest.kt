@@ -84,7 +84,7 @@ class GeneratedModelsTest(
         assertEquals(RecentBooks.DOCUMENT, operation.document)
         assertEquals(64, operation.hash.length)
         val response = http.executeBlocking(operation)
-        assertEquals(1, response.dataOrThrow().size)
+        assertEquals(1, response.dataOrThrow()!!.size)
         assertEquals(200, response.httpResponse()!!.code())
     }
 
@@ -95,7 +95,7 @@ class GeneratedModelsTest(
         assertNull(payload.error)
         assertEquals("codegen-kay", payload.data!!.username)
         val viaDescriptor = http.executeBlocking(SignUp(SignUpVariables(SignUpInput("codegen-kay", "secret", "Kay", "Quill"))))
-        assertEquals("ValidationError", viaDescriptor.dataOrThrow().error!!.__typename())
+        assertEquals("ValidationError", viaDescriptor.dataOrThrow()!!.error!!.__typename())
     }
 
     @Test
@@ -107,8 +107,8 @@ class GeneratedModelsTest(
         assertEquals("SecurityError", error.__typename)
         assertFalse(payload.error is OtherType)
         val viaDescriptor = http.executeBlocking(SignIn(SignInVariables("test", "test")))
-        assertNull(viaDescriptor.dataOrThrow().error)
-        assertEquals("test", viaDescriptor.dataOrThrow().data!!.username)
+        assertNull(viaDescriptor.dataOrThrow()!!.error)
+        assertEquals("test", viaDescriptor.dataOrThrow()!!.data!!.username)
     }
 
     @Test
@@ -120,7 +120,7 @@ class GeneratedModelsTest(
         )
 
         val error = assertInstanceOf(
-            example.codegen.older.model.SignUpSignUpErrorValidationError::class.java, response.dataOrThrow().error
+            example.codegen.older.model.SignUpSignUpErrorValidationError::class.java, response.dataOrThrow()!!.error
         )
         assertEquals(ValidationErrorCode.UNKNOWN__, error.validationCode)
         assertTrue(error.message.isNotEmpty())
@@ -132,7 +132,7 @@ class GeneratedModelsTest(
             example.codegen.older.model.SignIn(example.codegen.older.model.SignInVariables("test", "wrong"))
         )
 
-        val error: SignInSignInError? = response.dataOrThrow().error
+        val error: SignInSignInError? = response.dataOrThrow()!!.error
         val other = assertInstanceOf(SignInSignInErrorOther::class.java, error)
         assertEquals("SecurityError", other.__typename)
     }
@@ -144,7 +144,7 @@ class GeneratedModelsTest(
         )
 
         // tag::other-type[]
-        val described = when (val error: SignInSignInError? = response.dataOrThrow().error) {
+        val described = when (val error: SignInSignInError? = response.dataOrThrow()!!.error) {
             is SignInSignInErrorValidationError -> "invalid: " + error.message
             is OtherType -> "other type: " + error.__typename()
             else -> "no error"

@@ -15,13 +15,13 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.internal.DefaultGraphQLHttpClientBuilder;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.serde.ObjectMapper;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 import java.net.URI;
@@ -74,7 +74,7 @@ public interface GraphQLHttpClient {
      * @param <D>     the type of the {@code data}
      * @return a publisher of the response
      */
-    <D> Publisher<GraphQLResponse<D>> execute(GraphQLRequest<D> request);
+    <D extends @Nullable Object> Publisher<GraphQLResponse<D>> execute(GraphQLRequest<D> request);
 
     /**
      * Sends a request that the customizer changes before it is sent, for example to add a header.
@@ -84,7 +84,8 @@ public interface GraphQLHttpClient {
      * @param <D>        the type of the {@code data}
      * @return a publisher of the response
      */
-    <D> Publisher<GraphQLResponse<D>> execute(GraphQLRequest<D> request, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <D extends @Nullable Object> Publisher<GraphQLResponse<D>> execute(GraphQLRequest<D> request,
+                                                                       @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Sends a request.
@@ -93,7 +94,7 @@ public interface GraphQLHttpClient {
      * @param <D>     the type of the {@code data}
      * @return a future of the response
      */
-    <D> CompletableFuture<GraphQLResponse<D>> executeAsync(GraphQLRequest<D> request);
+    <D extends @Nullable Object> CompletableFuture<GraphQLResponse<D>> executeAsync(GraphQLRequest<D> request);
 
     /**
      * Sends a request that the customizer changes before it is sent.
@@ -103,7 +104,8 @@ public interface GraphQLHttpClient {
      * @param <D>        the type of the {@code data}
      * @return a future of the response; cancelling it cancels the call
      */
-    <D> CompletableFuture<GraphQLResponse<D>> executeAsync(GraphQLRequest<D> request, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <D extends @Nullable Object> CompletableFuture<GraphQLResponse<D>> executeAsync(GraphQLRequest<D> request,
+                                                                                    @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Sends a request and waits for the response.
@@ -114,7 +116,7 @@ public interface GraphQLHttpClient {
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException when the call fails below GraphQL
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException when the response cannot be decoded, or the call is made on an event loop thread
      */
-    <D> GraphQLResponse<D> executeBlocking(GraphQLRequest<D> request);
+    <D extends @Nullable Object> GraphQLResponse<D> executeBlocking(GraphQLRequest<D> request);
 
     /**
      * Sends a request that the customizer changes before it is sent, and waits for the response.
@@ -126,7 +128,7 @@ public interface GraphQLHttpClient {
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException when the call fails below GraphQL
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException when the response cannot be decoded, or the call is made on an event loop thread
      */
-    <D> GraphQLResponse<D> executeBlocking(GraphQLRequest<D> request, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <D extends @Nullable Object> GraphQLResponse<D> executeBlocking(GraphQLRequest<D> request, @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Sends an operation that a descriptor describes, with POST, and returns the response. The {@code data} of the response is the
@@ -138,7 +140,7 @@ public interface GraphQLHttpClient {
      * @param <R>       the type of the result
      * @return a publisher of the response
      */
-    <V, R> Publisher<GraphQLResponse<R>> execute(OperationDescriptor<V, R> operation);
+    <V extends @Nullable Object, R extends @Nullable Object> Publisher<GraphQLResponse<R>> execute(OperationDescriptor<V, R> operation);
 
     /**
      * Sends an operation that the customizer changes before it is sent, for example to add a header.
@@ -149,7 +151,8 @@ public interface GraphQLHttpClient {
      * @param <R>        the type of the result
      * @return a publisher of the response
      */
-    <V, R> Publisher<GraphQLResponse<R>> execute(OperationDescriptor<V, R> operation, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <V extends @Nullable Object, R extends @Nullable Object> Publisher<GraphQLResponse<R>> execute(OperationDescriptor<V, R> operation,
+                                                                                                   @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Sends an operation that a descriptor describes.
@@ -159,7 +162,7 @@ public interface GraphQLHttpClient {
      * @param <R>       the type of the result
      * @return a future of the response
      */
-    <V, R> CompletableFuture<GraphQLResponse<R>> executeAsync(OperationDescriptor<V, R> operation);
+    <V extends @Nullable Object, R extends @Nullable Object> CompletableFuture<GraphQLResponse<R>> executeAsync(OperationDescriptor<V, R> operation);
 
     /**
      * Sends an operation that the customizer changes before it is sent.
@@ -170,7 +173,8 @@ public interface GraphQLHttpClient {
      * @param <R>        the type of the result
      * @return a future of the response; cancelling it cancels the call
      */
-    <V, R> CompletableFuture<GraphQLResponse<R>> executeAsync(OperationDescriptor<V, R> operation, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <V extends @Nullable Object, R extends @Nullable Object> CompletableFuture<GraphQLResponse<R>> executeAsync(OperationDescriptor<V, R> operation,
+                                                                                                                @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Sends an operation that a descriptor describes and waits for the response.
@@ -183,7 +187,7 @@ public interface GraphQLHttpClient {
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException when the response cannot be decoded, or the call is made on an event loop thread
      * @throws IllegalArgumentException when the operation is a subscription
      */
-    <V, R> GraphQLResponse<R> executeBlocking(OperationDescriptor<V, R> operation);
+    <V extends @Nullable Object, R extends @Nullable Object> GraphQLResponse<R> executeBlocking(OperationDescriptor<V, R> operation);
 
     /**
      * Sends an operation that the customizer changes before it is sent, and waits for the response.
@@ -197,7 +201,8 @@ public interface GraphQLHttpClient {
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException when the response cannot be decoded, or the call is made on an event loop thread
      * @throws IllegalArgumentException when the operation is a subscription
      */
-    <V, R> GraphQLResponse<R> executeBlocking(OperationDescriptor<V, R> operation, @Nullable Consumer<MutableHttpRequest<?>> customizer);
+    <V extends @Nullable Object, R extends @Nullable Object> GraphQLResponse<R> executeBlocking(OperationDescriptor<V, R> operation,
+                                                                                                @Nullable Consumer<MutableHttpRequest<?>> customizer);
 
     /**
      * Starts a session: a {@link GraphQLSession} that keeps the cookies that the responses set and replays them on its next calls. This

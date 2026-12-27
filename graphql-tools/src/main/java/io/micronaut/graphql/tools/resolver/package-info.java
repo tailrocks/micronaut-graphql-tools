@@ -22,4 +22,7 @@
  * import every type of this package. The interfaces hold no method and no bean stereotype: an implementation is a bean
  * only when it carries a scope annotation such as {@code @Singleton}.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.resolver;
+
+import org.jspecify.annotations.NullMarked;

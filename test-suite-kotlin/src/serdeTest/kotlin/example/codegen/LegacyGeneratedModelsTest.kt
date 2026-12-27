@@ -58,7 +58,7 @@ class LegacyGeneratedModelsTest(
     @Test
     fun lowercaseSchemaNamesWorkWithCapitalizedModelTypes() {
         val input = BookFormatInput.builder().format("DIGITAL").build()
-        val data = http.executeBlocking(EchoFormatQuery.builder().input(input).build()).dataOrThrow()
+        val data = http.executeBlocking(EchoFormatQuery.builder().input(input).build()).dataOrThrow()!!
 
         val fragment: FormatFields = data.fragments.formatFields
         assertEquals(BookFormat.DIGITAL, data.echoBookFormat)
@@ -99,7 +99,7 @@ class LegacyGeneratedModelsTest(
             SignUpMutation(SignUpMutation.Variables(example.codegen.legacyolder.model.SignUpInput("test", "secret", "Test", "Test")))
         )
 
-        val error = assertInstanceOf(SignUpMutation.AsValidationError::class.java, response.dataOrThrow().signUp.error)
+        val error = assertInstanceOf(SignUpMutation.AsValidationError::class.java, response.dataOrThrow()!!.signUp.error)
         assertEquals(ValidationErrorCode.`$UNKNOWN`, error.validationCode)
         assertEquals("\$UNKNOWN", error.validationCode.rawValue())
         assertEquals(ValidationErrorCode.NOT_FOUND, ValidationErrorCode.safeValueOf("NOT_FOUND"))
@@ -113,13 +113,13 @@ class LegacyGeneratedModelsTest(
             example.codegen.legacyolder.model.SignInMutation(example.codegen.legacyolder.model.SignInMutation.Variables("test", "wrong"))
         )
 
-        val error = assertInstanceOf(example.codegen.legacyolder.model.SignInMutation.AsError::class.java, response.dataOrThrow().signIn.error)
+        val error = assertInstanceOf(example.codegen.legacyolder.model.SignInMutation.AsError::class.java, response.dataOrThrow()!!.signIn.error)
         assertEquals("SecurityError", error.__typename)
     }
 
     @Test
     fun aRecordWithOneFragmentReadsItFromTheSameObjectAndKeepsThePlainAccessors() {
-        val data = http.executeBlocking(FragmentOneBookQuery(FragmentOneBookQuery.Variables())).dataOrThrow()
+        val data = http.executeBlocking(FragmentOneBookQuery(FragmentOneBookQuery.Variables())).dataOrThrow()!!
 
         val book = data.recentBooks[0]
         assertEquals(book.title, book.fragments.bookBasics.title)
@@ -130,7 +130,7 @@ class LegacyGeneratedModelsTest(
 
     @Test
     fun aRecordWithTwoFragmentsHasOneAccessorForEachAndASharedFragmentIsOneType() {
-        val data = http.executeBlocking(FragmentBooksQuery(FragmentBooksQuery.Variables())).dataOrThrow()
+        val data = http.executeBlocking(FragmentBooksQuery(FragmentBooksQuery.Variables())).dataOrThrow()!!
 
         val first = data.allBooks[0]
         assertEquals(first.title, first.fragments.bookBasics.title)
@@ -147,8 +147,8 @@ class LegacyGeneratedModelsTest(
 
     @Test
     fun twoOperationsThatSpreadOneFragmentReturnOneClassAndOneHelperTakesTheValueOfBoth() {
-        val books = http.executeBlocking(FragmentClassBooksQuery(FragmentClassBooksQuery.Variables())).dataOrThrow()
-        val recent = http.executeBlocking(FragmentClassRecentQuery(FragmentClassRecentQuery.Variables())).dataOrThrow()
+        val books = http.executeBlocking(FragmentClassBooksQuery(FragmentClassBooksQuery.Variables())).dataOrThrow()!!
+        val recent = http.executeBlocking(FragmentClassRecentQuery(FragmentClassRecentQuery.Variables())).dataOrThrow()!!
 
         val one = books.allBooks[0]
         val two = recent.recentBooks[0]
@@ -164,7 +164,7 @@ class LegacyGeneratedModelsTest(
 
     @Test
     fun aFragmentSpreadInsideAFragmentAndInsideAListIsReadFromTheSameObject() {
-        val book = http.executeBlocking(FragmentClassCardsQuery(FragmentClassCardsQuery.Variables())).dataOrThrow().recentBooks[0]
+        val book = http.executeBlocking(FragmentClassCardsQuery(FragmentClassCardsQuery.Variables())).dataOrThrow()!!.recentBooks[0]
 
         val card: BookCard = book.fragments.bookCard
         assertEquals(book.year, card.year)
@@ -178,7 +178,7 @@ class LegacyGeneratedModelsTest(
 
     @Test
     fun aFragmentSpreadInsideAnAbstractSelectionOfAFragmentIsReadByTheMember() {
-        val data = http.executeBlocking(FragmentClassSignInMutation(FragmentClassSignInMutation.Variables("test", "wrong"))).dataOrThrow()
+        val data = http.executeBlocking(FragmentClassSignInMutation(FragmentClassSignInMutation.Variables("test", "wrong"))).dataOrThrow()!!
 
         val result: SignInResult = data.signIn.fragments.signInResult
         val error = assertInstanceOf(SignInResult.AsSecurityError::class.java, result.error)
@@ -189,7 +189,7 @@ class LegacyGeneratedModelsTest(
 
     @Test
     fun aFragmentOnAUnionMemberIsHeldByTheRecordOfTheMember() {
-        val data = http.executeBlocking(FragmentSignInMutation(FragmentSignInMutation.Variables("test", "wrong"))).dataOrThrow()
+        val data = http.executeBlocking(FragmentSignInMutation(FragmentSignInMutation.Variables("test", "wrong"))).dataOrThrow()!!
 
         val error = assertInstanceOf(FragmentSignInMutation.AsSecurityError::class.java, data.signIn.error)
         assertEquals(error.message, error.fragments.securityBits.message)
@@ -202,9 +202,9 @@ class LegacyGeneratedModelsTest(
         val response = http.executeBlocking(PartialQuery(PartialQuery.Variables()))
 
         assertEquals("unreliable", response.errors()[0].path()[0])
-        assertNull(response.data().unreliable)
-        assertTrue(response.data().introduced.isNotEmpty())
-        assertEquals("Query", response.data().__typename)
+        assertNull(response.requireData().unreliable)
+        assertTrue(response.requireData().introduced.isNotEmpty())
+        assertEquals("Query", response.requireData().__typename)
     }
 
 }

@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.testing;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpResponse;
@@ -66,7 +65,7 @@ public final class GraphQLTester {
     /**
      * @param invocation the invocation that serves the application's GraphQL endpoint
      */
-    public GraphQLTester(@NonNull GraphQLInvocation invocation) {
+    public GraphQLTester(GraphQLInvocation invocation) {
         this.invocation = Objects.requireNonNull(invocation, "invocation");
     }
 
@@ -76,8 +75,7 @@ public final class GraphQLTester {
      * @param document the query, mutation or subscription document
      * @return the request, which a caller completes with variables, extensions, context values and headers
      */
-    @NonNull
-    public GraphQLTestRequest request(@NonNull String document) {
+    public GraphQLTestRequest request(String document) {
         return new GraphQLTestRequest(this, Objects.requireNonNull(document, "document"));
     }
 
@@ -87,8 +85,7 @@ public final class GraphQLTester {
      * @param document the document
      * @return the response
      */
-    @NonNull
-    public GraphQLTestResponse execute(@NonNull String document) {
+    public GraphQLTestResponse execute(String document) {
         return request(document).execute();
     }
 

@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.internal.input;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Converts one argument or input object field value that graphql-java coerced into the declared Java type. A converter
@@ -32,7 +32,6 @@ public interface ValueConverter {
      * @param value the coerced value, may be {@code null}
      * @return the value in the declared Java type, {@code null} for {@code null}
      */
-    @Nullable
-    Object convert(@Nullable Object value);
+    @Nullable Object convert(@Nullable Object value);
 
 }

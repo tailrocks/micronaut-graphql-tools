@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.customizer;
 
 import graphql.schema.idl.TypeDefinitionRegistry;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Changes the {@link TypeDefinitionRegistry} before the library binds it, for example to add the directive
@@ -36,6 +35,6 @@ public interface GraphQLTypeDefinitionRegistryCustomizer {
      *
      * @param registry the registry the library will bind
      */
-    void customize(@NonNull TypeDefinitionRegistry registry);
+    void customize(TypeDefinitionRegistry registry);
 
 }

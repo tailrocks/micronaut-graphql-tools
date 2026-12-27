@@ -30,12 +30,12 @@ import graphql.schema.GraphQLSchema;
 import graphql.validation.ValidationError;
 import graphql.validation.Validator;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.DocumentLocation;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSourceException;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaSources;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -482,7 +482,7 @@ public final class ClientOperations {
         boolean schemaTried;
         @Nullable GraphQLSchema schema;
         @Nullable Finding schemaProblem;
-        @Nullable ClientDocuments.Index index;
+        ClientDocuments.@Nullable Index index;
         boolean indexReported;
 
         SchemaState(ClientDirectories.Layout layout) {

@@ -31,11 +31,11 @@ import graphql.schema.idl.TypeDefinitionRegistry;
 import graphql.schema.idl.TypeRuntimeWiring;
 import graphql.schema.idl.WiringFactory;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.customizer.GraphQLRuntimeWiringCustomizer;
 import io.micronaut.graphql.tools.internal.exceptions.checks.InvalidClaimedFieldsException;
 import io.micronaut.graphql.tools.internal.exceptions.wiring.RuntimeWiringOverrideException;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -72,8 +72,7 @@ public final class GraphQLRuntimeWiringCustomizers {
         return claims;
     }
 
-    @Nullable
-    private static String claimProblem(FieldCoordinates claim, TypeDefinitionRegistry registry) {
+    private static @Nullable String claimProblem(FieldCoordinates claim, TypeDefinitionRegistry registry) {
         TypeDefinition<?> type = registry.getType(claim.getTypeName()).orElse(null);
         if (type == null) {
             return "the schema defines no type " + claim.getTypeName();

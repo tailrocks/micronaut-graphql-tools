@@ -18,9 +18,9 @@ package io.micronaut.graphql.tools.internal.exceptions.mapping;
 import io.micronaut.graphql.tools.internal.exceptions.AbstractMappingException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -216,8 +216,7 @@ public final class IncorrectClassMappingException extends AbstractMappingExcepti
         return providedClass;
     }
 
-    @Nullable
-    public Set<Class<?>> getSupportedClasses() {
+    public @Nullable Set<Class<?>> getSupportedClasses() {
         return supportedClasses;
     }
 

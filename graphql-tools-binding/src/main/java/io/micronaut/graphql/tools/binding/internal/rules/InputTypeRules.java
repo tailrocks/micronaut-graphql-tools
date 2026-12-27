@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.binding.internal.rules;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.model.JProperty;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -64,8 +64,7 @@ public final class InputTypeRules {
      * @param inputClass a Java class bound to a schema input type
      * @return the problem, or {@code null} when the fields can be read
      */
-    @Nullable
-    public static ClassProblem classProblem(JClass inputClass) {
+    public static @Nullable ClassProblem classProblem(JClass inputClass) {
         if (inputClass.kind() == JClass.Kind.INTERFACE) {
             return ClassProblem.NOT_A_CLASS;
         }
@@ -100,8 +99,7 @@ public final class InputTypeRules {
      * @param nonNull    whether the schema type is non-null
      * @return the misuse, or {@code null}
      */
-    @Nullable
-    public static ArgumentValueMisuse argumentValueMisuse(TypeRef declared, boolean fieldLevel, boolean nonNull) {
+    public static @Nullable ArgumentValueMisuse argumentValueMisuse(TypeRef declared, boolean fieldLevel, boolean nonNull) {
         if (!fieldLevel) {
             return ArgumentValueMisuse.IN_LIST;
         }

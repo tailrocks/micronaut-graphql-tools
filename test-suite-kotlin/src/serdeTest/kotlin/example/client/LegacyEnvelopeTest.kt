@@ -76,14 +76,14 @@ class LegacyEnvelopeTest(
         // tag::envelope[]
         val clean = http.executeBlocking(AllBooksQuery.builder().build())
 
-        assertEquals(5, clean.data.allBooks.size)
+        assertEquals(5, clean.requireData().allBooks.size)
         assertNull(clean.errors)
 
         val partial = http.executeBlocking(PartialQuery.builder().build())
 
         assertEquals("unreliable", partial.errors!![0].path()[0])
-        assertNull(partial.data.unreliable)
-        assertTrue(partial.data.introduced.isNotEmpty())
+        assertNull(partial.requireData().unreliable)
+        assertTrue(partial.requireData().introduced.isNotEmpty())
         // end::envelope[]
     }
 

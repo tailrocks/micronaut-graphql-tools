@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Public API. An application uses it as a resolver argument type.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.input;
+
+import org.jspecify.annotations.NullMarked;

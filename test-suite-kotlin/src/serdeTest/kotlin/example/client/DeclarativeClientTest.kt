@@ -68,7 +68,7 @@ class DeclarativeClientTest(private val client: ExampleClient) {
 
         assertTrue(response.errors().isEmpty())
         assertEquals(5, response.data()!!.size)
-        assertEquals(200, response.httpResponse().code())
+        assertEquals(200, response.httpResponse()!!.code())
         // end::envelope[]
     }
 
@@ -126,7 +126,7 @@ class DeclarativeClientTest(private val client: ExampleClient) {
         assertNull(response.data()!!.unreliable)
 
         val failure = assertThrows(GraphQLErrorsException::class.java) { response.dataOrThrow() }
-        assertEquals("introduced introduced", (failure.response.data() as Partial).introduced)
+        assertEquals("introduced introduced", (failure.response!!.data() as Partial).introduced)
         // end::partial-data[]
     }
 }

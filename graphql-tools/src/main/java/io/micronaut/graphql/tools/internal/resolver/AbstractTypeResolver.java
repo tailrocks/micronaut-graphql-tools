@@ -22,7 +22,7 @@ import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.TypeResolver;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
@@ -161,8 +161,7 @@ public final class AbstractTypeResolver implements TypeResolver {
      * @return the description of the ambiguity, with the object types and their Java types, or {@code null} if the
      * class resolves to one object type or to none
      */
-    @Nullable
-    public String findAmbiguity(Class<?> objectClass) {
+    public @Nullable String findAmbiguity(Class<?> objectClass) {
         if (exactClasses.containsKey(objectClass)) {
             return null;
         }

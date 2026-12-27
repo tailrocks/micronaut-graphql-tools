@@ -16,13 +16,13 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLClientException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpResponse;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Decides, from the status and the body, whether an HTTP response is a GraphQL response or a transport failure.
@@ -36,7 +36,7 @@ final class ResponseClassifier {
     }
 
     static GraphQLResponse<?> classify(GraphQLCodec codec, Argument<?> responseType, boolean unwrap, boolean failOnErrorStatus,
-                                       HttpResponse<?> http, @Nullable byte[] body) {
+                                       HttpResponse<?> http, byte @Nullable [] body) {
         int status = http.code();
         boolean success = status >= 200 && status < 300;
         boolean failure = status >= 400 && status < 600 && status != 404;
@@ -78,12 +78,12 @@ final class ResponseClassifier {
                 GraphQLTransportException.NO_STATUS, null, timeout, failure);
     }
 
-    private static GraphQLTransportException notGraphQL(HttpResponse<?> http, @Nullable byte[] body, String reason, @Nullable Throwable cause) {
+    private static GraphQLTransportException notGraphQL(HttpResponse<?> http, byte @Nullable [] body, String reason, @Nullable Throwable cause) {
         return new GraphQLTransportException("The server answered " + http.code() + ": " + reason, http.code(), http.getHeaders(), GraphQLTransportException.bodyPrefix(body), false,
                 cause);
     }
 
-    private static boolean startsObject(@Nullable byte[] body) {
+    private static boolean startsObject(byte @Nullable [] body) {
         if (body == null) {
             return false;
         }

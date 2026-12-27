@@ -20,8 +20,7 @@ import graphql.GraphqlErrorBuilder;
 import graphql.execution.ResultPath;
 import graphql.language.SourceLocation;
 import graphql.schema.DataFetchingEnvironment;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
@@ -33,21 +32,18 @@ public interface GraphQLExceptionContext {
     /**
      * @return the data fetching environment of the field that failed: its arguments, source and GraphQL context
      */
-    @NonNull
     DataFetchingEnvironment getEnvironment();
 
     /**
      * @return the response path of the field that failed
      */
-    @NonNull
     ResultPath getPath();
 
     /**
      * @return the location of the field in the query document, or null when graphql-java has none for it; an error
      * that {@link #newError()} or {@link #error} creates then has no entry in {@code locations}
      */
-    @Nullable
-    SourceLocation getSourceLocation();
+    @Nullable SourceLocation getSourceLocation();
 
     /**
      * Creates an error that has the path and the location of the field that failed and the classification
@@ -57,8 +53,7 @@ public interface GraphQLExceptionContext {
      * @param extensions the extensions, for example a {@code code}; may be empty
      * @return the error
      */
-    @NonNull
-    GraphQLError error(@NonNull String message, @NonNull Map<String, Object> extensions);
+    GraphQLError error(String message, Map<String, @Nullable Object> extensions);
 
     /**
      * Starts an error that has the path and the location of the field that failed and the classification
@@ -66,7 +61,6 @@ public interface GraphQLExceptionContext {
      *
      * @return a builder that has the path, the location and the classification set
      */
-    @NonNull
     GraphqlErrorBuilder<?> newError();
 
 }

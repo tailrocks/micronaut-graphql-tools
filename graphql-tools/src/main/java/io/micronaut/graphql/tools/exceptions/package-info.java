@@ -24,4 +24,7 @@
  * <p><b>Audience.</b> Public API. Match on {@code SchemaBindingException#getCode()}. The classes that build each failure are
  * internal.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.exceptions;
+
+import org.jspecify.annotations.NullMarked;

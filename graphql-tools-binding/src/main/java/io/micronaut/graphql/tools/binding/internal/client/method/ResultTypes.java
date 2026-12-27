@@ -28,7 +28,6 @@ import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.client.ClientDocuments;
 import io.micronaut.graphql.tools.binding.internal.client.ClientTypenames;
@@ -42,6 +41,7 @@ import io.micronaut.graphql.tools.binding.internal.model.Nullability;
 import io.micronaut.graphql.tools.binding.internal.model.TypeModel;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
 import io.micronaut.graphql.tools.binding.internal.schema.ScalarCatalog;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -469,8 +469,7 @@ final class ResultTypes {
         }
     }
 
-    @Nullable
-    private JClass resolveDefault(String defaultClass) {
+    private @Nullable JClass resolveDefault(String defaultClass) {
         JClass declared = resolve(TypeRef.of(defaultClass));
         if (declared == null) {
             return null;
@@ -503,8 +502,7 @@ final class ResultTypes {
         return concreteObject(declaredType, declared) ? declared : null;
     }
 
-    @Nullable
-    private JClass concreteAssignableTarget(String targetName, JClass declared) {
+    private @Nullable JClass concreteAssignableTarget(String targetName, JClass declared) {
         JClass target = resolve(TypeRef.of(targetName));
         if (target == null || !concreteObject(TypeRef.of(targetName), target)
                 || !target.isAssignableTo(declared.name())) {

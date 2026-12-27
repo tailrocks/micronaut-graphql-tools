@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.visitor;
 import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.AnnotationMetadata;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationView;
@@ -41,6 +40,7 @@ import io.micronaut.inject.ast.PropertyElement;
 import io.micronaut.inject.ast.PropertyElementQuery;
 import io.micronaut.inject.ast.WildcardElement;
 import io.micronaut.inject.visitor.VisitorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
@@ -99,13 +99,11 @@ final class ElementTypeModel implements TypeModel {
     private final Map<TypeRef, ResultTypeCursor> resultCursors = new IdentityHashMap<>();
     private final Map<TypeRef, ElementClass> resultClasses = new IdentityHashMap<>();
     private final Map<String, MethodElement> methods = new HashMap<>();
-    @Nullable
-    private ResultTypeCursor activeResultCursor;
+    private @Nullable ResultTypeCursor activeResultCursor;
 
     // looks a class up by name, for a class that an annotation names and no type of the visited class reaches (a subtype in
     // @JsonSubTypes); null for the resolver visitor, which never does
-    @Nullable
-    private final Function<String, ClassElement> lookup;
+    private final @Nullable Function<String, ClassElement> lookup;
 
     ElementTypeModel(ModelCoverage coverage) {
         this(coverage, null);
@@ -162,8 +160,7 @@ final class ElementTypeModel implements TypeModel {
      * @param signature a method signature as {@link JMethod#signature()} prints it
      * @return the element of a method that this model handed out, or {@code null}
      */
-    @Nullable
-    MethodElement elementOf(String signature) {
+    @Nullable MethodElement elementOf(String signature) {
         return methods.get(signature);
     }
 
@@ -541,14 +538,10 @@ final class ElementTypeModel implements TypeModel {
 
         private final ClassElement element;
         private final ClassElement erasure;
-        @Nullable
-        private final ResultTypeCursor resultCursor;
-        @Nullable
-        private List<JMethod> bindable;
-        @Nullable
-        private ResolverMarkers markers;
-        @Nullable
-        private List<PropertyElement> beanProperties;
+        private final @Nullable ResultTypeCursor resultCursor;
+        private @Nullable List<JMethod> bindable;
+        private @Nullable ResolverMarkers markers;
+        private @Nullable List<PropertyElement> beanProperties;
 
         ElementClass(ClassElement element, ClassElement erasure) {
             this(element, erasure, null);
@@ -826,8 +819,7 @@ final class ElementTypeModel implements TypeModel {
 
         private final PropertyElement property;
         private final ClassElement beanType;
-        @Nullable
-        private final ResultTypeCursor resultCursor;
+        private final @Nullable ResultTypeCursor resultCursor;
 
         ElementProperty(PropertyElement property, ClassElement beanType, @Nullable ResultTypeCursor resultCursor) {
             this.property = property;

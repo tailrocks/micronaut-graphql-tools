@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.generated;
 
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -32,7 +32,6 @@ public interface GraphQLGeneratedBindings {
     /**
      * @return the SHA-256 fingerprint of the schema used to generate these bindings
      */
-    @NonNull
     String getSchemaSha256();
 
     /**
@@ -40,7 +39,7 @@ public interface GraphQLGeneratedBindings {
      *
      * @param registrar the runtime registry
      */
-    void register(@NonNull Registrar registrar);
+    void register(Registrar registrar);
 
     /** Receives candidates emitted from a generated server schema. */
     @Experimental
@@ -58,10 +57,10 @@ public interface GraphQLGeneratedBindings {
          * @param call the direct contract call
          * @param <T> the resolver contract type
          */
-        <T> void root(@NonNull String coordinate, @NonNull Class<T> contractType, @NonNull String methodName,
-                      @NonNull List<Class<?>> parameterTypes, @NonNull List<String> parameterPlan,
-                      @NonNull String sourceLocation,
-                      @NonNull ResolverCall<T> call);
+        <T> void root(String coordinate, Class<T> contractType, String methodName,
+                      List<Class<?>> parameterTypes, List<String> parameterPlan,
+                      String sourceLocation,
+                      ResolverCall<T> call);
 
         /**
          * Registers a resolver method on an object type.
@@ -75,10 +74,10 @@ public interface GraphQLGeneratedBindings {
          * @param call the direct contract call
          * @param <T> the resolver contract type
          */
-        <T> void typeResolver(@NonNull String coordinate, @NonNull Class<T> contractType, @NonNull String methodName,
-                              @NonNull List<Class<?>> parameterTypes, @NonNull List<String> parameterPlan,
-                              @NonNull String sourceLocation,
-                              @NonNull ResolverCall<T> call);
+        <T> void typeResolver(String coordinate, Class<T> contractType, String methodName,
+                              List<Class<?>> parameterTypes, List<String> parameterPlan,
+                              String sourceLocation,
+                              ResolverCall<T> call);
 
         /**
          * Registers a generated model property accessor.
@@ -91,8 +90,8 @@ public interface GraphQLGeneratedBindings {
          * @param read the direct accessor call
          * @param <T> the model type
          */
-        <T> void property(@NonNull String coordinate, @NonNull Class<T> ownerType, @NonNull String memberName,
-                          boolean trivial, @NonNull String sourceLocation, @NonNull PropertyReader<T> read);
+        <T> void property(String coordinate, Class<T> ownerType, String memberName,
+                          boolean trivial, String sourceLocation, PropertyReader<T> read);
 
         /**
          * Registers a generated input constructor.
@@ -104,8 +103,8 @@ public interface GraphQLGeneratedBindings {
          * @param construct the direct constructor call
          * @param <T> the input type
          */
-        <T> void input(@NonNull String typeName, @NonNull Class<T> inputType, @NonNull List<String> fieldOrder,
-                       @NonNull String sourceLocation, @NonNull InputConstructor<T> construct);
+        <T> void input(String typeName, Class<T> inputType, List<String> fieldOrder,
+                       String sourceLocation, InputConstructor<T> construct);
 
         /**
          * Registers the schema names and generated constants of an enum.
@@ -116,8 +115,8 @@ public interface GraphQLGeneratedBindings {
          * @param sourceLocation the schema source location
          * @param <E> the enum type
          */
-        <E extends Enum<E>> void enumValues(@NonNull String typeName, @NonNull Class<E> enumType,
-                                            @NonNull Map<String, E> values, @NonNull String sourceLocation);
+        <E extends Enum<E>> void enumValues(String typeName, Class<E> enumType,
+                                            Map<String, E> values, String sourceLocation);
 
         /**
          * Registers the generated members of an abstract schema type.
@@ -128,8 +127,8 @@ public interface GraphQLGeneratedBindings {
          * @param members schema object names and generated classes
          * @param sourceLocation the schema source location
          */
-        void typeResolver(@NonNull String typeName, @NonNull String kind, @NonNull Class<?> abstractType,
-                          @NonNull Map<String, Class<?>> members, @NonNull String sourceLocation);
+        void typeResolver(String typeName, String kind, Class<?> abstractType,
+                          Map<String, Class<?>> members, String sourceLocation);
 
         /**
          * Registers the Java class assumed for a custom scalar.
@@ -138,7 +137,7 @@ public interface GraphQLGeneratedBindings {
          * @param javaType the generated Java class name
          * @param sourceLocation the schema source location
          */
-        void scalar(@NonNull String typeName, @NonNull Class<?> javaType, @NonNull String sourceLocation);
+        void scalar(String typeName, Class<?> javaType, String sourceLocation);
     }
 
     /**
@@ -157,8 +156,8 @@ public interface GraphQLGeneratedBindings {
          * @return the resolver result
          * @throws Exception when the resolver throws
          */
-        Object invoke(@NonNull T resolver, @NonNull DataFetchingEnvironment environment,
-                      @NonNull ArgumentReader arguments) throws Exception;
+        @Nullable Object invoke(T resolver, DataFetchingEnvironment environment,
+                      ArgumentReader arguments) throws Exception;
     }
 
     /** Reads one parameter slot from a preplanned GraphQL resolver invocation. */
@@ -171,7 +170,7 @@ public interface GraphQLGeneratedBindings {
          * @param slot the slot in the generated parameter plan
          * @return the converted parameter value
          */
-        Object read(@NonNull DataFetchingEnvironment environment, int slot);
+        @Nullable Object read(DataFetchingEnvironment environment, int slot);
     }
 
     /**
@@ -187,7 +186,7 @@ public interface GraphQLGeneratedBindings {
          * @param value the model instance
          * @return the property value
          */
-        Object read(@NonNull T value);
+        @Nullable Object read(T value);
     }
 
     /**
@@ -203,6 +202,6 @@ public interface GraphQLGeneratedBindings {
          * @param values values in the generated constructor order
          * @return the input instance
          */
-        T construct(@NonNull Object[] values);
+        T construct(@Nullable Object[] values);
     }
 }

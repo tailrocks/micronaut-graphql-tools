@@ -18,8 +18,11 @@ package example.client
 import io.micronaut.graphql.tools.client.GraphQLError
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.reflect.typeOf
 
 /**
  * The response reads as properties: data and errors, with no errors as null.
@@ -38,4 +41,17 @@ class ResponseGettersTest {
         assertEquals("boom", failed.errors!![0].message)
         assertEquals(failed.errors(), failed.errors)
     }
+
+    @Test
+    fun theCompilerAsksForANullCheckOfDataAndNotOfRequireData() {
+        val response = GraphQLResponse<String>("value", true, listOf(), mapOf(), null)
+
+        // the types that the compiler gives the two members: data() is String?, requireData() is String
+        assertTrue(compileTimeType(response.data()).isMarkedNullable)
+        assertFalse(compileTimeType(response.requireData()).isMarkedNullable)
+        assertEquals(5, response.data()?.length)
+        assertEquals(5, response.requireData().length)
+    }
+
+    private inline fun <reified T> compileTimeType(value: T) = typeOf<T>()
 }

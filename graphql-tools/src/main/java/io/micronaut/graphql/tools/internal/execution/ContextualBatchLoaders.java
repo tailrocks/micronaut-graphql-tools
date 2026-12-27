@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.execution;
 import graphql.ExecutionInput;
 import graphql.execution.AbortExecutionException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.execution.shared.SharedLoaderStore;
 import io.micronaut.graphql.tools.internal.observer.BatchObserver;
@@ -30,6 +29,7 @@ import org.dataloader.DataLoaderFactory;
 import org.dataloader.DataLoaderOptions;
 import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -59,7 +59,7 @@ final class ContextualBatchLoaders {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
-                                   @Nullable BatchCounters.Counter counter, @Nullable BatchObserver.Handle timing,
+                                   BatchCounters.@Nullable Counter counter, BatchObserver.@Nullable Handle timing,
                                    @Nullable Executor executor, @Nullable SharedLoaderStore<Object, Object> shared, boolean inSubscriptions, @Nullable Object partition) {
         return switch (kind) {
             case BATCH -> DataLoaderFactory.newDataLoader(
@@ -229,8 +229,8 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record Batch(BatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+    private record Batch(BatchLoader<Object, Object> delegate, ExecutionState state, BatchCounters.@Nullable Counter counter,
+                         BatchObserver.@Nullable Handle timing, @Nullable Executor executor,
                          boolean skipCancelled)
             implements BatchLoaderWithContext<Object, Object> {
 
@@ -253,8 +253,8 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record BatchWithContext(BatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+    private record BatchWithContext(BatchLoaderWithContext<Object, Object> delegate, ExecutionState state, BatchCounters.@Nullable Counter counter,
+                         BatchObserver.@Nullable Handle timing, @Nullable Executor executor,
                          boolean skipCancelled)
             implements BatchLoaderWithContext<Object, Object> {
 
@@ -278,8 +278,8 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record Mapped(MappedBatchLoader<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+    private record Mapped(MappedBatchLoader<Object, Object> delegate, ExecutionState state, BatchCounters.@Nullable Counter counter,
+                         BatchObserver.@Nullable Handle timing, @Nullable Executor executor,
                          boolean skipCancelled)
             implements MappedBatchLoaderWithContext<Object, Object> {
 
@@ -302,8 +302,8 @@ final class ContextualBatchLoaders {
         }
     }
 
-    private record MappedWithContext(MappedBatchLoaderWithContext<Object, Object> delegate, ExecutionState state, @Nullable BatchCounters.Counter counter,
-                         @Nullable BatchObserver.Handle timing, @Nullable Executor executor,
+    private record MappedWithContext(MappedBatchLoaderWithContext<Object, Object> delegate, ExecutionState state, BatchCounters.@Nullable Counter counter,
+                         BatchObserver.@Nullable Handle timing, @Nullable Executor executor,
                          boolean skipCancelled)
             implements MappedBatchLoaderWithContext<Object, Object> {
 

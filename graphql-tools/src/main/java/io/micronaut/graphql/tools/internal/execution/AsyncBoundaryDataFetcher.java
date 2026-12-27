@@ -19,8 +19,8 @@ import graphql.execution.AbortExecutionException;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.propagation.PropagatedContext;
+import org.jspecify.annotations.Nullable;
 import reactor.core.scheduler.NonBlocking;
 
 import java.util.concurrent.CompletableFuture;
@@ -131,8 +131,7 @@ public final class AsyncBoundaryDataFetcher implements DataFetcher<Object> {
 
         // cleared once the cancelled stage is done: a future of the application, which the library leaves pending, keeps
         // this object as its callback, and must not keep the request with it
-        @Nullable
-        private ExecutionState state;
+        private @Nullable ExecutionState state;
         private final CompletionStage<?> source;
 
         Boundary(ExecutionState state, CompletionStage<?> source) {

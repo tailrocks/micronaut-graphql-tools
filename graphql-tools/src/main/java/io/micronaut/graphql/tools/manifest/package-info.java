@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Public API. An application reads it.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.manifest;
+
+import org.jspecify.annotations.NullMarked;

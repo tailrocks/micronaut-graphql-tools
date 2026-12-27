@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.customizer;
 
 import graphql.ExecutionInput;
 import graphql.execution.preparsed.PreparsedDocumentEntry;
-import io.micronaut.core.annotation.NonNull;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -62,8 +61,7 @@ public interface GraphQLDocumentProviderDecorator {
      * @param next  calls the following link, and finally the library's cache; call it to keep the cache
      * @return the future of the entry, never {@code null}
      */
-    @NonNull
-    CompletableFuture<PreparsedDocumentEntry> getDocument(@NonNull ExecutionInput input,
-                                                          @NonNull Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next);
+    CompletableFuture<PreparsedDocumentEntry> getDocument(ExecutionInput input,
+                                                          Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next);
 
 }

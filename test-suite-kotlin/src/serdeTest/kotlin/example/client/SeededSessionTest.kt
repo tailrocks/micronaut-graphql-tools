@@ -68,7 +68,7 @@ class SeededSessionTest : TestPropertyProvider {
     }
 
     private fun cookieSentBy(session: GraphQLSession): String? {
-        session.executeBlocking<Map<String, Any>>(GraphQLRequest.builder().document("{ a }").build())
+        session.executeBlocking<Map<String, Any?>>(GraphQLRequest.builder().document("{ a }").build())
         return received
     }
 

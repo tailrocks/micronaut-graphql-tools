@@ -79,15 +79,15 @@ class ProgrammaticClientTest {
 
                         try {
                             assertEquals("first", firstSession.executeBlocking(dynamicQuery("query Read { endpoint }"))
-                                .dataOrThrow()["endpoint"])
+                                .dataOrThrow()!!["endpoint"])
                             assertEquals("first", secondSession.executeBlocking(
                                 operation("Read", OperationType.QUERY, "query Read { endpoint }")
                             )
-                                .dataOrThrow()["endpoint"])
+                                .dataOrThrow()!!["endpoint"])
                             assertEquals("first", secondSession.executeBlocking(
                                 operation("ReadAgain", OperationType.QUERY, "query ReadAgain { endpoint }")
                             )
-                                .dataOrThrow()["endpoint"])
+                                .dataOrThrow()!!["endpoint"])
 
                             assertEquals(
                                 mapOf("changed" to true),
@@ -98,7 +98,7 @@ class ProgrammaticClientTest {
                             val partial = firstSession.executeBlocking(
                                 operation("Partial", OperationType.QUERY, "query Partial { available }")
                             )
-                            assertEquals(502, partial.httpResponse().code())
+                            assertEquals(502, partial.httpResponse()!!.code())
                             assertEquals("partial", partial.data()!!["available"])
                             assertEquals("field unavailable", partial.errors()[0].message())
 
@@ -106,13 +106,13 @@ class ProgrammaticClientTest {
                                 "second",
                                 otherEndpointSession.executeBlocking(
                                     operation("Read", OperationType.QUERY, "query Read { endpoint }")
-                                ).dataOrThrow()["endpoint"]
+                                ).dataOrThrow()!!["endpoint"]
                             )
                             assertEquals(
                                 "second",
                                 otherEndpointSession.executeBlocking(
                                     operation("ReadAgain", OperationType.QUERY, "query ReadAgain { endpoint }")
-                                ).dataOrThrow()["endpoint"]
+                                ).dataOrThrow()!!["endpoint"]
                             )
                             assertEquals("/api/v1/graphql", firstServer.requests()[0].path)
                             assertEquals("/other/graphql", secondServer.requests()[0].path)
@@ -189,9 +189,9 @@ class ProgrammaticClientTest {
 
                 try {
                     assertEquals("configured", client.executeBlocking(dynamicQuery("query Read { endpoint }"))
-                        .dataOrThrow()["endpoint"])
+                        .dataOrThrow()!!["endpoint"])
                     val partial = client.executeBlocking(operation("Partial", OperationType.QUERY, "query Partial { available }"))
-                    assertEquals(502, partial.httpResponse().code())
+                    assertEquals(502, partial.httpResponse()!!.code())
                 } finally {
                     client.close()
                 }
@@ -212,7 +212,7 @@ class ProgrammaticClientTest {
         }
     }
 
-    private fun dynamicQuery(document: String): GraphQLRequest<Map<String, Any>> =
+    private fun dynamicQuery(document: String): GraphQLRequest<Map<String, Any?>> =
         GraphQLRequest.builder().document(document).build()
 
     private fun operation(name: String, kind: OperationType, document: String): OperationDescriptor<Map<String, Any>, Map<String, Any>> =

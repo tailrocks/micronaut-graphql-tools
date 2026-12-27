@@ -18,9 +18,9 @@ package io.micronaut.graphql.tools.internal.protection;
 import graphql.execution.ExecutionContext;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.ProtectionConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement;
+import org.jspecify.annotations.Nullable;
 
 /** Judges what an operation measured against the limits. */
 @Internal

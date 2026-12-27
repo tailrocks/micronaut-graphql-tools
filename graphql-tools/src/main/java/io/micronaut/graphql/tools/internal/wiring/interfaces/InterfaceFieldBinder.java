@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.wiring.interfaces;
 import graphql.language.FieldDefinition;
 import graphql.language.InterfaceTypeDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.Precedence;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.mapping.TypeMappingContext;
@@ -34,6 +33,7 @@ import io.micronaut.graphql.tools.internal.exceptions.UnexpectedBindingException
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.model.BeanDefinitionAndMethod;
 import io.micronaut.graphql.tools.internal.model.GraphQLResolversRegistry;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -139,8 +139,7 @@ public final class InterfaceFieldBinder {
     }
 
     // an interface that no field returns is never processed, so its class comes from the dictionary or the derivation
-    @Nullable
-    private Class<?> unreturnedInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext) {
+    private @Nullable Class<?> unreturnedInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext) {
         if (unreturnedClasses.containsKey(interfaceType.getName())) {
             return unreturnedClasses.get(interfaceType.getName());
         }
@@ -397,11 +396,9 @@ public final class InterfaceFieldBinder {
          * @param mappingContext where a failure is reported
          * @return the class that the dictionary or the derivation names for it, or null
          */
-        @Nullable
-        Class<?> findInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext);
+        @Nullable Class<?> findInterfaceClass(InterfaceTypeDefinition interfaceType, TypeMappingContext mappingContext);
 
-        @Nullable
-        String resolverDirective(FieldDefinition fieldDefinition);
+        @Nullable String resolverDirective(FieldDefinition fieldDefinition);
     }
 
     /**

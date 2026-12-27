@@ -17,13 +17,13 @@ package io.micronaut.graphql.tools.execution;
 
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
 import org.dataloader.BatchLoader;
 import org.dataloader.BatchLoaderWithContext;
 import org.dataloader.DataLoader;
 import org.dataloader.DataLoaderRegistry;
 import org.dataloader.MappedBatchLoader;
 import org.dataloader.MappedBatchLoaderWithContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -56,7 +56,7 @@ import java.util.Objects;
  * @param <K> the key type of the loader
  * @param <V> the value type of the loader
  */
-public final class DataLoaderKey<K, V> {
+public final class DataLoaderKey<K, V extends @Nullable Object> {
 
     private final Class<?> beanClass;
     private final Class<?> loaderInterface;
@@ -74,8 +74,7 @@ public final class DataLoaderKey<K, V> {
      * @param <V>  the value type, read from the class
      * @return the handle
      */
-    @NonNull
-    public static <K, V> DataLoaderKey<K, V> ofBatch(@NonNull Class<? extends BatchLoader<K, V>> type) {
+    public static <K, V extends @Nullable Object> DataLoaderKey<K, V> ofBatch(Class<? extends BatchLoader<K, V>> type) {
         return new DataLoaderKey<>(type, BatchLoader.class);
     }
 
@@ -87,8 +86,7 @@ public final class DataLoaderKey<K, V> {
      * @param <V>  the value type, read from the class
      * @return the handle
      */
-    @NonNull
-    public static <K, V> DataLoaderKey<K, V> ofBatchWithContext(@NonNull Class<? extends BatchLoaderWithContext<K, V>> type) {
+    public static <K, V extends @Nullable Object> DataLoaderKey<K, V> ofBatchWithContext(Class<? extends BatchLoaderWithContext<K, V>> type) {
         return new DataLoaderKey<>(type, BatchLoaderWithContext.class);
     }
 
@@ -100,8 +98,7 @@ public final class DataLoaderKey<K, V> {
      * @param <V>  the value type, read from the class
      * @return the handle
      */
-    @NonNull
-    public static <K, V> DataLoaderKey<K, V> ofMapped(@NonNull Class<? extends MappedBatchLoader<K, V>> type) {
+    public static <K, V extends @Nullable Object> DataLoaderKey<K, V> ofMapped(Class<? extends MappedBatchLoader<K, V>> type) {
         return new DataLoaderKey<>(type, MappedBatchLoader.class);
     }
 
@@ -113,8 +110,7 @@ public final class DataLoaderKey<K, V> {
      * @param <V>  the value type, read from the class
      * @return the handle
      */
-    @NonNull
-    public static <K, V> DataLoaderKey<K, V> ofMappedWithContext(@NonNull Class<? extends MappedBatchLoaderWithContext<K, V>> type) {
+    public static <K, V extends @Nullable Object> DataLoaderKey<K, V> ofMappedWithContext(Class<? extends MappedBatchLoaderWithContext<K, V>> type) {
         return new DataLoaderKey<>(type, MappedBatchLoaderWithContext.class);
     }
 
@@ -123,7 +119,6 @@ public final class DataLoaderKey<K, V> {
      *
      * @return the bean class, never null
      */
-    @NonNull
     public Class<?> getBeanClass() {
         return beanClass;
     }
@@ -136,8 +131,7 @@ public final class DataLoaderKey<K, V> {
      * @throws IllegalArgumentException when no batch loader bean has the class of this handle, or when no data loaders are
      *                                  registered for the execution (see {@link #get(DataLoaderRegistry)})
      */
-    @NonNull
-    public DataLoader<K, V> get(@NonNull DataFetchingEnvironment environment) {
+    public DataLoader<K, V> get(DataFetchingEnvironment environment) {
         DataLoaderRegistry registry = Objects.requireNonNull(environment, "environment").getDataLoaderRegistry();
         return registry instanceof Lookup lookup ? lookup.getDataLoader(this, environment) : get(registry);
     }
@@ -154,8 +148,7 @@ public final class DataLoaderKey<K, V> {
      *                                  the application has no batch loader bean and no {@code GraphQLContextContributor}, so that
      *                                  no data loaders are registered for the execution
      */
-    @NonNull
-    public DataLoader<K, V> get(@NonNull DataLoaderRegistry registry) {
+    public DataLoader<K, V> get(DataLoaderRegistry registry) {
         Objects.requireNonNull(registry, "registry");
         if (registry instanceof Lookup lookup) {
             return lookup.getDataLoader(this);
@@ -167,7 +160,7 @@ public final class DataLoaderKey<K, V> {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         return other instanceof DataLoaderKey<?, ?> key && key.beanClass.equals(beanClass)
                 && key.loaderInterface.equals(loaderInterface);
     }
@@ -195,8 +188,7 @@ public final class DataLoaderKey<K, V> {
          * @return the loader, never null
          * @throws IllegalArgumentException when no batch loader bean has the class of the handle
          */
-        @NonNull
-        <K, V> DataLoader<K, V> getDataLoader(@NonNull DataLoaderKey<K, V> key);
+        <K, V extends @Nullable Object> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key);
 
         /**
          * The loader of a handle as the field of an environment gets it.
@@ -208,7 +200,6 @@ public final class DataLoaderKey<K, V> {
          * @return the loader, never null
          * @throws IllegalArgumentException when no batch loader bean has the class of the handle
          */
-        @NonNull
-        <K, V> DataLoader<K, V> getDataLoader(@NonNull DataLoaderKey<K, V> key, @NonNull DataFetchingEnvironment environment);
+        <K, V extends @Nullable Object> DataLoader<K, V> getDataLoader(DataLoaderKey<K, V> key, DataFetchingEnvironment environment);
     }
 }

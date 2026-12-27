@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.manifest;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -41,10 +41,10 @@ public final class BindingManifest {
     /** The first line of the manifest, which names the format and its version. */
     public static final String FORMAT = "# graphql-binding-manifest 2";
 
-    private Supplier<Map.Entry<List<String>, List<String>>> renderer;
+    private @Nullable Supplier<Map.Entry<List<String>, List<String>>> renderer;
     private final Supplier<List<String>> generatedBindingsProjection;
     private final Supplier<List<String>> selectedGeneratedBindingsProjection;
-    private volatile Content content;
+    private volatile @Nullable Content content;
 
     /**
      * @param renderer renders the header and the lines when the manifest is first read; for the library's own use
@@ -98,17 +98,14 @@ public final class BindingManifest {
         return result;
     }
 
-    @NonNull
     public List<String> getHeader() {
         return content().header();
     }
 
-    @NonNull
     public List<String> getLines() {
         return content().lines();
     }
 
-    @NonNull
     public List<String> getDiagnostics() {
         return content().lines().stream().filter(it -> it.startsWith("!")).toList();
     }
@@ -117,7 +114,6 @@ public final class BindingManifest {
      * @return the candidate projection selected during schema startup, or an empty list when no index matched
      */
     @Internal
-    @NonNull
     public List<String> getGeneratedBindingsProjection() {
         return List.copyOf(generatedBindingsProjection.get());
     }
@@ -126,12 +122,10 @@ public final class BindingManifest {
      * @return the generated candidates accepted by startup binding, or an empty list when none were selected
      */
     @Internal
-    @NonNull
     public List<String> getSelectedGeneratedBindingsProjection() {
         return List.copyOf(selectedGeneratedBindingsProjection.get());
     }
 
-    @NonNull
     public String render() {
         StringBuilder builder = new StringBuilder();
         Content rendered = content();
@@ -146,7 +140,7 @@ public final class BindingManifest {
      * @param path the file
      * @throws IOException if the file cannot be written
      */
-    public void write(@NonNull Path path) throws IOException {
+    public void write(Path path) throws IOException {
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);

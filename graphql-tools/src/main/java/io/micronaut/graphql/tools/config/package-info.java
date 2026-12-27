@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Public API. Application code reads or sets it.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.config;
+
+import org.jspecify.annotations.NullMarked;

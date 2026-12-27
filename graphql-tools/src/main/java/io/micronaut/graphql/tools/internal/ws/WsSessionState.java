@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.internal.ws;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.scheduling.TaskScheduler;
 import io.micronaut.websocket.CloseReason;
 import io.micronaut.websocket.WebSocketSession;
+import org.jspecify.annotations.Nullable;
 import reactor.core.Disposable;
 
 import java.time.Duration;
@@ -64,10 +64,8 @@ final class WsSessionState {
     private volatile boolean closed;
     private volatile boolean keepAlive;
     private volatile Map<String, Object> attributes = Collections.emptyMap();
-    @Nullable
-    private volatile Future<?> initTimeout;
-    @Nullable
-    private volatile Future<?> keepAliveTimer;
+    private volatile @Nullable Future<?> initTimeout;
+    private volatile @Nullable Future<?> keepAliveTimer;
     private final AtomicLong unansweredSince = new AtomicLong(NONE);
     /** The Apollo protocol only: completes with whether the messages so far were accepted; the next message waits for it. */
     private volatile CompletableFuture<Boolean> inbound = CompletableFuture.completedFuture(true);

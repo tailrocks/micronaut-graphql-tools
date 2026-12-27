@@ -23,4 +23,7 @@
  * extensions the client may see, and uses the {@link io.micronaut.graphql.tools.error.GraphQLExceptionContext} to build the
  * error with the path and the location of the field.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.error;
+
+import org.jspecify.annotations.NullMarked;

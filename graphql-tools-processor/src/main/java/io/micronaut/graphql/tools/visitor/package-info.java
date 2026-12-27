@@ -20,4 +20,7 @@
  * compilation and reports only what a class and the schema decide. {@code GraphQLToolsVisitor} is the one public type, loaded
  * by the compiler and never imported; {@code BindingRulesAccess} is {@code @Internal}, for the benchmarks of this repository.
  */
+@NullMarked
 package io.micronaut.graphql.tools.visitor;
+
+import org.jspecify.annotations.NullMarked;

@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.OperationType;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
@@ -24,6 +23,7 @@ import io.micronaut.graphql.tools.client.observer.GraphQLClientOutcome;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpResponse;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.concurrent.CancellationException;

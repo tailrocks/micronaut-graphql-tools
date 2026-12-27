@@ -157,7 +157,7 @@ Then with `clientStyle` set to `APOLLO_LEGACY` (reference: <<codegenClientStyle,
 
 snippet::example.client.LegacyStyleTest[project-base="test-suite", source="serdeTest", tags="sign-up", indent="0"]
 
-A test written for a client that has builders and accessor-style results ports by changing the imports and the line that executes the request: the assertions stay. The Kotlin tab reads `response.data.signUp.error` and `error.validationCode` as properties, and a Groovy caller writes `response.data.signUp()` and the accessor calls of the record.
+A test written for a client that has builders and accessor-style results ports by changing the imports and the line that executes the request: the assertions stay, and Kotlin adds the null check of `data`. The Kotlin tab reads `response.requireData().signUp`, then `error` and `error.validationCode` as properties, and a Groovy caller writes `response.data.signUp()` and the accessor calls of the record.
 
 [[migrationPresence]]
 === Omitted, null and present

@@ -19,13 +19,13 @@ import io.micronaut.configuration.graphql.GraphQLInvocationData;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.PersistedQueriesConfiguration;
 import io.micronaut.graphql.tools.config.PersistedQueryMode;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.persisted.PersistedQueryStore;
 import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -70,8 +70,7 @@ public final class PersistedQueries {
      * @param beanContext   the bean context
      * @return the rules for the configured mode, or {@code null} for {@code off}; fails the startup on a store setup that cannot work
      */
-    @Nullable
-    public static PersistedQueries create(GraphQLToolsConfiguration configuration, BeanContext beanContext) {
+    public static @Nullable PersistedQueries create(GraphQLToolsConfiguration configuration, BeanContext beanContext) {
         PersistedQueriesConfiguration options = configuration.getPersistedQueries();
         if (options.getMode() == PersistedQueryMode.OFF) {
             return null;
@@ -145,8 +144,7 @@ public final class PersistedQueries {
      * @param extension the value of {@code extensions.persistedQuery}
      * @return the hash in lower case, or null when the extension is not an object with version 1 and 64 hexadecimal digits
      */
-    @Nullable
-    private static String hashOf(Object extension) {
+    private static @Nullable String hashOf(Object extension) {
         if (!(extension instanceof Map<?, ?> map) || !(map.get("version") instanceof Number version) || version.doubleValue() != 1d
                 || !(map.get("sha256Hash") instanceof String hash) || hash.length() != HASH_LENGTH) {
             return null;
@@ -168,8 +166,7 @@ public final class PersistedQueries {
      * @return the SHA-256 of its UTF-8 bytes as 64 lower-case hexadecimal digits, or null when the text is not well-formed UTF-16
      * (an unpaired surrogate): {@code String.getBytes} would write {@code ?} for it, so the text would get the hash of another one
      */
-    @Nullable
-    static String sha256(String text) {
+    static @Nullable String sha256(String text) {
         ByteBuffer bytes;
         try {
             bytes = StandardCharsets.UTF_8.newEncoder()

@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A subscription failed below GraphQL: the server closed the WebSocket with an abnormal close code, the client closed it for a local

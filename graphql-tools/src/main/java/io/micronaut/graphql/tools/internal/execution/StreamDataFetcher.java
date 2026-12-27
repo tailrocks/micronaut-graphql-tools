@@ -22,13 +22,13 @@ import graphql.execution.DataFetcherExceptionHandlerParameters;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.propagation.ReactivePropagation;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.WsConfiguration;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration.WsConfiguration.OverflowPolicy;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,10 +64,8 @@ public final class StreamDataFetcher implements DataFetcher<Object> {
 
     private final DataFetcher<Object> delegate;
     private final ConversionService conversionService;
-    @Nullable
-    private final DataFetcherExceptionHandler errorHandler;
-    @Nullable
-    private final PendingEvents pendingEvents;
+    private final @Nullable DataFetcherExceptionHandler errorHandler;
+    private final @Nullable PendingEvents pendingEvents;
 
     /**
      * @param delegate          the fetcher that invokes the resolver method
@@ -157,8 +155,7 @@ public final class StreamDataFetcher implements DataFetcher<Object> {
          * @param configuration the WebSocket options
          * @return the bound, or null when {@code max-pending-events} is {@code 0}
          */
-        @Nullable
-        public static PendingEvents of(WsConfiguration configuration) {
+        public static @Nullable PendingEvents of(WsConfiguration configuration) {
             return configuration.getMaxPendingEvents() == 0 ? null
                     : new PendingEvents(configuration.getMaxPendingEvents(), configuration.getOverflowPolicy());
         }

@@ -20,7 +20,6 @@ import io.micronaut.aop.MethodInvocationContext;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.bind.annotation.Bindable;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.naming.NameUtils;
@@ -43,6 +42,7 @@ import io.micronaut.http.annotation.Header;
 import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.http.cookie.Cookie;
 import io.micronaut.inject.ExecutableMethod;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 import java.time.Clock;
@@ -95,11 +95,9 @@ final class OperationPlan {
 
     private final Shape shape;
     private final DefaultGraphQLHttpClient client;
-    @Nullable
-    private final DefaultGraphQLWebSocketClient socket;
+    private final @Nullable DefaultGraphQLWebSocketClient socket;
     private final String document;
-    @Nullable
-    private final String operationName;
+    private final @Nullable String operationName;
     private final OperationType operationType;
     private final HttpMethod httpMethod;
     private final boolean unwrap;
@@ -354,8 +352,7 @@ final class OperationPlan {
         return new OperationRequest(document, operationName, operationType, httpMethod, variableNames, variableTypes, variables, responseType);
     }
 
-    @Nullable
-    private Consumer<MutableHttpRequest<?>> customizer(Object[] values) {
+    private @Nullable Consumer<MutableHttpRequest<?>> customizer(Object[] values) {
         if (staticHeaderNames.length == 0 && headerNames.length == 0 && cookieNames.length == 0) {
             return null;
         }

@@ -18,8 +18,7 @@ package io.micronaut.graphql.tools.mapping;
 import graphql.language.InputObjectTypeDefinition;
 import graphql.language.InputValueDefinition;
 import graphql.language.SourceLocation;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import static io.micronaut.core.util.ArgumentUtils.requireNonNull;
 
@@ -32,11 +31,11 @@ public final class InputMappingContext implements MappingContext {
     private final String inputValueName;
 
     private final Class<?> mappedClass;
-    private final String mappedProperty;
+    private final @Nullable String mappedProperty;
 
-    public InputMappingContext(@NonNull InputObjectTypeDefinition inputObjectTypeDefinition,
-                               @NonNull String inputValueName,
-                               @NonNull Class<?> mappedClass,
+    public InputMappingContext(InputObjectTypeDefinition inputObjectTypeDefinition,
+                               String inputValueName,
+                               Class<?> mappedClass,
                                @Nullable String mappedProperty) {
         requireNonNull("inputObjectTypeDefinition", inputObjectTypeDefinition);
         requireNonNull("inputValueName", inputValueName);
@@ -53,8 +52,7 @@ public final class InputMappingContext implements MappingContext {
         return mappedClass;
     }
 
-    @Nullable
-    public String getMappedProperty() {
+    public @Nullable String getMappedProperty() {
         return mappedProperty;
     }
 
@@ -64,8 +62,7 @@ public final class InputMappingContext implements MappingContext {
     }
 
     @Override
-    @Nullable
-    public SourceLocation getSourceLocation() {
+    public @Nullable SourceLocation getSourceLocation() {
         return getInputValueDefinition().getSourceLocation();
     }
 

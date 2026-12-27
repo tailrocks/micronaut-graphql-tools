@@ -27,7 +27,6 @@ import graphql.language.TypeName;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.beans.BeanProperty;
@@ -57,6 +56,7 @@ import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
 import io.micronaut.graphql.tools.internal.model.RuntimeTypeModel;
 import io.micronaut.graphql.tools.internal.wiring.GeneratedBindingsIndex;
 import io.micronaut.inject.BeanDefinition;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -527,8 +527,7 @@ public final class InputTypeBinder {
         private ValueConverter target;
 
         @Override
-        @Nullable
-        public Object convert(@Nullable Object value) {
+        public @Nullable Object convert(@Nullable Object value) {
             return target.convert(value);
         }
     }

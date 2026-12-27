@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.internal.execution.shared;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 
 import org.dataloader.Try;
+import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

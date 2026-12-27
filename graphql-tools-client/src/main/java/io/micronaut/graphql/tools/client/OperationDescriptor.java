@@ -15,9 +15,9 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.JsonMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 
@@ -39,7 +39,7 @@ import java.nio.charset.StandardCharsets;
  * @param <R> the type of the result
  * @since 1.0.0
  */
-public interface OperationDescriptor<V, R> {
+public interface OperationDescriptor<V extends @Nullable Object, R extends @Nullable Object> {
 
     /**
      * Returns the name of the operation.
@@ -89,8 +89,7 @@ public interface OperationDescriptor<V, R> {
      * @return the response key, or {@code null} when the operation selects more than one root field and the result is the
      * {@code data} object
      */
-    @Nullable
-    String getRootField();
+    @Nullable String getRootField();
 
     /**
      * Reads the {@code data} of a response, the JSON object that the transport received, as the result.
@@ -100,8 +99,7 @@ public interface OperationDescriptor<V, R> {
      * @return the result, or {@code null} when the JSON is {@code null}
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException with the code {@code decode-error} when the JSON cannot be read
      */
-    @Nullable
-    default R decodeData(JsonMapper mapper, byte[] data) {
+    default @Nullable R decodeData(JsonMapper mapper, byte[] data) {
         return DescriptorJson.decodeData(mapper, this, data);
     }
 
@@ -113,8 +111,7 @@ public interface OperationDescriptor<V, R> {
      * @return the result, or {@code null} when the JSON is {@code null}
      * @throws io.micronaut.graphql.tools.client.exceptions.GraphQLClientException with the code {@code decode-error} when the JSON cannot be read
      */
-    @Nullable
-    default R decodeData(JsonMapper mapper, String data) {
+    default @Nullable R decodeData(JsonMapper mapper, String data) {
         return decodeData(mapper, data.getBytes(StandardCharsets.UTF_8));
     }
 

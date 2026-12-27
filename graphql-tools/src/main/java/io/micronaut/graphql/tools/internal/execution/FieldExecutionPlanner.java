@@ -18,11 +18,11 @@ package io.micronaut.graphql.tools.internal.execution;
 import graphql.execution.DataFetcherExceptionHandler;
 import graphql.schema.DataFetcher;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.graphql.tools.execution.FieldExecutionKind;
 import io.micronaut.graphql.tools.binding.internal.rules.ReturnVerdict;
 import io.micronaut.graphql.tools.internal.resolver.PublisherAdaptingDataFetcher;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.Executor;
 
@@ -64,7 +64,7 @@ public final class FieldExecutionPlanner {
      */
     public static DataFetcher<Object> plan(DataFetcher<Object> method, ReturnVerdict verdict, boolean subscriptionField,
                                            ConversionService conversionService, @Nullable Executor fieldExecutor,
-                                           @Nullable DataFetcherExceptionHandler errorHandler, @Nullable StreamDataFetcher.PendingEvents pendingEvents) {
+                                           @Nullable DataFetcherExceptionHandler errorHandler, StreamDataFetcher.@Nullable PendingEvents pendingEvents) {
         if (subscriptionField) {
             // the hop of an @ExecuteOn runs the method on its executor; the stream fetcher wraps the publisher that comes back
             return new StreamDataFetcher(fieldExecutor == null ? method : new ExecutorHopDataFetcher(fieldExecutor, method), conversionService,

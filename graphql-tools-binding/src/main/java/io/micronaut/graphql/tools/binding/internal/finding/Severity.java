@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.binding.internal.finding;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -42,8 +42,7 @@ public enum Severity {
      * @param token a setting value
      * @return the severity, or {@code null} if the token is not one
      */
-    @Nullable
-    public static Severity fromToken(@Nullable String token) {
+    public static @Nullable Severity fromToken(@Nullable String token) {
         if (token == null) {
             return null;
         }

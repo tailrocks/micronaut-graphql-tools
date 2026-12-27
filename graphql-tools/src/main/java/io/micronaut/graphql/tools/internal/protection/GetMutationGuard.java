@@ -22,11 +22,11 @@ import graphql.language.Definition;
 import graphql.language.Document;
 import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -41,8 +41,7 @@ import java.util.function.Function;
 @Internal
 public final class GetMutationGuard implements PreparsedDocumentProvider {
 
-    @Nullable
-    private final PreparsedDocumentProvider delegate;
+    private final @Nullable PreparsedDocumentProvider delegate;
 
     /**
      * @param delegate the provider that parses and caches, or null to parse on every request
@@ -82,8 +81,7 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
 
     // An empty name is not a missing one: graphql-java runs the first operation of the document for it, several included, so that
     // is the operation to check. A missing name selects only a single operation.
-    @Nullable
-    private static OperationDefinition select(Document document, @Nullable String operationName) {
+    private static @Nullable OperationDefinition select(Document document, @Nullable String operationName) {
         OperationDefinition only = null;
         List<Definition> definitions = document.getDefinitions();
         for (int i = 0; i < definitions.size(); i++) {

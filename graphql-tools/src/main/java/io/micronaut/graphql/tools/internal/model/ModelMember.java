@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.internal.model;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.graphql.tools.internal.manifest.BindingManifestRecorder;
+import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 

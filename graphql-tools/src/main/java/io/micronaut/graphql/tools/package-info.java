@@ -24,4 +24,7 @@
  *
  * <p><b>Audience.</b> Public API (a namespace only). The implementation is in {@code io.micronaut.graphql.tools.internal}.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools;
+
+import org.jspecify.annotations.NullMarked;

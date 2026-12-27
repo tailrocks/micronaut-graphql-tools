@@ -15,8 +15,6 @@
  */
 package io.micronaut.graphql.tools.websocket;
 
-import io.micronaut.core.annotation.NonNull;
-
 /**
  * Decides whether a connection is accepted, when its {@code connection_init} message arrives: a {@code graphql-transport-ws}
  * connection, or a connection of the deprecated Apollo {@code graphql-ws} sub-protocol, which passes the payload of its
@@ -40,7 +38,6 @@ public interface GraphQLConnectionInterceptor {
      * @param request the payload of {@code connection_init} and the upgrade request
      * @return the decision
      */
-    @NonNull
-    GraphQLConnectionResult intercept(@NonNull GraphQLConnectionRequest request);
+    GraphQLConnectionResult intercept(GraphQLConnectionRequest request);
 
 }

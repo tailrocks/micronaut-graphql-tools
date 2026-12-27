@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.internal.input;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -132,9 +132,8 @@ public final class ValueConverters {
         };
     }
 
-    @Nullable
     @SuppressWarnings("unchecked")
-    private static IntFunction<Collection<Object>> factory(Class<?> listClass) {
+    private static @Nullable IntFunction<Collection<Object>> factory(Class<?> listClass) {
         if (listClass.isAssignableFrom(ArrayList.class)) {
             return ArrayList::new;
         }
@@ -158,8 +157,7 @@ public final class ValueConverters {
      * @return the converted value
      * @throws InputConversionException if no converter handles the pair
      */
-    @Nullable
-    public static Object convertOrFail(String scalarName, ConversionService conversionService, Object value,
+    public static @Nullable Object convertOrFail(String scalarName, ConversionService conversionService, Object value,
                                        Argument<?> target) {
         Optional<?> converted = conversionService.convert(value, target);
         if (converted.isEmpty()) {

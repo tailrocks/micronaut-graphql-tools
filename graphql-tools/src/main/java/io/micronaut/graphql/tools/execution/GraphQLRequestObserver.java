@@ -18,7 +18,7 @@ package io.micronaut.graphql.tools.execution;
 import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Observes one request: {@link #start} when the execution begins, {@link #operationStarted} when its operation is known and
@@ -72,8 +72,7 @@ public interface GraphQLRequestObserver {
      * @param context the GraphQL context of the execution
      * @return the token of this request, passed back to the later calls
      */
-    @Nullable
-    Object start(GraphQLContext context);
+    @Nullable Object start(GraphQLContext context);
 
     /**
      * Called on the thread that runs the operation, after parsing and validation and before the first field. The

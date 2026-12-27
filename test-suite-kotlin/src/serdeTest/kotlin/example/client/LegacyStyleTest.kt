@@ -62,7 +62,7 @@ class LegacyStyleTest(
                 .build()
         )
 
-        val payload = response.data.signUp
+        val payload = response.requireData().signUp
         val error = assertInstanceOf(SignUpMutation.AsValidationError::class.java, payload.error)
         assertEquals(ValidationErrorCode.DUPLICATE, error.validationCode)
         assertEquals("User with username test already exists.", error.message)
@@ -74,15 +74,15 @@ class LegacyStyleTest(
     @Test
     fun aBuilderHasThreeStatesForAPositionThatMayBeLeftOut() {
         // tag::presence[]
-        val byDefault = http.executeBlocking(RecentBooksQuery.builder().build()).dataOrThrow().recentBooks.size
-        val unlimited = http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).dataOrThrow().recentBooks.size
-        val two = http.executeBlocking(RecentBooksQuery.builder().limit(2).build()).dataOrThrow().recentBooks.size
+        val byDefault = http.executeBlocking(RecentBooksQuery.builder().build()).requireData().recentBooks.size
+        val unlimited = http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).requireData().recentBooks.size
+        val two = http.executeBlocking(RecentBooksQuery.builder().limit(2).build()).requireData().recentBooks.size
 
         assertEquals(3, byDefault)
         assertEquals(5, unlimited)
         assertEquals(2, two)
         // end::presence[]
-        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limitInput(InputValue.nullValue()).build()).dataOrThrow().recentBooks.size)
+        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limitInput(InputValue.nullValue()).build()).requireData().recentBooks.size)
         assertEquals("{}", mapper.writeValueAsString(RecentBooksQuery.builder().build().variables))
         assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).build().variables))
         assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limitInput(InputValue.of(2)).build().variables))
@@ -96,8 +96,8 @@ class LegacyStyleTest(
         assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limitIfNotNull(2).build().variables))
         assertEquals("{\"limit\":2}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(2).limitIfNotNull(null).build().variables))
         assertEquals("{\"limit\":null}", mapper.writeValueAsString(RecentBooksQuery.builder().limit(null).limitIfNotNull(null).build().variables))
-        assertEquals(3, http.executeBlocking(RecentBooksQuery.builder().limitIfNotNull(null).build()).dataOrThrow().recentBooks.size)
-        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).dataOrThrow().recentBooks.size)
+        assertEquals(3, http.executeBlocking(RecentBooksQuery.builder().limitIfNotNull(null).build()).requireData().recentBooks.size)
+        assertEquals(5, http.executeBlocking(RecentBooksQuery.builder().limit(null).build()).requireData().recentBooks.size)
     }
 
     @Test
@@ -112,7 +112,7 @@ class LegacyStyleTest(
     fun aUnionMemberIsTestedWithIsOrAnExhaustiveWhen() {
         // tag::union[]
         val error: SignInMutation.Error = http.executeBlocking(SignInMutation.builder().username("test").password("wrong").build())
-            .dataOrThrow().signIn.error!!
+            .requireData().signIn.error!!
 
         val description = when (error) {
             is SignInMutation.AsValidationError -> "validation " + error.validationCode.rawValue()
@@ -127,7 +127,7 @@ class LegacyStyleTest(
     @Test
     fun theFragmentsOfARecordAreHeldByItsFragmentsAccessor() {
         // tag::fragments[]
-        val book = http.executeBlocking(FragmentBooksQuery.builder().build()).dataOrThrow().allBooks[0]
+        val book = http.executeBlocking(FragmentBooksQuery.builder().build()).requireData().allBooks[0]
 
         assertEquals(book.title, book.fragments.bookBasics.title)
         assertEquals(book.sellers.size, book.fragments.bookSellers.sellers.size)
@@ -137,7 +137,7 @@ class LegacyStyleTest(
     @Test
     fun aFragmentIsOneClassOfTheFragmentPackageForEveryOperationThatSpreadsIt() {
         // tag::fragment-class[]
-        val book = http.executeBlocking(FragmentClassBooksQuery.builder().build()).dataOrThrow().allBooks[0]
+        val book = http.executeBlocking(FragmentClassBooksQuery.builder().build()).requireData().allBooks[0]
 
         val shared: BookWithSellers = book.fragments.bookWithSellers
         val seller: BookWithSellers.Seller = book.sellers[0]
@@ -149,7 +149,7 @@ class LegacyStyleTest(
     @Test
     fun aFragmentOnAnAbstractTypeIsASealedInterfaceAndTheValueCanBeCastToItsMembers() {
         // tag::fragment-abstract[]
-        val data = http.executeBlocking(FragmentAbstractSignInMutation(FragmentAbstractSignInMutation.Variables("test", "wrong"))).dataOrThrow()
+        val data = http.executeBlocking(FragmentAbstractSignInMutation(FragmentAbstractSignInMutation.Variables("test", "wrong"))).requireData()
 
         val member = assertInstanceOf(FragmentAbstractSignInMutation.AsSecurityError::class.java, data.signIn.error)
         val details: ErrorDetails = member.fragments.errorDetails
@@ -163,7 +163,7 @@ class LegacyStyleTest(
         // tag::scalar-codec[]
         val tag = Locale.forLanguageTag("pt-BR")
 
-        val data = http.executeBlocking(EchoLocaleQuery.builder().tag(tag).build()).dataOrThrow()
+        val data = http.executeBlocking(EchoLocaleQuery.builder().tag(tag).build()).requireData()
 
         assertEquals(tag, data.echoLocale)
         assertInstanceOf(LocaleTagCodec::class.java, localeWire)
@@ -174,14 +174,14 @@ class LegacyStyleTest(
     fun aScalarCodecReadsAListRootAndWritesAListArgument() {
         val tags = listOf(Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("en-US"))
 
-        val data = http.executeBlocking(EchoLocalesQuery.builder().tags(tags).build()).dataOrThrow()
+        val data = http.executeBlocking(EchoLocalesQuery.builder().tags(tags).build()).requireData()
 
         assertEquals(tags, data.echoLocales)
     }
 
     @Test
     fun aQueryWithoutVariablesHasABuilderToo() {
-        val data = http.executeBlocking(AllBooksQuery.builder().build()).dataOrThrow()
+        val data = http.executeBlocking(AllBooksQuery.builder().build()).requireData()
 
         assertEquals(5, data.allBooks.size)
     }

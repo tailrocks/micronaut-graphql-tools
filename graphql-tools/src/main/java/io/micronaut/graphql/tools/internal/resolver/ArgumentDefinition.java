@@ -16,11 +16,11 @@
 package io.micronaut.graphql.tools.internal.resolver;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.util.ArgumentUtils;
 import io.micronaut.graphql.tools.binding.internal.rules.ArgumentVerdict.SlotKind;
 import io.micronaut.graphql.tools.internal.input.ValueConverter;
+import org.jspecify.annotations.Nullable;
 
 import java.security.Principal;
 import java.util.Optional;
@@ -99,8 +99,7 @@ public final class ArgumentDefinition {
     /**
      * @return the declared type of a context value parameter that is read by its type, else {@code null}
      */
-    @Nullable
-    public Class<?> getContextValueType() {
+    public @Nullable Class<?> getContextValueType() {
         return contextValueType;
     }
 
@@ -141,8 +140,7 @@ public final class ArgumentDefinition {
     /**
      * @return the declared type of a principal parameter, else {@code null}
      */
-    @Nullable
-    public Class<? extends Principal> getPrincipalType() {
+    public @Nullable Class<? extends Principal> getPrincipalType() {
         return principalType;
     }
 
@@ -177,8 +175,7 @@ public final class ArgumentDefinition {
      * @return the converter of the value into the declared type (of the wrapped type for an {@code ArgumentValue}),
      * built at startup; {@code null} for every kind but an argument of the field
      */
-    @Nullable
-    public ValueConverter getConverter() {
+    public @Nullable ValueConverter getConverter() {
         return converter;
     }
 

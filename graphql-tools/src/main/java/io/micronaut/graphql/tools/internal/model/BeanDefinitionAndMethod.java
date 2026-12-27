@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.internal.model;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.ExecutableMethod;
+import org.jspecify.annotations.NonNull;
 
 import static io.micronaut.core.util.ArgumentUtils.requireNonNull;
 

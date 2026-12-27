@@ -20,11 +20,11 @@ import io.micronaut.context.BeanContext;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.internal.LibraryBeanSelection;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Whether the library's invocation runs the operations, so that the {@link ExecutionState} exists. A resolver that
@@ -94,8 +94,7 @@ public final class ExecutionContextAvailability {
      * The definition of the invocation that an unqualified injection point gets, read without creating the bean, which
      * needs the schema that is being bound. An ambiguous choice is left to the injection point, which fails there.
      */
-    @Nullable
-    private static BeanDefinition<?> selected(BeanContext context) {
+    private static @Nullable BeanDefinition<?> selected(BeanContext context) {
         try {
             return definitionOfInvocation(context);
         } catch (NonUniqueBeanException e) {
@@ -103,8 +102,7 @@ public final class ExecutionContextAvailability {
         }
     }
 
-    @Nullable
-    private static BeanDefinition<?> definitionOfInvocation(BeanContext context) {
+    private static @Nullable BeanDefinition<?> definitionOfInvocation(BeanContext context) {
         BeanDefinition<?> definition = context.findBeanDefinition(GraphQLInvocation.class).orElse(null);
         return definition == null || definition.getBeanType() == LibraryGraphQLInvocation.class ? null : definition;
     }

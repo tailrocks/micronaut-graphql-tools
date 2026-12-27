@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.ws;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.execution.LibraryGraphQLInvocation;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionInterceptor;
@@ -26,6 +25,7 @@ import io.micronaut.graphql.tools.websocket.GraphQLConnectionRequest;
 import io.micronaut.graphql.tools.websocket.GraphQLConnectionResult;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.scheduling.executor.ExecutorSelector;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,8 +48,7 @@ final class ConnectionInterceptors {
     private static final Logger LOG = LoggerFactory.getLogger(ConnectionInterceptors.class);
 
     private final List<GraphQLConnectionInterceptor> interceptors;
-    @Nullable
-    private final Executor executor;
+    private final @Nullable Executor executor;
 
     ConnectionInterceptors(List<GraphQLConnectionInterceptor> interceptors, GraphQLInvocation invocation,
                            GraphQLToolsConfiguration toolsConfiguration, ExecutorSelector executorSelector, BeanContext beanContext) {
@@ -63,8 +62,7 @@ final class ConnectionInterceptors {
      * @return the execution executor, where blocking work of a connection runs; {@code null} for {@code executor: none}, where it runs
      * on the calling thread
      */
-    @Nullable
-    Executor executor() {
+    @Nullable Executor executor() {
         return executor;
     }
 

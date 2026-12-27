@@ -18,7 +18,6 @@ package io.micronaut.graphql.tools.internal.execution;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
@@ -28,6 +27,7 @@ import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.executor.ExecutorConfiguration;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.scheduling.executor.ExecutorSelector;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.Executor;
 
@@ -66,8 +66,7 @@ public final class FieldExecutors {
      * @return the executor to hop to, or null when the field does not hop
      * @throws ExecuteOnException with code {@code unknown-executor} when the name matches no executor bean
      */
-    @Nullable
-    public Executor forMethod(AnnotationMetadata method, @Nullable AnnotationMetadata owner, MappingContext mappingContext) {
+    public @Nullable Executor forMethod(AnnotationMetadata method, @Nullable AnnotationMetadata owner, MappingContext mappingContext) {
         String name = method.stringValue(ExecuteOn.class).orElseGet(() -> owner == null ? null : owner.stringValue(ExecuteOn.class).orElse(null));
         if (name == null) {
             return null;
@@ -90,8 +89,7 @@ public final class FieldExecutors {
         return selector;
     }
 
-    @Nullable
-    private Executor requestExecutor() {
+    private @Nullable Executor requestExecutor() {
         if (!requestResolved) {
             requestResolved = true;
             if (ExecutionContextAvailability.isAvailable(context)) {

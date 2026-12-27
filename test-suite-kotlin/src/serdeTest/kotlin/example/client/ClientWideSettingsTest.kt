@@ -68,11 +68,11 @@ class ClientWideSettingsTest {
                 // end::client-wide-settings[]
 
                 try {
-                    client.executeBlocking<Map<String, Any>>(
+                    client.executeBlocking<Map<String, Any?>>(
                         GraphQLRequest.builder().document("query Lookup { a }").operationName("Lookup").build()
                     )
                     val session = client.newSession(mapOf("X-Tenant" to "session"))
-                    session.executeBlocking<Map<String, Any>>(
+                    session.executeBlocking<Map<String, Any?>>(
                         GraphQLRequest.builder().document("query Busy { a }").operationName("Busy").build()
                     ) { http -> http.headers.set("Authorization", "Bearer call-token") }
 

@@ -19,7 +19,7 @@ import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import io.micrometer.core.instrument.Tag;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Adds tags to the {@link GraphQLMetrics#REQUEST_TIMER} timer of a server request. Every bean of this type is asked once for

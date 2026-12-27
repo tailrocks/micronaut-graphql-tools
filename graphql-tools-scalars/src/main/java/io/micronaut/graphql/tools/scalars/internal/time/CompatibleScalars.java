@@ -17,8 +17,8 @@ package io.micronaut.graphql.tools.scalars.internal.time;
 
 import graphql.schema.Coercing;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.scalars.StandardScalar;
+import org.jspecify.annotations.Nullable;
 
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -130,8 +130,7 @@ final class CompatibleScalars {
      * in one case: when the first match is cut out of a longer run of digits, the text is invalid. So {@code 12345-01} and
      * {@code 2020-123} are invalid, where graphql-java-datetime reads them as {@code 2345-01} and {@code 2020-12}.
      */
-    @Nullable
-    private static YearMonth yearMonth(String text) {
+    private static @Nullable YearMonth yearMonth(String text) {
         Matcher matcher = YEAR_MONTH.matcher(text);
         if (!matcher.find() || cutFromDigits(text, matcher.start(), matcher.end())) {
             return null;
@@ -152,8 +151,7 @@ final class CompatibleScalars {
     }
 
     /** An instant, a local date-time or a date, read as the UTC instant that a {@link Date} holds. */
-    @Nullable
-    private static Date date(String text) {
+    private static @Nullable Date date(String text) {
         for (DateTimeFormatter formatter : List.of(INSTANT, LOCAL_DATE_TIME)) {
             try {
                 return Date.from(LocalDateTime.parse(text, formatter).toInstant(ZoneOffset.UTC));
@@ -186,8 +184,7 @@ final class CompatibleScalars {
         }
 
         /** Each shape is tried as a date-time, then as a date at the start of the day; a date is not converted. */
-        @Nullable
-        LocalDateTime parse(String text) {
+        @Nullable LocalDateTime parse(String text) {
             for (DateTimeFormatter formatter : formatters) {
                 try {
                     return fromUtc(LocalDateTime.parse(text, formatter));

@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.binding.internal.rules;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -64,8 +64,7 @@ public final class PrecedenceRules {
          * @param token a configuration value, or {@code null}
          * @return the setting, or {@code null} when the value is none of them
          */
-        @Nullable
-        public static Setting fromToken(@Nullable String token) {
+        public static @Nullable Setting fromToken(@Nullable String token) {
             if (token == null) {
                 return null;
             }

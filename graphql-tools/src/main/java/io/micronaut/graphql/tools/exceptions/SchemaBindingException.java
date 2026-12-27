@@ -16,9 +16,9 @@
 package io.micronaut.graphql.tools.exceptions;
 
 import io.micronaut.context.exceptions.ConfigurationException;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.binding.BindingCode;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -35,7 +35,7 @@ import java.util.List;
 public abstract class SchemaBindingException extends ConfigurationException {
 
     private final BindingCode code;
-    private final transient MappingContext mappingContext;
+    private final transient @Nullable MappingContext mappingContext;
 
     /**
      * @param code    the code of the failure
@@ -79,8 +79,7 @@ public abstract class SchemaBindingException extends ConfigurationException {
     /**
      * @return the schema element and Java element the failure is about, or {@code null} if it is about no single element
      */
-    @Nullable
-    public MappingContext getMappingContext() {
+    public @Nullable MappingContext getMappingContext() {
         return mappingContext;
     }
 
@@ -88,8 +87,7 @@ public abstract class SchemaBindingException extends ConfigurationException {
      * @return the schema coordinate of the element the failure is about, for example {@code Query.book}, or {@code null}
      * if it is about no single element
      */
-    @Nullable
-    public String getCoordinate() {
+    public @Nullable String getCoordinate() {
         return mappingContext == null ? null : mappingContext.getCoordinate();
     }
 

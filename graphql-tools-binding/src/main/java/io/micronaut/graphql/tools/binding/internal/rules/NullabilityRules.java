@@ -19,11 +19,11 @@ import graphql.language.ListType;
 import graphql.language.NonNullType;
 import graphql.language.Type;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.model.Nullability;
 import io.micronaut.graphql.tools.binding.internal.model.TypeRef;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaTypes;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,8 +55,7 @@ public final class NullabilityRules {
      * @param what       {@code argument} or {@code input field}
      * @return the mismatch, or {@code null} when the types agree or the rule does not apply
      */
-    @Nullable
-    public static Mismatch input(TypeRef declared, Type<?> schemaType, String what) {
+    public static @Nullable Mismatch input(TypeRef declared, Type<?> schemaType, String what) {
         if (!checked(declared) || declared.primitive()) {
             return null;
         }
@@ -123,8 +122,7 @@ public final class NullabilityRules {
         }
     }
 
-    @Nullable
-    private static Mismatch returned(TypeRef declared, Type<?> schemaType, boolean element) {
+    private static @Nullable Mismatch returned(TypeRef declared, Type<?> schemaType, boolean element) {
         boolean nonNull = schemaType instanceof NonNullType;
         String what = element ? "list element" : "return type";
         if (declared.nullability() == Nullability.NULLABLE && nonNull) {

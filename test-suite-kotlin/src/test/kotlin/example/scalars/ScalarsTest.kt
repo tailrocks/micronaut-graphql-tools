@@ -16,10 +16,15 @@
 package example.scalars
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.graphql.tools.scalars.ScalarConfiguration
+import io.micronaut.graphql.tools.scalars.ScalarsConfiguration
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.ZoneOffset
 
 // Runs on the JVM and as a native binary (nativeTest): the standard scalars of the scalars module, from the schema to the
 // JSON of the response.
@@ -77,5 +82,20 @@ class ScalarsTest : ScalarHandlingSpec() {
             assertFalse(literal.errors.isEmpty())
             assertTrue(literal.errors[0].message.contains("JSON"), literal.errors.toString())
         }
+    }
+
+    @Test
+    fun theConfigurationOfAScalarHasPropertiesThatCanBeSetAndCleared() {
+        val scalar = ScalarConfiguration("local-date")
+        scalar.format = "uuuu/MM/dd"
+        assertEquals("uuuu/MM/dd", scalar.format)
+        scalar.format = null
+        assertNull(scalar.format)
+
+        val scalars = ScalarsConfiguration()
+        scalars.zone = ZoneOffset.UTC
+        assertEquals(ZoneOffset.UTC, scalars.zone)
+        scalars.zone = null
+        assertNull(scalars.zone)
     }
 }

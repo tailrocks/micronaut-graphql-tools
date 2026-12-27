@@ -18,4 +18,7 @@
  *
  * <p><b>Audience.</b> Public API. An application implements these interfaces as beans.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.customizer;
+
+import org.jspecify.annotations.NullMarked;

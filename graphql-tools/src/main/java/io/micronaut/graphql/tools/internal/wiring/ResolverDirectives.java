@@ -18,8 +18,8 @@ package io.micronaut.graphql.tools.internal.wiring;
 import graphql.language.FieldDefinition;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /** Reads the configured resolver directives of a field and checks that the schema declares them. */
@@ -32,8 +32,7 @@ final class ResolverDirectives {
         this.s = s;
     }
 
-    @Nullable
-    String find(FieldDefinition fieldDefinition) {
+    @Nullable String find(FieldDefinition fieldDefinition) {
         for (String directive : s.configuration.getResolverDirectives()) {
             if (fieldDefinition.hasDirective(directive)) {
                 return directive;

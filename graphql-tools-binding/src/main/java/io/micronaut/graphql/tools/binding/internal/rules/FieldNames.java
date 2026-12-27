@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.binding.internal.rules;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -61,8 +61,7 @@ public final class FieldNames {
      * @return the property a getter ({@code getX} with a result, {@code isX} with a boolean result, no parameter) or a
      * setter ({@code setX}, one parameter) reads or writes, or {@code null} for any other method
      */
-    @Nullable
-    public static String accessedProperty(String methodName, int parameterCount, boolean returnsVoid,
+    public static @Nullable String accessedProperty(String methodName, int parameterCount, boolean returnsVoid,
                                           boolean returnsBoolean) {
         if (parameterCount == 0) {
             boolean isGetter = !methodName.startsWith("get") && methodName.startsWith("is");
@@ -116,8 +115,7 @@ public final class FieldNames {
      * @return the name without a {@code get} or {@code is} prefix, in the form of a bean property name, or {@code null}
      * when the name has no such prefix followed by an upper-case letter
      */
-    @Nullable
-    public static String unprefixed(String methodName) {
+    public static @Nullable String unprefixed(String methodName) {
         int prefix = methodName.startsWith("get") ? 3 : methodName.startsWith("is") ? 2 : 0;
         if (prefix == 0 || methodName.length() == prefix || !Character.isUpperCase(methodName.charAt(prefix))) {
             return null;
@@ -125,8 +123,7 @@ public final class FieldNames {
         return propertyName(methodName.substring(prefix));
     }
 
-    @Nullable
-    private static String propertyName(String rest) {
+    private static @Nullable String propertyName(String rest) {
         if (rest.isEmpty() || !Character.isUpperCase(rest.charAt(0))) {
             return null;
         }

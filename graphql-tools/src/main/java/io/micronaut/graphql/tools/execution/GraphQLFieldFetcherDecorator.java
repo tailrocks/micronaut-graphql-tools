@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.execution;
 
 import graphql.schema.DataFetcher;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Wraps the data fetcher of selected fields, for cross-cutting logic such as sanitising arguments. A bean of this type
@@ -59,6 +58,5 @@ public interface GraphQLFieldFetcherDecorator {
      * @param fetcher the fetcher of the field with the inner decorators and the library's wrappers applied
      * @return {@code fetcher} itself to leave the field alone, or a fetcher that wraps it; never null
      */
-    @NonNull
-    DataFetcher<Object> decorate(@NonNull FieldDescriptor field, @NonNull DataFetcher<Object> fetcher);
+    DataFetcher<Object> decorate(FieldDescriptor field, DataFetcher<Object> fetcher);
 }

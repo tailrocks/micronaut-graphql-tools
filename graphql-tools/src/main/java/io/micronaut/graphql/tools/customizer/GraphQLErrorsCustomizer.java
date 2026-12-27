@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.customizer;
 
 import graphql.GraphQLError;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 
 import java.util.List;
@@ -52,8 +51,7 @@ public interface GraphQLErrorsCustomizer {
      * @param errors the errors of the response, never empty; do not modify the list
      * @return the errors to send; an empty list sends a response without {@code errors} and ends the chain: no later customizer is called
      */
-    @NonNull
-    List<GraphQLError> customize(@NonNull List<GraphQLError> errors);
+    List<GraphQLError> customize(List<GraphQLError> errors);
 
     /**
      * The form that the library calls. Override it to read the request of the errors; the default ignores the request and calls
@@ -67,8 +65,7 @@ public interface GraphQLErrorsCustomizer {
      *                library built it when the operation ended before that (a rejected, cancelled or timed-out operation)
      * @return the errors to send; an empty list sends a response without {@code errors} and ends the chain: no later customizer is called
      */
-    @NonNull
-    default List<GraphQLError> customize(@NonNull List<GraphQLError> errors, @NonNull GraphQLExecutionRequest request) {
+    default List<GraphQLError> customize(List<GraphQLError> errors, GraphQLExecutionRequest request) {
         return customize(errors);
     }
 

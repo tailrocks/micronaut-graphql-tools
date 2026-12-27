@@ -23,4 +23,7 @@
  *
  * <p><b>Audience.</b> Public. An application that picks its endpoint at run time injects the registry from here.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.client.registry;
+
+import org.jspecify.annotations.NullMarked;

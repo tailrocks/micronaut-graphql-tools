@@ -20,4 +20,7 @@
  *
  * <p><b>Audience.</b> Public API. An application reads the constants; it never calls into the implementation.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.upload;
+
+import org.jspecify.annotations.NullMarked;

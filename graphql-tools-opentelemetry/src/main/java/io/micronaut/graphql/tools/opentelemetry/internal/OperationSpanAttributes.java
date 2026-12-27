@@ -17,12 +17,12 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.api.instrumenter.AttributesExtractor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The OpenTelemetry GraphQL semantic-convention attributes of a request span, set when it ends, when the operation is known.

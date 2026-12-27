@@ -24,7 +24,6 @@ import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.GraphQLNamedType;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.core.type.Executable;
 import io.micronaut.graphql.tools.binding.internal.rules.ArgumentVerdict.SlotKind;
@@ -51,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 import io.micronaut.graphql.tools.internal.input.InputConversionException;
 import io.micronaut.graphql.tools.internal.input.ValueConverter;
 import io.micronaut.graphql.tools.internal.input.ValueConverters;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Alexey Zhokhov
@@ -91,8 +91,7 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
     private final boolean needsState;
     private final Object instance;
     private final PerCallResolver perCall;
-    @Nullable
-    private final SuspendInvoker suspendInvoker;
+    private final @Nullable SuspendInvoker suspendInvoker;
 
     public MicronautExecutableMethodDataFetcher(
             Executable<Object, ?> executable,
@@ -323,8 +322,7 @@ public class MicronautExecutableMethodDataFetcher implements DataFetcher<Object>
         return (Class<? extends Principal>[]) new Class<?>[size];
     }
 
-    @Nullable
-    private static Object principal(@Nullable ExecutionState state, Class<? extends Principal> type) {
+    private static @Nullable Object principal(@Nullable ExecutionState state, Class<? extends Principal> type) {
         HttpRequest<?> request = state == null ? null : state.getHttpRequest();
         return request == null ? null : request.getUserPrincipal(type).orElse(null);
     }

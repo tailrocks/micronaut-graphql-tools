@@ -58,9 +58,9 @@ class LowLevelClientTest(
 
         val response = client.executeBlocking(request)
 
-        assertEquals(listOf(Profile("bob", "Bob Di")), response.dataOrThrow().searchProfile)
+        assertEquals(listOf(Profile("bob", "Bob Di")), response.requireData().searchProfile)
         // end::typed-query[]
-        assertEquals(200, response.httpResponse().code())
+        assertEquals(200, response.httpResponse()!!.code())
     }
 
     @Test

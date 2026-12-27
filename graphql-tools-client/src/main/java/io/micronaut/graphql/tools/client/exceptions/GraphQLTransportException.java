@@ -16,12 +16,12 @@
 package io.micronaut.graphql.tools.client.exceptions;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.simple.SimpleHttpHeaders;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 
@@ -52,7 +52,7 @@ public class GraphQLTransportException extends GraphQLClientException {
     private final String body;
     private final transient HttpHeaders headers;
     private final boolean timeout;
-    private final transient GraphQLResponse<?> response;
+    private final transient @Nullable GraphQLResponse<?> response;
 
     /**
      * Creates an exception.
@@ -116,7 +116,8 @@ public class GraphQLTransportException extends GraphQLClientException {
     /**
      * Returns the headers of the HTTP response.
      *
-     * @return the headers, empty when no HTTP response was received
+     * @return the headers, empty when no HTTP response was received; {@code null} only on an exception that was deserialized,
+     *         because the headers are not serialized
      */
     public HttpHeaders getHeaders() {
         return headers;
@@ -148,8 +149,7 @@ public class GraphQLTransportException extends GraphQLClientException {
      * @return the response, or {@code null} for a failure whose body is not a GraphQL response, and for a connection error or a timeout
      * @since 2.0.0
      */
-    @Nullable
-    public GraphQLResponse<?> getResponse() {
+    public @Nullable GraphQLResponse<?> getResponse() {
         return response;
     }
 
@@ -164,7 +164,7 @@ public class GraphQLTransportException extends GraphQLClientException {
      * @return the exception to throw
      */
     @Internal
-    public static GraphQLTransportException errorStatus(String setting, HttpResponse<?> http, @Nullable byte[] body, GraphQLResponse<?> response) {
+    public static GraphQLTransportException errorStatus(String setting, HttpResponse<?> http, byte @Nullable [] body, GraphQLResponse<?> response) {
         String detail = response.errors().isEmpty()
                 ? "the body holds GraphQL data"
                 : "the body holds GraphQL errors: " + abbreviate(response.errors().get(0).message());
@@ -179,7 +179,7 @@ public class GraphQLTransportException extends GraphQLClientException {
      * @return the text, or {@code null} when there is no body
      */
     @Internal
-    public static @Nullable String bodyPrefix(@Nullable byte[] body) {
+    public static @Nullable String bodyPrefix(byte @Nullable [] body) {
         if (body == null) {
             return null;
         }

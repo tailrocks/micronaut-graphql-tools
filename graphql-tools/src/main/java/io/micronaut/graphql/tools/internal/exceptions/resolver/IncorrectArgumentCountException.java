@@ -18,8 +18,8 @@ package io.micronaut.graphql.tools.internal.exceptions.resolver;
 import io.micronaut.graphql.tools.internal.exceptions.AbstractMappingException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.MappingContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Alexey Zhokhov

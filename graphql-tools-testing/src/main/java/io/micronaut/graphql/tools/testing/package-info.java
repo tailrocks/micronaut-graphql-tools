@@ -21,4 +21,7 @@
  *
  * <p><b>Audience.</b> Public API, for test code. An application never uses it in production code.</p>
  */
+@NullMarked
 package io.micronaut.graphql.tools.testing;
+
+import org.jspecify.annotations.NullMarked;

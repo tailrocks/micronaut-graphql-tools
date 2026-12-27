@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.binding.internal.client;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 

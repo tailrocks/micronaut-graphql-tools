@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.internal.wiring.interfaces;
 
 import graphql.language.TypeDefinition;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.rules.TypeClassDerivation;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.InvalidConfigurationException;
@@ -25,6 +24,7 @@ import io.micronaut.graphql.tools.internal.exceptions.implementation.AmbiguousTy
 import io.micronaut.graphql.tools.internal.model.GraphQLBeanIntrospectionRegistry;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.mapping.SchemaMappingDictionary;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -44,8 +44,7 @@ final class TypeClasses {
 
     private final SchemaMappingDictionary dictionary;
     private final GraphQLBeanIntrospectionRegistry registry;
-    @Nullable
-    private final String convention;
+    private final @Nullable String convention;
 
     TypeClasses(SchemaMappingDictionary dictionary, GraphQLBeanIntrospectionRegistry registry, @Nullable String convention) {
         this.dictionary = dictionary;
@@ -64,8 +63,7 @@ final class TypeClasses {
      * @return its class, or {@code null} when neither the dictionary nor the derivation names one
      * @throws AmbiguousTypeClassException if no dictionary entry exists and several classes match
      */
-    @Nullable
-    Class<?> find(TypeDefinition<?> type, MappingContext mappingContext) {
+    @Nullable Class<?> find(TypeDefinition<?> type, MappingContext mappingContext) {
         Class<?> mapped = dictionary.getTypes().get(type.getName());
         if (mapped != null) {
             return mapped;
@@ -82,8 +80,7 @@ final class TypeClasses {
      * {@code declaredClass} that declares the name with {@code @GraphQLType(name)}, else {@code null}
      * @throws AmbiguousTypeClassException if no dictionary entry exists and several classes match
      */
-    @Nullable
-    Class<?> find(TypeDefinition<?> type, Class<?> declaredClass, MappingContext mappingContext) {
+    @Nullable Class<?> find(TypeDefinition<?> type, Class<?> declaredClass, MappingContext mappingContext) {
         Class<?> found = find(type, mappingContext);
         if (found != null) {
             return found;
@@ -137,8 +134,7 @@ final class TypeClasses {
         return generatedClass;
     }
 
-    @Nullable
-    private Class<?> findDerived(TypeDefinition<?> type, MappingContext mappingContext,
+    private @Nullable Class<?> findDerived(TypeDefinition<?> type, MappingContext mappingContext,
                                  List<TypeClassDerivation.Candidate> candidates) {
         List<String> matches = TypeClassDerivation.matching(type.getName(), convention, candidates);
         if (matches.size() > 1) {
@@ -164,8 +160,7 @@ final class TypeClasses {
 
     // The sealed-ancestor check in find gates this fallback. Consider only introspected types assignable to the declared
     // type; matching is by name and does not inspect the permits clause.
-    @Nullable
-    private Class<?> findPermitted(TypeDefinition<?> objectType, Class<?> sealedClass, MappingContext mappingContext) {
+    private @Nullable Class<?> findPermitted(TypeDefinition<?> objectType, Class<?> sealedClass, MappingContext mappingContext) {
         Class<?> found = findPermitted(objectType, registry.getAssignableTypeClassCandidates(sealedClass), mappingContext);
         // an object type that a hand-written class implements has no class of its own: its contract, a permitted interface
         return found != null ? found : findPermitted(objectType, registry.getContractCandidates().stream()
@@ -177,16 +172,14 @@ final class TypeClasses {
     // interface that is assignable to the declared type and declares the name with @GraphQLType(name), which is how the code
     // generator names the open interface of a renamed model. Only a declared name matches, never a simple name, because an
     // interface has no naming convention and the declared type is not a closed set of permitted subtypes.
-    @Nullable
-    private Class<?> findDeclaredContract(TypeDefinition<?> objectType, Class<?> declaredClass, MappingContext mappingContext) {
+    private @Nullable Class<?> findDeclaredContract(TypeDefinition<?> objectType, Class<?> declaredClass, MappingContext mappingContext) {
         return findPermitted(objectType, registry.getContractCandidates().stream()
                 .filter(it -> !it.declaredName().isEmpty())
                 .filter(it -> declaredClass.isAssignableFrom(registry.getCandidateClass(it.className())))
                 .toList(), mappingContext);
     }
 
-    @Nullable
-    private Class<?> findPermitted(TypeDefinition<?> objectType, List<TypeClassDerivation.Candidate> permitted,
+    private @Nullable Class<?> findPermitted(TypeDefinition<?> objectType, List<TypeClassDerivation.Candidate> permitted,
                                    MappingContext mappingContext) {
         List<String> matches = TypeClassDerivation.matchingPermitted(objectType.getName(), permitted);
         if (matches.size() > 1) {

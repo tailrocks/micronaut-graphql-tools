@@ -127,9 +127,9 @@ class UndecodableBodyTest : TestPropertyProvider {
         status = 502
         body = "{\"errors\":[{\"message\":\"upstream\"}]}"
 
-        val response = client.executeBlocking<Map<String, Any>>(GraphQLRequest.builder().document("{ a }").build())
+        val response = client.executeBlocking<Map<String, Any?>>(GraphQLRequest.builder().document("{ a }").build())
 
-        assertEquals(502, response.httpResponse().code())
+        assertEquals(502, response.httpResponse()!!.code())
         assertEquals("upstream", response.errors()[0].message())
     }
 }

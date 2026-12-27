@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.visitor;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -72,8 +72,7 @@ final class ModelCoverage {
      * @return the class that a judgement since {@link #resetMissed()} found not covered and that the sentence names, or
      * {@code null}
      */
-    @Nullable
-    Missed missedIn(String sentence) {
+    @Nullable Missed missedIn(String sentence) {
         return missed.stream().filter(it -> names(sentence, it.name())).findFirst().orElse(null);
     }
 

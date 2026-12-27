@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.List;
@@ -172,10 +172,11 @@ public interface GraphQLSession extends GraphQLHttpClient {
      *
      * @param name    the name
      * @param value   the value
-     * @param path    the path that a request path must be under, {@code /} when the response gave none
+     * @param path    the path that a request path must be under, {@code /} when the response gave none; {@code null} or empty in a
+     *                cookie of your own means {@code /}, which the copy that a session stores has
      * @param expires the instant after which the cookie is dropped, or {@code null} for a cookie that lasts as long as the session
      */
-    record Cookie(String name, String value, String path, @Nullable Instant expires) {
+    record Cookie(String name, String value, @Nullable String path, @Nullable Instant expires) {
 
         /**
          * Creates a cookie for the whole endpoint that lasts as long as the session.
@@ -193,10 +194,10 @@ public interface GraphQLSession extends GraphQLHttpClient {
          *
          * @param name  the name
          * @param value the value
-         * @param path  the path that a request path must be under
+         * @param path  the path that a request path must be under, or {@code null} for {@code /}
          * @return the cookie, with no expiry
          */
-        public static Cookie of(String name, String value, String path) {
+        public static Cookie of(String name, String value, @Nullable String path) {
             return new Cookie(name, value, path, null);
         }
 

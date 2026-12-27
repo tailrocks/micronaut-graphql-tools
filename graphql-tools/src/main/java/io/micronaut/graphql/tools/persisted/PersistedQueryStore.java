@@ -16,8 +16,7 @@
 package io.micronaut.graphql.tools.persisted;
 
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The store of persisted queries, by the SHA-256 hash of their text. The library reads it for a request that carries
@@ -45,8 +44,7 @@ public interface PersistedQueryStore {
      * @param hash the SHA-256 of the UTF-8 text of the query, as 64 lower-case hexadecimal digits
      * @return the text of the query, or {@code null} when the store does not know the hash
      */
-    @Nullable
-    String find(@NonNull String hash);
+    @Nullable String find(String hash);
 
     /**
      * Remembers a query. In {@code apq} mode the library calls it once the text has been checked against the hash and is not
@@ -57,7 +55,7 @@ public interface PersistedQueryStore {
      * @param hash  the SHA-256 of the UTF-8 text of the query, as 64 lower-case hexadecimal digits
      * @param query the text of the query
      */
-    default void put(@NonNull String hash, @NonNull String query) {
+    default void put(String hash, String query) {
     }
 
 }

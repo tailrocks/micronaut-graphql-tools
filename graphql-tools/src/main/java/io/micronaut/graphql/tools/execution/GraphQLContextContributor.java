@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.execution;
 
 import graphql.GraphQLContext;
-import io.micronaut.core.annotation.NonNull;
 
 /**
  * Adds values to the {@link GraphQLContext} of an execution, where resolvers read them with
@@ -48,6 +47,6 @@ public interface GraphQLContextContributor {
      * @param context the context of the execution
      * @param request a read-only view of the execution
      */
-    void contribute(@NonNull GraphQLContext context, @NonNull GraphQLExecutionRequest request);
+    void contribute(GraphQLContext context, GraphQLExecutionRequest request);
 
 }

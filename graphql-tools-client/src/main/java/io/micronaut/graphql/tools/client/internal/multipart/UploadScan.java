@@ -16,8 +16,8 @@
 package io.micronaut.graphql.tools.client.internal.multipart;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.Upload;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -54,8 +54,7 @@ public final class UploadScan implements AutoCloseable {
         return scan;
     }
 
-    @Nullable
-    static UploadScan current() {
+    static @Nullable UploadScan current() {
         return CURRENT.get();
     }
 

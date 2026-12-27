@@ -16,7 +16,7 @@
 package io.micronaut.graphql.tools.binding.internal.finding;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A position in a client document: a line of a file of the client directory, or a line of the document that an annotation

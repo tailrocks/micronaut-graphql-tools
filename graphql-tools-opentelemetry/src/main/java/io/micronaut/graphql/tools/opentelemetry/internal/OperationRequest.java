@@ -17,8 +17,8 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import graphql.GraphQLContext;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the request instrumenter sees of a request: the context, and the operation, which is known once the operation is reached.
@@ -40,14 +40,12 @@ final class OperationRequest implements GraphQLServerRequest {
     }
 
     @Override
-    @Nullable
-    public String getOperationName() {
+    public @Nullable String getOperationName() {
         return name;
     }
 
     @Override
-    @Nullable
-    public String getOperationType() {
+    public @Nullable String getOperationType() {
         return type;
     }
 

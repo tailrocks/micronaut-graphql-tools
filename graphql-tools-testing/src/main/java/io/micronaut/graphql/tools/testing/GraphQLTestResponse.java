@@ -17,8 +17,7 @@ package io.micronaut.graphql.tools.testing;
 
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,15 +46,13 @@ public final class GraphQLTestResponse {
     /**
      * @return the {@code data} of the response, or {@code null} when the operation produced none (a validation error)
      */
-    @Nullable
-    public Map<String, Object> getData() {
+    public @Nullable Map<String, @Nullable Object> getData() {
         return result.getData();
     }
 
     /**
      * @return the errors of the response, empty when there are none
      */
-    @NonNull
     public List<GraphQLError> getErrors() {
         return result.getErrors();
     }
@@ -63,15 +60,13 @@ public final class GraphQLTestResponse {
     /**
      * @return the {@code extensions} of the response, or {@code null} when there are none
      */
-    @Nullable
-    public Map<Object, Object> getExtensions() {
+    public @Nullable Map<Object, @Nullable Object> getExtensions() {
         return result.getExtensions();
     }
 
     /**
      * @return the result of graphql-java that this response wraps
      */
-    @NonNull
     public ExecutionResult getResult() {
         return result;
     }
@@ -82,8 +77,7 @@ public final class GraphQLTestResponse {
      * @param path the path of the value
      * @return the value, or empty when the path does not exist or its value is {@code null}
      */
-    @NonNull
-    public Optional<Object> path(@NonNull String path) {
+    public Optional<Object> path(String path) {
         Object value = resolve(path);
         return value == MISSING ? Optional.empty() : Optional.ofNullable(value);
     }
@@ -97,8 +91,7 @@ public final class GraphQLTestResponse {
      * @return the value, or empty when the path does not exist or its value is {@code null}
      * @throws AssertionError when the value is not of the type
      */
-    @NonNull
-    public <T> Optional<T> path(@NonNull String path, @NonNull Class<T> type) {
+    public <T> Optional<T> path(String path, Class<T> type) {
         Optional<Object> value = path(path);
         if (value.isPresent() && !type.isInstance(value.get())) {
             throw fail("the value at " + path + " is a " + value.get().getClass().getName() + ", not a " + type.getName());
@@ -110,7 +103,6 @@ public final class GraphQLTestResponse {
      * @return this response, when it has no errors
      * @throws AssertionError when it has an error
      */
-    @NonNull
     public GraphQLTestResponse assertNoErrors() {
         if (!getErrors().isEmpty()) {
             throw fail("expected no errors");
@@ -123,7 +115,6 @@ public final class GraphQLTestResponse {
      * @return this response
      * @throws AssertionError when the number differs
      */
-    @NonNull
     public GraphQLTestResponse assertErrorCount(int count) {
         if (getErrors().size() != count) {
             throw fail("expected " + count + " error(s)");
@@ -137,8 +128,7 @@ public final class GraphQLTestResponse {
      * @return this response
      * @throws AssertionError when the path does not exist or has another value
      */
-    @NonNull
-    public GraphQLTestResponse assertPath(@NonNull String path, @Nullable Object expected) {
+    public GraphQLTestResponse assertPath(String path, @Nullable Object expected) {
         Object value = resolve(path);
         if (value == MISSING) {
             throw fail("expected " + path + " to be " + expected + ", but the path does not exist");
@@ -154,8 +144,7 @@ public final class GraphQLTestResponse {
      * @return this response, when the path exists and its value is {@code null}
      * @throws AssertionError otherwise
      */
-    @NonNull
-    public GraphQLTestResponse assertPathNull(@NonNull String path) {
+    public GraphQLTestResponse assertPathNull(String path) {
         return assertPath(path, null);
     }
 
@@ -164,8 +153,7 @@ public final class GraphQLTestResponse {
      * @return this response, when the path exists and its value is not {@code null}
      * @throws AssertionError otherwise
      */
-    @NonNull
-    public GraphQLTestResponse assertPathPresent(@NonNull String path) {
+    public GraphQLTestResponse assertPathPresent(String path) {
         Object value = resolve(path);
         if (value == MISSING || value == null) {
             throw fail("expected " + path + " to have a value");
@@ -178,8 +166,7 @@ public final class GraphQLTestResponse {
      * @return this response, when an error has such a message
      * @throws AssertionError otherwise
      */
-    @NonNull
-    public GraphQLTestResponse assertErrorMessage(@NonNull String part) {
+    public GraphQLTestResponse assertErrorMessage(String part) {
         for (GraphQLError error : getErrors()) {
             if (error.getMessage() != null && error.getMessage().contains(part)) {
                 return this;
@@ -193,8 +180,7 @@ public final class GraphQLTestResponse {
      * @return this response, when an error has this path
      * @throws AssertionError otherwise
      */
-    @NonNull
-    public GraphQLTestResponse assertErrorPath(@NonNull String path) {
+    public GraphQLTestResponse assertErrorPath(String path) {
         for (GraphQLError error : getErrors()) {
             if (error.getPath() != null && format(error.getPath()).equals(path)) {
                 return this;
@@ -209,8 +195,7 @@ public final class GraphQLTestResponse {
      * @return this response, when an error has the extension
      * @throws AssertionError otherwise
      */
-    @NonNull
-    public GraphQLTestResponse assertErrorExtension(@NonNull String key, @Nullable Object value) {
+    public GraphQLTestResponse assertErrorExtension(String key, @Nullable Object value) {
         for (GraphQLError error : getErrors()) {
             Map<String, Object> extensions = error.getExtensions();
             if (extensions != null && extensions.containsKey(key) && Objects.equals(extensions.get(key), value)) {
@@ -226,8 +211,7 @@ public final class GraphQLTestResponse {
      * @return this response
      * @throws AssertionError when the response has no such extension
      */
-    @NonNull
-    public GraphQLTestResponse assertExtension(@NonNull String key, @Nullable Object value) {
+    public GraphQLTestResponse assertExtension(String key, @Nullable Object value) {
         Map<Object, Object> extensions = getExtensions();
         if (extensions == null || !extensions.containsKey(key) || !Objects.equals(extensions.get(key), value)) {
             throw fail("expected the extension " + key + " = " + value);

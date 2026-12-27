@@ -17,13 +17,12 @@ package io.micronaut.graphql.tools.config;
 
 import io.micronaut.context.annotation.ConfigurationProperties;
 import io.micronaut.core.annotation.Experimental;
-import io.micronaut.core.annotation.NonNull;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.format.MapFormat;
 import io.micronaut.core.naming.conventions.StringConvention;
 import io.micronaut.core.util.ArgumentUtils;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.scheduling.TaskExecutors;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.List;
@@ -105,7 +104,7 @@ public class GraphQLToolsConfiguration {
     private List<String> resolverDirectives = List.of();
     private boolean strict = true;
     private boolean resolverAccessorPrefixes;
-    private String typeClassConvention;
+    private @Nullable String typeClassConvention;
     private Map<String, CheckSeverity> checks = Map.of();
     private AllowConfiguration allow = new AllowConfiguration();
     private boolean eagerInit = true;
@@ -122,7 +121,6 @@ public class GraphQLToolsConfiguration {
      * @return how a field is bound when both a member of its Java type (a property or a {@code @GraphQLField} method)
      * and a type resolver method can bind it
      */
-    @NonNull
     public Precedence getPrecedence() {
         return precedence;
     }
@@ -134,7 +132,7 @@ public class GraphQLToolsConfiguration {
      *
      * @param precedence the precedence
      */
-    public void setPrecedence(@NonNull Precedence precedence) {
+    public void setPrecedence(Precedence precedence) {
         ArgumentUtils.requireNonNull("precedence", precedence);
         this.precedence = precedence;
     }
@@ -142,7 +140,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the names of the schema directives that mark a field as bound by a type resolver
      */
-    @NonNull
     public List<String> getResolverDirectives() {
         return resolverDirectives;
     }
@@ -155,7 +152,7 @@ public class GraphQLToolsConfiguration {
      *
      * @param resolverDirectives the directive names
      */
-    public void setResolverDirectives(@NonNull List<String> resolverDirectives) {
+    public void setResolverDirectives(List<String> resolverDirectives) {
         ArgumentUtils.requireNonNull("resolverDirectives", resolverDirectives);
         this.resolverDirectives = List.copyOf(resolverDirectives);
     }
@@ -201,8 +198,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the naming convention that derives the class of an object type, or {@code null} for none
      */
-    @Nullable
-    public String getTypeClassConvention() {
+    public @Nullable String getTypeClassConvention() {
         return typeClassConvention;
     }
 
@@ -223,7 +219,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the severity of each check by its code, as written: {@code fail}, {@code warn} or {@code ignore}
      */
-    @NonNull
     public Map<String, CheckSeverity> getChecks() {
         return checks;
     }
@@ -240,7 +235,7 @@ public class GraphQLToolsConfiguration {
      *
      * @param checks the severity of each check by its code
      */
-    public void setChecks(@NonNull Map<String, CheckSeverity> checks) {
+    public void setChecks(Map<String, CheckSeverity> checks) {
         ArgumentUtils.requireNonNull("checks", checks);
         this.checks = Map.copyOf(checks);
     }
@@ -248,7 +243,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the findings, types and directives the checks accept, under {@value #PREFIX}.allow
      */
-    @NonNull
     public AllowConfiguration getAllow() {
         return allow;
     }
@@ -256,7 +250,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param allow the findings, types and directives the checks accept
      */
-    public void setAllow(@NonNull AllowConfiguration allow) {
+    public void setAllow(AllowConfiguration allow) {
         ArgumentUtils.requireNonNull("allow", allow);
         this.allow = allow;
     }
@@ -283,7 +277,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options of the schema files, under {@value #PREFIX}.schema
      */
-    @NonNull
     public SchemaConfiguration getSchema() {
         return schema;
     }
@@ -291,7 +284,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param schema the options of the schema files
      */
-    public void setSchema(@NonNull SchemaConfiguration schema) {
+    public void setSchema(SchemaConfiguration schema) {
         ArgumentUtils.requireNonNull("schema", schema);
         this.schema = schema;
     }
@@ -299,7 +292,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options of the binding manifest, under {@value #PREFIX}.manifest
      */
-    @NonNull
     public ManifestConfiguration getManifest() {
         return manifest;
     }
@@ -307,7 +299,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param manifest the options of the binding manifest
      */
-    public void setManifest(@NonNull ManifestConfiguration manifest) {
+    public void setManifest(ManifestConfiguration manifest) {
         ArgumentUtils.requireNonNull("manifest", manifest);
         this.manifest = manifest;
     }
@@ -315,7 +307,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options of the HTTP route, under {@value #PREFIX}.http
      */
-    @NonNull
     public HttpConfiguration getHttp() {
         return http;
     }
@@ -323,7 +314,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param http the options of the HTTP route
      */
-    public void setHttp(@NonNull HttpConfiguration http) {
+    public void setHttp(HttpConfiguration http) {
         ArgumentUtils.requireNonNull("http", http);
         this.http = http;
     }
@@ -331,7 +322,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options of the execution of operations, under {@value #PREFIX}.execution
      */
-    @NonNull
     public ExecutionConfiguration getExecution() {
         return execution;
     }
@@ -339,7 +329,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param execution the options of the execution of operations
      */
-    public void setExecution(@NonNull ExecutionConfiguration execution) {
+    public void setExecution(ExecutionConfiguration execution) {
         ArgumentUtils.requireNonNull("execution", execution);
         this.execution = execution;
     }
@@ -347,7 +337,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options of error handling, under {@value #PREFIX}.errors
      */
-    @NonNull
     public ErrorsConfiguration getErrors() {
         return errors;
     }
@@ -355,7 +344,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param errors the options of error handling
      */
-    public void setErrors(@NonNull ErrorsConfiguration errors) {
+    public void setErrors(ErrorsConfiguration errors) {
         ArgumentUtils.requireNonNull("errors", errors);
         this.errors = errors;
     }
@@ -363,7 +352,6 @@ public class GraphQLToolsConfiguration {
     /**
      * @return the options that protect the server from expensive operations, under {@value #PREFIX}.protection
      */
-    @NonNull
     public ProtectionConfiguration getProtection() {
         return protection;
     }
@@ -371,7 +359,7 @@ public class GraphQLToolsConfiguration {
     /**
      * @param protection the options that protect the server from expensive operations
      */
-    public void setProtection(@NonNull ProtectionConfiguration protection) {
+    public void setProtection(ProtectionConfiguration protection) {
         ArgumentUtils.requireNonNull("protection", protection);
         this.protection = protection;
     }
@@ -380,7 +368,6 @@ public class GraphQLToolsConfiguration {
      * @return the options of the persisted queries, under {@value #PREFIX}.persisted-queries
      * @since 2.0.0
      */
-    @NonNull
     public PersistedQueriesConfiguration getPersistedQueries() {
         return persistedQueries;
     }
@@ -389,7 +376,7 @@ public class GraphQLToolsConfiguration {
      * @param persistedQueries the options of the persisted queries
      * @since 2.0.0
      */
-    public void setPersistedQueries(@NonNull PersistedQueriesConfiguration persistedQueries) {
+    public void setPersistedQueries(PersistedQueriesConfiguration persistedQueries) {
         ArgumentUtils.requireNonNull("persistedQueries", persistedQueries);
         this.persistedQueries = persistedQueries;
     }
@@ -398,7 +385,6 @@ public class GraphQLToolsConfiguration {
      * @return the options of the {@code graphql-transport-ws} handler of the library, under {@value #PREFIX}.graphql-ws
      * @since 2.0.0
      */
-    @NonNull
     public WsConfiguration getGraphqlWs() {
         return graphqlWs;
     }
@@ -407,7 +393,7 @@ public class GraphQLToolsConfiguration {
      * @param graphqlWs the options of the {@code graphql-transport-ws} handler of the library
      * @since 2.0.0
      */
-    public void setGraphqlWs(@NonNull WsConfiguration graphqlWs) {
+    public void setGraphqlWs(WsConfiguration graphqlWs) {
         ArgumentUtils.requireNonNull("graphqlWs", graphqlWs);
         this.graphqlWs = graphqlWs;
     }
@@ -636,7 +622,6 @@ public class GraphQLToolsConfiguration {
          * @return how the depth and complexity limits count a fragment that is spread more than once
          * @since 1.0.0
          */
-        @NonNull
         public FragmentCounting getCountFragments() {
             return countFragments;
         }
@@ -649,7 +634,7 @@ public class GraphQLToolsConfiguration {
          * @param countFragments the counting
          * @since 1.0.0
          */
-        public void setCountFragments(@NonNull FragmentCounting countFragments) {
+        public void setCountFragments(FragmentCounting countFragments) {
             ArgumentUtils.requireNonNull("countFragments", countFragments);
             this.countFragments = countFragments;
         }
@@ -695,13 +680,11 @@ public class GraphQLToolsConfiguration {
         private int storeSize = DEFAULT_STORE_SIZE;
         private int storeMaxCharacters = DEFAULT_STORE_MAX_CHARACTERS;
         private int maxQueryLength = DEFAULT_MAX_QUERY_LENGTH;
-        @Nullable
-        private String location;
+        private @Nullable String location;
 
         /**
          * @return what the library does with a request that carries {@code extensions.persistedQuery}
          */
-        @NonNull
         public PersistedQueryMode getMode() {
             return mode;
         }
@@ -714,7 +697,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param mode the mode
          */
-        public void setMode(@NonNull PersistedQueryMode mode) {
+        public void setMode(PersistedQueryMode mode) {
             ArgumentUtils.requireNonNull("mode", mode);
             this.mode = mode;
         }
@@ -788,8 +771,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @return where the default store loads its queries from, or {@code null} for none
          */
-        @Nullable
-        public String getLocation() {
+        public @Nullable String getLocation() {
             return location;
         }
 
@@ -820,13 +802,12 @@ public class GraphQLToolsConfiguration {
 
         private List<String> locations = List.of(DEFAULT_SCHEMA_LOCATION);
         private List<String> expectedFiles = List.of();
-        private Integer maxTokens;
+        private @Nullable Integer maxTokens;
         private CommentDescriptions commentDescriptions = CommentDescriptions.RAW;
 
         /**
          * @return where the schema files are read from when the application provides no {@code TypeDefinitionRegistry} bean
          */
-        @NonNull
         public List<String> getLocations() {
             return locations;
         }
@@ -841,7 +822,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param locations the locations
          */
-        public void setLocations(@NonNull List<String> locations) {
+        public void setLocations(List<String> locations) {
             ArgumentUtils.requireNonNull("locations", locations);
             this.locations = List.copyOf(locations);
         }
@@ -849,7 +830,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the classpath-relative names of the schema files that the locations must find, empty when none is required
          */
-        @NonNull
         public List<String> getExpectedFiles() {
             return expectedFiles;
         }
@@ -866,7 +846,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param expectedFiles the names of the expected schema files
          */
-        public void setExpectedFiles(@NonNull List<String> expectedFiles) {
+        public void setExpectedFiles(List<String> expectedFiles) {
             ArgumentUtils.requireNonNull("expectedFiles", expectedFiles);
             this.expectedFiles = List.copyOf(expectedFiles);
         }
@@ -875,8 +855,7 @@ public class GraphQLToolsConfiguration {
          * @return the most tokens that one schema file may have, or {@code null} for the default limit of the SDL parser of
          * graphql-java
          */
-        @Nullable
-        public Integer getMaxTokens() {
+        public @Nullable Integer getMaxTokens() {
             return maxTokens;
         }
 
@@ -900,7 +879,6 @@ public class GraphQLToolsConfiguration {
          * @return what the schema does with the {@code #} comment lines before a definition that has no {@code """}
          * description
          */
-        @NonNull
         public CommentDescriptions getCommentDescriptions() {
             return commentDescriptions;
         }
@@ -915,7 +893,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param commentDescriptions the policy
          */
-        public void setCommentDescriptions(@NonNull CommentDescriptions commentDescriptions) {
+        public void setCommentDescriptions(CommentDescriptions commentDescriptions) {
             ArgumentUtils.requireNonNull("commentDescriptions", commentDescriptions);
             this.commentDescriptions = commentDescriptions;
         }
@@ -937,23 +915,17 @@ public class GraphQLToolsConfiguration {
         private String executor = DEFAULT_EXECUTOR;
         private boolean dataLoaderStatistics;
         private boolean dataLoaderTiming;
-        @Nullable
-        private String dataLoaderExecutor;
-        @Nullable
-        private Duration dataLoaderDispatchFallback;
-        @Nullable
-        private Duration dataLoaderDispatchFallbackPeriod;
-        @Nullable
-        private Duration timeout;
-        @Nullable
-        private Duration fieldTimeout;
+        private @Nullable String dataLoaderExecutor;
+        private @Nullable Duration dataLoaderDispatchFallback;
+        private @Nullable Duration dataLoaderDispatchFallbackPeriod;
+        private @Nullable Duration timeout;
+        private @Nullable Duration fieldTimeout;
         private Map<String, Duration> fieldTimeouts = Map.of();
 
         /**
          * @return how long an operation may take until its result is ready, or {@code null} for no limit
          */
-        @Nullable
-        public Duration getTimeout() {
+        public @Nullable Duration getTimeout() {
             return timeout;
         }
 
@@ -979,8 +951,7 @@ public class GraphQLToolsConfiguration {
          * @return how long a field may wait for its result, for every field that has no entry in
          *         {@link #getFieldTimeouts()}, or {@code null} for no default
          */
-        @Nullable
-        public Duration getFieldTimeout() {
+        public @Nullable Duration getFieldTimeout() {
             return fieldTimeout;
         }
 
@@ -1009,7 +980,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the timeout of single fields, by schema coordinate
          */
-        @NonNull
         public Map<String, Duration> getFieldTimeouts() {
             return fieldTimeouts;
         }
@@ -1030,7 +1000,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param fieldTimeouts the timeout of each field by its coordinate
          */
-        public void setFieldTimeouts(@NonNull @MapFormat(transformation = MapFormat.MapTransformation.FLAT, keyFormat = StringConvention.RAW) Map<String, Duration> fieldTimeouts) {
+        public void setFieldTimeouts(@MapFormat(transformation = MapFormat.MapTransformation.FLAT, keyFormat = StringConvention.RAW) Map<String, Duration> fieldTimeouts) {
             ArgumentUtils.requireNonNull("fieldTimeouts", fieldTimeouts);
             fieldTimeouts.forEach((coordinate, duration) -> {
                 if (duration == null || duration.isNegative() || duration.isZero()) {
@@ -1081,8 +1051,7 @@ public class GraphQLToolsConfiguration {
          * @return the executor that runs the batch function of a batch loader bean without {@code @ExecuteOn}, or {@code null}
          *         when such a loader runs inline
          */
-        @Nullable
-        public String getDataLoaderExecutor() {
+        public @Nullable String getDataLoaderExecutor() {
             return dataLoaderExecutor;
         }
 
@@ -1107,8 +1076,7 @@ public class GraphQLToolsConfiguration {
          *         fallback is off
          */
         @Experimental
-        @Nullable
-        public Duration getDataLoaderDispatchFallback() {
+        public @Nullable Duration getDataLoaderDispatchFallback() {
             return dataLoaderDispatchFallback;
         }
 
@@ -1142,8 +1110,7 @@ public class GraphQLToolsConfiguration {
          * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
          */
         @Experimental
-        @Nullable
-        public Duration getDataLoaderDispatchFallbackPeriod() {
+        public @Nullable Duration getDataLoaderDispatchFallbackPeriod() {
             return dataLoaderDispatchFallbackPeriod;
         }
 
@@ -1160,8 +1127,7 @@ public class GraphQLToolsConfiguration {
             this.dataLoaderDispatchFallbackPeriod = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD, dataLoaderDispatchFallbackPeriod);
         }
 
-        @Nullable
-        private static Duration positive(String key, @Nullable Duration duration) {
+        private static @Nullable Duration positive(String key, @Nullable Duration duration) {
             if (duration != null && (duration.isNegative() || duration.isZero())) {
                 throw new IllegalArgumentException(key + " must be positive: " + duration);
             }
@@ -1171,7 +1137,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the executor that runs every operation: an executor bean name or {@code none}
          */
-        @NonNull
         public String getExecutor() {
             return executor;
         }
@@ -1188,7 +1153,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param executor the executor bean name, or {@code none}
          */
-        public void setExecutor(@NonNull String executor) {
+        public void setExecutor(String executor) {
             ArgumentUtils.requireNonNull("executor", executor);
             this.executor = executor.strip();
         }
@@ -1212,8 +1177,7 @@ public class GraphQLToolsConfiguration {
         /** The longest {@link #getPingInterval()} and {@link #getPongTimeout()}: one day, far above any proxy timeout. */
         private static final Duration LONGEST = Duration.ofDays(1);
 
-        @Nullable
-        private Duration pingInterval;
+        private @Nullable Duration pingInterval;
         private Duration pongTimeout = DEFAULT_PONG_TIMEOUT;
         private int maxOperations;
         private int maxPendingEvents;
@@ -1222,8 +1186,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @return how often the server sends a {@code ping} to an acknowledged connection, or {@code null} for never
          */
-        @Nullable
-        public Duration getPingInterval() {
+        public @Nullable Duration getPingInterval() {
             return pingInterval;
         }
 
@@ -1250,7 +1213,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return how long a connection may stay silent after a ping of the server before the server closes it
          */
-        @NonNull
         public Duration getPongTimeout() {
             return pongTimeout;
         }
@@ -1266,7 +1228,7 @@ public class GraphQLToolsConfiguration {
          * @param pongTimeout the duration, which must be positive and at most one day
          * @since 2.0.0
          */
-        public void setPongTimeout(@NonNull Duration pongTimeout) {
+        public void setPongTimeout(Duration pongTimeout) {
             ArgumentUtils.requireNonNull("pongTimeout", pongTimeout);
             if (pongTimeout.isNegative() || pongTimeout.isZero() || pongTimeout.compareTo(LONGEST) > 0) {
                 throw new IllegalArgumentException(PREFIX + ".graphql-ws.pong-timeout must be positive and at most 1d: " + pongTimeout);
@@ -1333,7 +1295,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return what happens to an event that finds {@link #getMaxPendingEvents()} events waiting
          */
-        @NonNull
         public OverflowPolicy getOverflowPolicy() {
             return overflowPolicy;
         }
@@ -1347,7 +1308,7 @@ public class GraphQLToolsConfiguration {
          * @param overflowPolicy the policy
          * @since 2.0.0
          */
-        public void setOverflowPolicy(@NonNull OverflowPolicy overflowPolicy) {
+        public void setOverflowPolicy(OverflowPolicy overflowPolicy) {
             ArgumentUtils.requireNonNull("overflowPolicy", overflowPolicy);
             this.overflowPolicy = overflowPolicy;
         }
@@ -1377,10 +1338,8 @@ public class GraphQLToolsConfiguration {
 
         private boolean enabled = true;
         private GetConfiguration get = new GetConfiguration();
-        @Nullable
-        private Integer executionTimeoutStatus;
-        @Nullable
-        private Integer executionRejectedStatus;
+        private @Nullable Integer executionTimeoutStatus;
+        private @Nullable Integer executionRejectedStatus;
 
         /**
          * @return whether the library serves the GraphQL route at {@code graphql.path}
@@ -1405,7 +1364,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the options of {@code GET} at the route, under {@value GraphQLToolsConfiguration#PREFIX}{@code .http.get}
          */
-        @NonNull
         public GetConfiguration getGet() {
             return get;
         }
@@ -1413,7 +1371,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @param get the options of {@code GET} at the route
          */
-        public void setGet(@NonNull GetConfiguration get) {
+        public void setGet(GetConfiguration get) {
             ArgumentUtils.requireNonNull("get", get);
             this.get = get;
         }
@@ -1421,8 +1379,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the HTTP status of an operation that timed out, or {@code null} for {@code 200}
          */
-        @Nullable
-        public Integer getExecutionTimeoutStatus() {
+        public @Nullable Integer getExecutionTimeoutStatus() {
             return executionTimeoutStatus;
         }
 
@@ -1446,8 +1403,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the HTTP status of an operation that the executor rejected, or {@code null} for {@code 200}
          */
-        @Nullable
-        public Integer getExecutionRejectedStatus() {
+        public @Nullable Integer getExecutionRejectedStatus() {
             return executionRejectedStatus;
         }
 
@@ -1464,8 +1420,7 @@ public class GraphQLToolsConfiguration {
             this.executionRejectedStatus = failureStatus(HTTP_EXECUTION_REJECTED_STATUS, executionRejectedStatus);
         }
 
-        @Nullable
-        private static Integer failureStatus(String key, @Nullable Integer code) {
+        private static @Nullable Integer failureStatus(String key, @Nullable Integer code) {
             if (code == null) {
                 return null;
             }
@@ -1520,8 +1475,7 @@ public class GraphQLToolsConfiguration {
     public static class ManifestConfiguration {
 
         private boolean enabled;
-        @Nullable
-        private String path;
+        private @Nullable String path;
 
         /**
          * @return whether the binding manifest is recorded while the schema is bound
@@ -1545,8 +1499,7 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the file the binding manifest is written to at startup, or {@code null} or blank to write none
          */
-        @Nullable
-        public String getPath() {
+        public @Nullable String getPath() {
             return path;
         }
 
@@ -1578,7 +1531,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the names of unreachable types that the checks accept
          */
-        @NonNull
         public List<String> getUnreachable() {
             return unreachable;
         }
@@ -1591,7 +1543,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param unreachable the type names
          */
-        public void setUnreachable(@NonNull List<String> unreachable) {
+        public void setUnreachable(List<String> unreachable) {
             ArgumentUtils.requireNonNull("unreachable", unreachable);
             this.unreachable = List.copyOf(unreachable);
         }
@@ -1599,7 +1551,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the directives the schema may apply without a wiring, because they have no effect at runtime
          */
-        @NonNull
         public List<String> getInertDirectives() {
             return inertDirectives;
         }
@@ -1612,7 +1563,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param inertDirectives the directive names
          */
-        public void setInertDirectives(@NonNull List<String> inertDirectives) {
+        public void setInertDirectives(List<String> inertDirectives) {
             ArgumentUtils.requireNonNull("inertDirectives", inertDirectives);
             this.inertDirectives = List.copyOf(inertDirectives);
         }
@@ -1620,7 +1571,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the directives that a {@link io.micronaut.graphql.tools.customizer.GraphQLSchemaCustomizer} handles where graphql-java calls no wiring
          */
-        @NonNull
         public List<String> getSchemaCustomizerDirectives() {
             return schemaCustomizerDirectives;
         }
@@ -1635,7 +1585,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param schemaCustomizerDirectives the directive names
          */
-        public void setSchemaCustomizerDirectives(@NonNull List<String> schemaCustomizerDirectives) {
+        public void setSchemaCustomizerDirectives(List<String> schemaCustomizerDirectives) {
             ArgumentUtils.requireNonNull("schemaCustomizerDirectives", schemaCustomizerDirectives);
             this.schemaCustomizerDirectives = List.copyOf(schemaCustomizerDirectives);
         }
@@ -1643,7 +1593,6 @@ public class GraphQLToolsConfiguration {
         /**
          * @return the manifest lines of findings that the checks accept
          */
-        @NonNull
         public List<String> getFindings() {
             return findings;
         }
@@ -1657,7 +1606,7 @@ public class GraphQLToolsConfiguration {
          *
          * @param findings the manifest lines
          */
-        public void setFindings(@NonNull List<String> findings) {
+        public void setFindings(List<String> findings) {
             ArgumentUtils.requireNonNull("findings", findings);
             this.findings = List.copyOf(findings);
         }

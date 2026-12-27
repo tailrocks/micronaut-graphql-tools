@@ -15,7 +15,7 @@
  */
 package io.micronaut.graphql.tools.client.exceptions;
 
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The server answered the WebSocket handshake with a subprotocol other than the one that the client offered, or with none. The

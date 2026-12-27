@@ -24,7 +24,6 @@ import io.micronaut.context.annotation.Infrastructure;
 import io.micronaut.core.annotation.AnnotationClassValue;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.mapping.MappingContext;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
@@ -48,6 +47,7 @@ import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.ExecutableMethod;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -163,8 +163,7 @@ public final class GraphQLResolversRegistry {
 
     // the class that @GraphQLTypeResolver names on the bean, or null when the annotation names none (the marker
     // interface TypeResolver<T> names it by its type argument); KSP records the unset default as kotlin.Unit
-    @Nullable
-    private static Class<?> declaredModel(BeanDefinition<?> beanDefinition) {
+    private static @Nullable Class<?> declaredModel(BeanDefinition<?> beanDefinition) {
         return beanDefinition.getValue(GraphQLTypeResolver.class, AnnotationMetadata.VALUE_MEMBER)
                 .map(it -> ((AnnotationClassValue<?>) it).getType().orElse(null))
                 .filter(it -> it != void.class && !"kotlin.Unit".equals(it.getName()))

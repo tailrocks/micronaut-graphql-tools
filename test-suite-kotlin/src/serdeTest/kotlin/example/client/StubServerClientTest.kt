@@ -53,13 +53,13 @@ class StubServerClientTest {
             mapper.close()
         }
 
-        private fun getOrder(id: String): GraphQLRequest<Map<String, Any>> = GraphQLRequest.builder()
+        private fun getOrder(id: String): GraphQLRequest<Map<String, Any?>> = GraphQLRequest.builder()
             .document("query GetOrder(\$id: ID!) { order(id: \$id) { id } }")
             .operationName("GetOrder")
             .variable("id", id)
             .build()
 
-        private fun cancelOrder(id: String): GraphQLRequest<Map<String, Any>> = GraphQLRequest.builder()
+        private fun cancelOrder(id: String): GraphQLRequest<Map<String, Any?>> = GraphQLRequest.builder()
             .document("mutation CancelOrder(\$id: ID!) { cancelOrder(id: \$id) { id } }")
             .operationName("CancelOrder")
             .variable("id", id)

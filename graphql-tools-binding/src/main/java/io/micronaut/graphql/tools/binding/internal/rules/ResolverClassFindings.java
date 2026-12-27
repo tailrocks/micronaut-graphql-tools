@@ -21,7 +21,6 @@ import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.language.SourceLocation;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.binding.internal.finding.Finding;
 import io.micronaut.graphql.tools.binding.internal.finding.SchemaLocation;
@@ -40,6 +39,7 @@ import io.micronaut.graphql.tools.binding.internal.rules.ClassVerdict.FieldVerdi
 import io.micronaut.graphql.tools.binding.internal.rules.ClassVerdict.MethodVerdict;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaCoordinates;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -464,8 +464,7 @@ public final class ResolverClassFindings {
         return new Finding(code.getCode(), coordinate, sentence, method.signature(), null, location, fix);
     }
 
-    @Nullable
-    private static SchemaLocation location(SchemaModel schema, String schemaCoordinate) {
+    private static @Nullable SchemaLocation location(SchemaModel schema, String schemaCoordinate) {
         SourceLocation at = schema.locationOf(schemaCoordinate).orElse(null);
         if (at != null && at.getLine() > 0) {
             return new SchemaLocation(at.getSourceName() == null ? "schema" : at.getSourceName(), at.getLine(), at.getColumn());
@@ -473,8 +472,7 @@ public final class ResolverClassFindings {
         return null;
     }
 
-    @Nullable
-    private static FieldDefinition fieldDefinition(SchemaModel schema, String typeName, String fieldName) {
+    private static @Nullable FieldDefinition fieldDefinition(SchemaModel schema, String typeName, String fieldName) {
         return schema.registry().getType(typeName)
                 .map(it -> it instanceof ObjectTypeDefinition object ? object.getFieldDefinitions()
                         : it instanceof InterfaceTypeDefinition iface ? iface.getFieldDefinitions()
@@ -486,8 +484,7 @@ public final class ResolverClassFindings {
      * @return the names of the fields of the schema interface that the source type of the method names, or {@code null} when
      * that name is not an interface of the schema, where any object or interface field may be the one the method binds
      */
-    @Nullable
-    private static Set<String> interfaceFieldNames(SchemaModel schema, TypeModel model, JMethod method, @Nullable String sourceType) {
+    private static @Nullable Set<String> interfaceFieldNames(SchemaModel schema, TypeModel model, JMethod method, @Nullable String sourceType) {
         String typeName = sourceType == null ? null : ResolverClassRules.sourceTypeName(model, method, sourceType);
         if (typeName == null || !(schema.registry().getType(typeName).orElse(null) instanceof InterfaceTypeDefinition iface)) {
             return null;

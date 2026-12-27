@@ -19,8 +19,8 @@ import graphql.execution.CoercedVariables;
 import graphql.language.StringValue;
 import graphql.language.Value;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.scalars.internal.WireCoercing;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Function;
 
@@ -85,8 +85,7 @@ final class CompatibleCoercing<T> extends WireCoercing<T, String> {
         return parsed;
     }
 
-    @Nullable
-    private T typed(Object value) {
+    private @Nullable T typed(Object value) {
         if (type.isInstance(value)) {
             return type.cast(value);
         }

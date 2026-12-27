@@ -17,11 +17,11 @@ package io.micronaut.graphql.tools.opentelemetry.internal;
 
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.opentelemetry.GraphQLServerRequest;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.instrumentation.api.instrumenter.SpanStatusBuilder;
 import io.opentelemetry.instrumentation.api.instrumenter.SpanStatusExtractor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Marks the span of a request {@code ERROR} when the execution failed or its result has an error.

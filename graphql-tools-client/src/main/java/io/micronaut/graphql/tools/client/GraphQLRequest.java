@@ -15,9 +15,9 @@
  */
 package io.micronaut.graphql.tools.client;
 
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpMethod;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -32,18 +32,18 @@ import java.util.Objects;
  * @param <D> the type of the {@code data} of the response
  * @since 1.0.0
  */
-public final class GraphQLRequest<D> {
+public final class GraphQLRequest<D extends @Nullable Object> {
 
-    private static final Argument<Map<String, Object>> DYNAMIC = Argument.mapOf(String.class, Object.class);
+    private static final Argument<Map<String, @Nullable Object>> DYNAMIC = Argument.mapOf(String.class, Object.class);
 
     private final String document;
-    private final String operationName;
+    private final @Nullable String operationName;
     private final OperationType operationType;
     private final HttpMethod httpMethod;
-    private final Map<String, Object> variables;
-    private final Map<String, Object> extensions;
+    private final Map<String, @Nullable Object> variables;
+    private final Map<String, @Nullable Object> extensions;
     private final Argument<D> dataType;
-    private final Duration timeout;
+    private final @Nullable Duration timeout;
 
     private GraphQLRequest(Builder<D> builder) {
         this.document = builder.document;
@@ -61,7 +61,7 @@ public final class GraphQLRequest<D> {
      *
      * @return the builder
      */
-    public static Builder<Map<String, Object>> builder() {
+    public static Builder<Map<String, @Nullable Object>> builder() {
         return new Builder<>(DYNAMIC);
     }
 
@@ -72,7 +72,7 @@ public final class GraphQLRequest<D> {
      * @param <D>      the type of the {@code data}
      * @return the builder
      */
-    public static <D> Builder<D> builder(Class<D> dataType) {
+    public static <D extends @Nullable Object> Builder<D> builder(Class<D> dataType) {
         return new Builder<>(Argument.of(dataType));
     }
 
@@ -83,7 +83,7 @@ public final class GraphQLRequest<D> {
      * @param <D>      the type of the {@code data}
      * @return the builder
      */
-    public static <D> Builder<D> builder(Argument<D> dataType) {
+    public static <D extends @Nullable Object> Builder<D> builder(Argument<D> dataType) {
         return new Builder<>(dataType);
     }
 
@@ -101,8 +101,7 @@ public final class GraphQLRequest<D> {
      *
      * @return the operation name, or {@code null} when the document has one anonymous operation
      */
-    @Nullable
-    public String getOperationName() {
+    public @Nullable String getOperationName() {
         return operationName;
     }
 
@@ -129,7 +128,7 @@ public final class GraphQLRequest<D> {
      *
      * @return an unmodifiable map, empty when the request has no variables
      */
-    public Map<String, Object> getVariables() {
+    public Map<String, @Nullable Object> getVariables() {
         return variables;
     }
 
@@ -138,7 +137,7 @@ public final class GraphQLRequest<D> {
      *
      * @return an unmodifiable map, empty when the request has no extensions
      */
-    public Map<String, Object> getExtensions() {
+    public Map<String, @Nullable Object> getExtensions() {
         return extensions;
     }
 
@@ -158,12 +157,11 @@ public final class GraphQLRequest<D> {
      * settings of the transport alone bound the call
      * @since 2.0.0
      */
-    @Nullable
-    public Duration getTimeout() {
+    public @Nullable Duration getTimeout() {
         return timeout;
     }
 
-    private static Map<String, Object> copy(Map<String, Object> source) {
+    private static Map<String, @Nullable Object> copy(Map<String, @Nullable Object> source) {
         return source.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(source));
     }
 
@@ -173,16 +171,16 @@ public final class GraphQLRequest<D> {
      * @param <D> the type of the {@code data} of the response
      * @since 1.0.0
      */
-    public static final class Builder<D> {
+    public static final class Builder<D extends @Nullable Object> {
 
         private final Argument<D> dataType;
-        private final Map<String, Object> variables = new LinkedHashMap<>();
-        private final Map<String, Object> extensions = new LinkedHashMap<>();
-        private String document;
-        private String operationName;
+        private final Map<String, @Nullable Object> variables = new LinkedHashMap<>();
+        private final Map<String, @Nullable Object> extensions = new LinkedHashMap<>();
+        private @Nullable String document;
+        private @Nullable String operationName;
         private OperationType operationType = OperationType.QUERY;
         private HttpMethod httpMethod = HttpMethod.POST;
-        private Duration timeout;
+        private @Nullable Duration timeout;
 
         private Builder(Argument<D> dataType) {
             this.dataType = Objects.requireNonNull(dataType, "dataType");

@@ -128,7 +128,7 @@ class DescriptorClientTest(
         val response = client.executeBlocking(SearchProfile(SearchProfileVariables("bob")))
 
         assertEquals(listOf(Profile("bob", "Bob Di")), response.dataOrThrow())
-        assertEquals(200, response.httpResponse().code())
+        assertEquals(200, response.httpResponse()!!.code())
         assertEquals(listOf<Any>(), response.errors())
         // end::descriptor-query[]
         assertEquals(mapOf<String, Any>(), response.extensions())
@@ -141,7 +141,7 @@ class DescriptorClientTest(
 
         assertEquals(SignedUp("nora", "Nora", "Quill"), response.dataOrThrow()!!.data)
         // end::descriptor-mutation[]
-        assertEquals(200, response.httpResponse().code())
+        assertEquals(200, response.httpResponse()!!.code())
     }
 
     @Test
@@ -208,7 +208,7 @@ class DescriptorClientTest(
         val ticks = mutableListOf<Int>()
         var frame = readFrame(mapper, frames.poll(10, TimeUnit.SECONDS))
         while (frame["type"] == "next") {
-            ticks.add(operation.decodePayload(mapper, mapper.writeValueAsString(frame["payload"])).data())
+            ticks.add(operation.decodePayload(mapper, mapper.writeValueAsString(frame["payload"])).requireData())
             frame = readFrame(mapper, frames.poll(10, TimeUnit.SECONDS))
         }
 

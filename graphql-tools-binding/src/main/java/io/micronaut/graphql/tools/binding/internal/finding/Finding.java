@@ -17,7 +17,7 @@ package io.micronaut.graphql.tools.binding.internal.finding;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.binding.BindingCode;
-import io.micronaut.core.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One finding of a rule, before it is rendered.

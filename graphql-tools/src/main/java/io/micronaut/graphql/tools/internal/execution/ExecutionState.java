@@ -20,7 +20,6 @@ import graphql.ExecutionInput;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.propagation.PropagatedContextElement;
@@ -28,6 +27,7 @@ import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatche
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.context.ServerHttpRequestContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,26 +56,19 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     private volatile PropagatedContext propagatedContext;
     private final GraphQLTransport transport;
-    @Nullable
-    private final HttpRequest<?> request;
-    @Nullable
-    private final MutableHttpResponse<?> response;
+    private final @Nullable HttpRequest<?> request;
+    private final @Nullable MutableHttpResponse<?> response;
     private final ConvertibleValues<Object> connectionAttributes;
-    @Nullable
-    private final Executor requestExecutor;
+    private final @Nullable Executor requestExecutor;
     // what ended the execution before its result: one field, so that the state of a request does not grow
     private volatile byte ended;
     private volatile boolean subscription;
-    @Nullable
-    private DisconnectWatcher disconnectWatcher;
+    private @Nullable DisconnectWatcher disconnectWatcher;
     private boolean watching;
-    @Nullable
-    private PendingStage pending;
+    private @Nullable PendingStage pending;
     private int pendingCount;
-    @Nullable
-    private Runnable unwatch;
-    @Nullable
-    private final String customizer;
+    private @Nullable Runnable unwatch;
+    private final @Nullable String customizer;
     // written by the execution thread, read by the timeout timer thread
     private volatile ExecutionInput executionInput;
 
@@ -107,8 +100,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @param context the GraphQL context of an execution
      * @return the state of that execution, or null when the library's invocation did not start it
      */
-    @Nullable
-    public static ExecutionState of(GraphQLContext context) {
+    public static @Nullable ExecutionState of(GraphQLContext context) {
         return context.get(KEY);
     }
 
@@ -174,8 +166,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @return the executor the operation hopped to, which the async boundary hands the children of an async field back
      * to when the field completes on an event-loop thread; null when the operation runs on the calling thread
      */
-    @Nullable
-    public Executor requestExecutor() {
+    public @Nullable Executor requestExecutor() {
         return requestExecutor;
     }
 
@@ -185,8 +176,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     }
 
     @Override
-    @Nullable
-    public HttpRequest<?> getHttpRequest() {
+    public @Nullable HttpRequest<?> getHttpRequest() {
         return request;
     }
 
@@ -198,8 +188,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     /**
      * @return the HTTP response, or null when the transport has none (WebSocket)
      */
-    @Nullable
-    public MutableHttpResponse<?> response() {
+    public @Nullable MutableHttpResponse<?> response() {
         return response;
     }
 
@@ -409,8 +398,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     /**
      * @return the class name of the application's {@code GraphQLExecutionInputCustomizer}, or null when there is none
      */
-    @Nullable
-    public String customizer() {
+    public @Nullable String customizer() {
         return customizer;
     }
 
@@ -421,10 +409,8 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      */
     abstract static class PendingStage extends CompletableFuture<Object> {
 
-        @Nullable
-        PendingStage previous;
-        @Nullable
-        PendingStage next;
+        @Nullable PendingStage previous;
+        @Nullable PendingStage next;
         boolean listed;
 
         /**

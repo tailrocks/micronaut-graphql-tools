@@ -20,7 +20,6 @@ import io.micronaut.context.annotation.Prototype;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
 import io.micronaut.graphql.tools.client.observer.GraphQLClientObserver;
@@ -29,6 +28,7 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.inject.InjectionPoint;
 import io.micronaut.serde.ObjectMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Clock;
 import java.util.List;
@@ -72,7 +72,7 @@ final class GraphQLHttpClientFactory {
                                                    @Nullable Consumer<MutableHttpRequest<?>> clientWideRequest,
                                                    Map<String, String> sessionHeaders, Clock sessionClock, boolean failOnErrorStatus,
                                                    @Nullable HttpClient ownedTransport,
-                                                   @Nullable ObjectMapper.CloseableObjectMapper ownedMapper) {
+                                                   ObjectMapper.@Nullable CloseableObjectMapper ownedMapper) {
         return new ManagedGraphQLHttpClient(transport, codec, endpoint, path, cookieLimits, observers, clientWideRequest, sessionHeaders,
                 sessionClock, failOnErrorStatus, ownedTransport, ownedMapper);
     }

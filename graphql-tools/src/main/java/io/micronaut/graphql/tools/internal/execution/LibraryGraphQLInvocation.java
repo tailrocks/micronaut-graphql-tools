@@ -33,7 +33,6 @@ import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Secondary;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.binding.BindingCode;
@@ -64,6 +63,7 @@ import io.micronaut.scheduling.executor.ExecutorConfiguration;
 import io.micronaut.scheduling.executor.ExecutorSelector;
 import jakarta.inject.Singleton;
 import org.dataloader.DataLoaderRegistry;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -126,46 +126,31 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
     private final boolean selected;
     private final GraphQL graphQL;
-    @Nullable
-    private final GraphQLExecutionInputCustomizer customizer;
-    @Nullable
-    private final DataLoaderTable loaders;
+    private final @Nullable GraphQLExecutionInputCustomizer customizer;
+    private final @Nullable DataLoaderTable loaders;
     private final DataLoaderTable table;
-    @Nullable
-    private final GraphQLContextContributor[] contributors;
-    @Nullable
-    private final GraphQLExecutionInputContributor[] inputContributors;
-    @Nullable
-    private final String customizerName;
-    @Nullable
-    private final ExecutorService executor;
+    private final GraphQLContextContributor @Nullable [] contributors;
+    private final GraphQLExecutionInputContributor @Nullable [] inputContributors;
+    private final @Nullable String customizerName;
+    private final @Nullable ExecutorService executor;
     private final String executorName;
-    @Nullable
-    private final GraphQLErrorsCustomizer[] errorsCustomizers;
+    private final GraphQLErrorsCustomizer @Nullable [] errorsCustomizers;
     /**
      * The pool that runs the errors customizers when the executor does not take them, or null when they stay on the thread
      * that has the result: there is no customizer, or no executor.
      */
-    @Nullable
-    private final ExecutorService customizerFallback;
-    @Nullable
-    private final DisconnectWatcher disconnectWatcher;
-    @Nullable
-    private final Duration timeout;
-    @Nullable
-    private final TimeoutScheduler scheduler;
+    private final @Nullable ExecutorService customizerFallback;
+    private final @Nullable DisconnectWatcher disconnectWatcher;
+    private final @Nullable Duration timeout;
+    private final @Nullable TimeoutScheduler scheduler;
     /** The delay of the DataLoader dispatch fallback in nanoseconds, or 0 when it is off. */
     private final long fallbackDelayNanos;
     private final long fallbackPeriodNanos;
-    @Nullable
-    private final HttpStatus timeoutStatus;
-    @Nullable
-    private final HttpStatus rejectedStatus;
-    @Nullable
-    private final PersistedQueries persisted;
+    private final @Nullable HttpStatus timeoutStatus;
+    private final @Nullable HttpStatus rejectedStatus;
+    private final @Nullable PersistedQueries persisted;
     /** Null when there is no {@code GraphQLRequestObserver} bean. */
-    @Nullable
-    private final ObserverInstrumentation observers;
+    private final @Nullable ObserverInstrumentation observers;
 
     LibraryGraphQLInvocation(GraphQL graphQL, GraphQLExecutionInputCustomizer customizer, GraphQLToolsConfiguration configuration,
                              ExecutorSelector executorSelector, BeanContext beanContext, DataLoaderTable loaders,
@@ -207,8 +192,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.persisted = selected ? PersistedQueries.create(configuration, beanContext) : null;
     }
 
-    @Nullable
-    private static HttpStatus httpStatus(@Nullable Integer code) {
+    private static @Nullable HttpStatus httpStatus(@Nullable Integer code) {
         return code == null ? null : HttpStatus.valueOf(code);
     }
 
@@ -319,8 +303,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     /**
      * @return the executor that runs the operations, or null when they run on the calling thread ({@code none})
      */
-    @Nullable
-    public Executor executor() {
+    public @Nullable Executor executor() {
         return executor;
     }
 
@@ -557,8 +540,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         private GraphQLInvocationData data;
         private final ExecutionState state;
         private volatile Disposable customizerSubscription;
-        @Nullable
-        private final TimeoutClaim claim;
+        private final @Nullable TimeoutClaim claim;
 
         Execution(GraphQLInvocationData data, ExecutionState state, @Nullable TimeoutClaim claim) {
             this.data = data;
@@ -890,8 +872,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         /** Runs the context contributors, then the input contributors, in order; null when one failed and the result is already answered. */
-        @Nullable
-        private ExecutionInput contribute(ExecutionInput input) {
+        private @Nullable ExecutionInput contribute(ExecutionInput input) {
             if (contributors != null) {
                 for (GraphQLContextContributor contributor : contributors) {
                     try {
@@ -1019,8 +1000,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
              */
             private final AtomicBoolean submitted = new AtomicBoolean();
             /** Set right after the timer is scheduled; a tick that comes before leaves the end to the next one. */
-            @Nullable
-            private volatile ScheduledFuture<?> timer;
+            private volatile @Nullable ScheduledFuture<?> timer;
 
             DispatchFallback(DataLoaderRegistry registry) {
                 this.registry = registry;

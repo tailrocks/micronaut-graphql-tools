@@ -18,8 +18,8 @@ package io.micronaut.graphql.tools.binding.internal.schema;
 import graphql.language.ListType;
 import graphql.language.TypeName;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.util.ArgumentUtils;
+import org.jspecify.annotations.NonNull;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

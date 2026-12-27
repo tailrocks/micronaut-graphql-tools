@@ -17,7 +17,6 @@ package io.micronaut.graphql.tools.customizer;
 
 import graphql.schema.FieldCoordinates;
 import graphql.schema.idl.RuntimeWiring;
-import io.micronaut.core.annotation.NonNull;
 
 import java.util.Set;
 
@@ -63,7 +62,7 @@ public interface GraphQLRuntimeWiringCustomizer {
      * @param builder a builder for what you add; it does not show the data fetchers, scalars, type resolvers or enum values
      *                providers that the library or another customizer registered
      */
-    void customize(@NonNull RuntimeWiring.Builder builder);
+    void customize(RuntimeWiring.Builder builder);
 
     /**
      * The fields of object types that this customizer serves with a data fetcher of its own. The library does not bind
@@ -81,7 +80,6 @@ public interface GraphQLRuntimeWiringCustomizer {
      *
      * @return the coordinates this customizer serves, none by default
      */
-    @NonNull
     default Set<FieldCoordinates> getClaimedFields() {
         return Set.of();
     }

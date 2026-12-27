@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.mapping;
 
 import graphql.schema.GraphQLScalarType;
-import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.util.ArgumentUtils;
 
 import java.util.Arrays;
@@ -84,9 +83,8 @@ public final class GraphQLScalarMapping {
      * @param moreClasses further Java classes that stand for the scalar
      * @return the mapping
      */
-    @NonNull
-    public static GraphQLScalarMapping of(@NonNull GraphQLScalarType scalarType, @NonNull Class<?> javaClass,
-                                          @NonNull Class<?>... moreClasses) {
+    public static GraphQLScalarMapping of(GraphQLScalarType scalarType, Class<?> javaClass,
+                                          Class<?>... moreClasses) {
         ArgumentUtils.requireNonNull("javaClass", javaClass);
         ArgumentUtils.requireNonNull("moreClasses", moreClasses);
         Class<?>[] classes = new Class<?>[moreClasses.length + 1];
@@ -101,28 +99,23 @@ public final class GraphQLScalarMapping {
      * @param scalarType the scalar implementation; its name is the scalar's name in the schema
      * @return the builder
      */
-    @NonNull
-    public static Builder builder(@NonNull GraphQLScalarType scalarType) {
+    public static Builder builder(GraphQLScalarType scalarType) {
         ArgumentUtils.requireNonNull("scalarType", scalarType);
         return new Builder(scalarType);
     }
 
-    @NonNull
     public String getName() {
         return scalarType.getName();
     }
 
-    @NonNull
     public GraphQLScalarType getScalarType() {
         return scalarType;
     }
 
-    @NonNull
     public Set<Class<?>> getOutputClasses() {
         return outputClasses;
     }
 
-    @NonNull
     public Set<Class<?>> getInputClasses() {
         return inputClasses;
     }
@@ -131,12 +124,12 @@ public final class GraphQLScalarMapping {
      * @param javaClass the declared Java type of a field
      * @return whether the scalar can serialize values of this type: it is an output class or a subclass of one
      */
-    public boolean isOutputClass(@NonNull Class<?> javaClass) {
+    public boolean isOutputClass(Class<?> javaClass) {
         Class<?> wrapped = wrap(javaClass);
         return outputClasses.stream().anyMatch(it -> it.isAssignableFrom(wrapped));
     }
 
-    public boolean isInputClass(@NonNull Class<?> javaClass) {
+    public boolean isInputClass(Class<?> javaClass) {
         return inputClasses.contains(wrap(javaClass));
     }
 
@@ -180,8 +173,7 @@ public final class GraphQLScalarMapping {
          *                a subclass
          * @return this builder
          */
-        @NonNull
-        public Builder outputClasses(@NonNull Class<?>... classes) {
+        public Builder outputClasses(Class<?>... classes) {
             this.outputClasses = toSet("outputClasses", classes);
             return this;
         }
@@ -191,13 +183,11 @@ public final class GraphQLScalarMapping {
          *                input object field must be declared as exactly one of them
          * @return this builder
          */
-        @NonNull
-        public Builder inputClasses(@NonNull Class<?>... classes) {
+        public Builder inputClasses(Class<?>... classes) {
             this.inputClasses = toSet("inputClasses", classes);
             return this;
         }
 
-        @NonNull
         public GraphQLScalarMapping build() {
             if (outputClasses.isEmpty() && inputClasses.isEmpty()) {
                 throw new IllegalArgumentException("The mapping of the scalar " + scalarType.getName()

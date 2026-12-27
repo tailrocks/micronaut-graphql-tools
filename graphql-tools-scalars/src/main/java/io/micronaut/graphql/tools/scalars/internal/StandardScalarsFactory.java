@@ -20,7 +20,6 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.exceptions.DisabledBeanException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping;
 import io.micronaut.graphql.tools.scalars.ScalarCompatibility;
 import io.micronaut.graphql.tools.scalars.ScalarConfiguration;
@@ -29,6 +28,7 @@ import io.micronaut.graphql.tools.scalars.StandardScalar;
 import io.micronaut.graphql.tools.scalars.internal.time.TimeScalars;
 import io.micronaut.json.JsonMapper;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

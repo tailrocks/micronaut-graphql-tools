@@ -16,7 +16,6 @@
 package io.micronaut.graphql.tools.client.internal;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
@@ -25,6 +24,7 @@ import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.MutableHttpRequest;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 
 import java.time.Clock;

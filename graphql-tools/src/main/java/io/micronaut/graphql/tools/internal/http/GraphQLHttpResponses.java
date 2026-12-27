@@ -18,13 +18,13 @@ package io.micronaut.graphql.tools.internal.http;
 import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -67,8 +67,7 @@ public final class GraphQLHttpResponses {
      * @param request the request
      * @return the media type of the response, or {@code null} when {@code Accept} refuses both
      */
-    @Nullable
-    public static MediaType negotiate(HttpRequest<?> request) {
+    public static @Nullable MediaType negotiate(HttpRequest<?> request) {
         List<String> fields = request.getHeaders().getAll(HttpHeaders.ACCEPT);
         return negotiate(fields.size() < 2 ? (fields.isEmpty() ? null : fields.get(0)) : String.join(",", fields));
     }
@@ -80,8 +79,7 @@ public final class GraphQLHttpResponses {
      * @param accept the value of {@code Accept}, or {@code null}
      * @return the media type of the response, or {@code null} when {@code Accept} refuses both
      */
-    @Nullable
-    public static MediaType negotiate(@Nullable String accept) {
+    public static @Nullable MediaType negotiate(@Nullable String accept) {
         if (accept == null || accept.isEmpty()) {
             return MediaType.APPLICATION_JSON_TYPE;
         }

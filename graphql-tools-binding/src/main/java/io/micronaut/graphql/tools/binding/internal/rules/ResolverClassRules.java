@@ -27,7 +27,6 @@ import graphql.language.TypeName;
 import graphql.schema.idl.ScalarInfo;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.model.JClass;
 import io.micronaut.graphql.tools.binding.internal.model.JMethod;
@@ -47,6 +46,7 @@ import io.micronaut.graphql.tools.binding.internal.rules.ClassVerdict.MethodVerd
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaModel;
 import io.micronaut.graphql.tools.binding.internal.schema.SchemaTypes;
 import io.micronaut.graphql.tools.binding.internal.schema.WrapperRules;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -194,8 +194,7 @@ public final class ResolverClassRules {
      * @param parameter a parameter after the source
      * @return the injectable kind that its annotation or type selects, or {@code null} for an argument of the field
      */
-    @Nullable
-    private static SlotKind injectable(JParameter parameter) {
+    private static @Nullable SlotKind injectable(JParameter parameter) {
         if (parameter.annotations().has(AnnotationNames.ARGUMENT)) {
             // an explicit @GraphQLArgument makes the parameter an argument of the field, whatever its type
             return null;
@@ -233,8 +232,7 @@ public final class ResolverClassRules {
      * @param schemaArguments the arguments of the field
      * @return a signature that fits the field, or {@code null} when the field needs no parameter
      */
-    @Nullable
-    public static String suggestedMethod(String methodName, String objectTypeName, @Nullable String sourceType,
+    public static @Nullable String suggestedMethod(String methodName, String objectTypeName, @Nullable String sourceType,
                                          List<SchemaArgument> schemaArguments) {
         List<String> parameters = new ArrayList<>();
         if (sourceType != null) {
@@ -353,8 +351,7 @@ public final class ResolverClassRules {
      * @return the declared coordinate by method signature, without the ignored methods, or {@code null} when no method
      * declares one
      */
-    @Nullable
-    public static Map<String, String> declaredCoordinates(List<JMethod> methods) {
+    public static @Nullable Map<String, String> declaredCoordinates(List<JMethod> methods) {
         Map<String, String> declared = null;
         for (JMethod method : methods) {
             if (!isIgnored(method) && method.annotations().has(AnnotationNames.SCHEMA_COORDINATE)) {
@@ -653,8 +650,7 @@ public final class ResolverClassRules {
         return new ClassVerdict(resolver.name(), methods);
     }
 
-    @Nullable
-    static String sourceTypeName(TypeModel model, JMethod method, String sourceType) {
+    static @Nullable String sourceTypeName(TypeModel model, JMethod method, String sourceType) {
         List<JParameter> parameters = method.parameters();
         if (parameters.isEmpty() || !sourceType.equals(parameters.get(0).type().rawName())) {
             return null;
@@ -742,8 +738,7 @@ public final class ResolverClassRules {
         return type instanceof NonNullType nonNull ? nonNull.getType() : type;
     }
 
-    @Nullable
-    private static FieldDefinition field(SchemaModel schema, String typeName, String fieldName) {
+    private static @Nullable FieldDefinition field(SchemaModel schema, String typeName, String fieldName) {
         List<FieldDefinition> fields = schema.registry().getType(typeName)
                 .map(type -> type instanceof ObjectTypeDefinition object ? object.getFieldDefinitions()
                         : type instanceof InterfaceTypeDefinition iface ? iface.getFieldDefinitions()
