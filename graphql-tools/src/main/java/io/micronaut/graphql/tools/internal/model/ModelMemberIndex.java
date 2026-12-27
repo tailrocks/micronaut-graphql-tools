@@ -24,6 +24,7 @@ import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.beans.BeanProperty;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.graphql.tools.annotation.GraphQLField;
+import io.micronaut.graphql.tools.binding.internal.model.AnnotationNames;
 import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
 
 import java.util.ArrayList;
@@ -50,8 +51,8 @@ public final class ModelMemberIndex {
         Map<String, String> accessorRenames = new HashMap<>();
         AnnotationMetadata type = introspection.getAnnotationMetadata();
         List<String> readPrefixes = List.of(type.stringValues(AccessorsStyle.class, "readPrefixes"));
-        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(introspection.getBeanType().isRecord(), readPrefixes,
-                List.of(type.stringValues(Introspected.class, "accessKind")));
+        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(type.hasDeclaredAnnotation(AnnotationNames.KOTLIN_SOURCE),
+                introspection.getBeanType().isRecord(), readPrefixes, List.of(type.stringValues(Introspected.class, "accessKind")));
         for (BeanMethod<Object, ?> method : introspection.getBeanMethods()) {
             String declared = declared(method.getAnnotationMetadata());
             String property = FieldNames.accessedProperty(method.getName(), method.getArguments().length,

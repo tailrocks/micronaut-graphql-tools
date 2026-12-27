@@ -278,7 +278,8 @@ public final class TypeClassDerivation {
                 members.merge(property.fieldName(), 1, Integer::sum);
             }
         }
-        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(type.kind() == JClass.Kind.RECORD,
+        boolean kotlinAccessors = FieldNames.mayHaveKotlinAccessors(type.annotations().has(AnnotationNames.KOTLIN_SOURCE),
+                type.kind() == JClass.Kind.RECORD,
                 type.annotations().stringValues(AnnotationNames.ACCESSORS_STYLE, "readPrefixes"),
                 type.annotations().stringValues(AnnotationNames.INTROSPECTED, "accessKind"));
         List<JMethod> methods = new ArrayList<>();
