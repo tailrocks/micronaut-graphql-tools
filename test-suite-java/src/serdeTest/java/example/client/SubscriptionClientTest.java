@@ -185,7 +185,7 @@ class SubscriptionClientTest {
                     LoadBalancer.fixed(URI.create("ws://localhost:" + silent.getLocalPort())), null, beanContext);
             try {
                 GraphQLWebSocketClient handshaking = new DefaultGraphQLWebSocketClient(transport, codec, scheduler,
-                        subscriptions.getConnectionAckTimeout(), 2, "/graphql-ws");
+                        subscriptions.getConnectionAckTimeout(), null, 2, "/graphql-ws");
 
                 GraphQLConnectionTimeoutException timeout = assertThrows(GraphQLConnectionTimeoutException.class,
                         () -> Flux.from(handshaking.subscribe(ticks(false))).blockLast(WAIT));
