@@ -32,6 +32,11 @@ import java.util.List;
  * gets the list that the previous one returned. A result without an error never calls it. A customizer that throws is
  * logged at ERROR and skipped: the list stays as it was.</p>
  *
+ * <p>Thread: with an executor for the operations ({@code micronaut.graphql.tools.execution.executor}, the default) a
+ * customizer runs on a thread that may block, so never on an event loop thread: the thread that completes the operation,
+ * or one of that executor. With {@code executor: none} it runs on the thread that has the result, which can be an event
+ * loop thread, and must not block there.</p>
+ *
  * <p>Implement {@link io.micronaut.core.order.Ordered} or use {@code @Order}; lower runs first.</p>
  */
 @FunctionalInterface

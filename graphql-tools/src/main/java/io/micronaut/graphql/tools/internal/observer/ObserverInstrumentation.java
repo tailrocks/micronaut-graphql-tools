@@ -31,6 +31,8 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import jakarta.inject.Singleton;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Locale;
@@ -41,14 +43,23 @@ import java.util.concurrent.CompletableFuture;
  * {@link RequestObserver} bean, which the metrics and the tracing modules contribute. It implements the request-level hooks and
  * nothing at field level, so an execution with it installed pays nothing per field: graphql-java gets the no-op field hooks of
  * {@link SimplePerformantInstrumentation}. However many observers are on, the library adds one instrumentation to the chain.
- * A request that graphql-java never gets reaches the observers through {@link #observeUnreached}.
+ * A request that graphql-java never gets reaches the observers through {@link #observeUnreached}. An observer that throws is
+ * logged at warn level and skipped for that call: it never fails the request, and the other observers still get every call of
+ * theirs. The stack trace is logged once for each observer class and step. The calls that follow a failed {@code start} are
+ * skipped for that observer, which has no token.
  */
 @Internal
 @Singleton
 @Requires(beans = RequestObserver.class)
 public final class ObserverInstrumentation extends SimplePerformantInstrumentation {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ObserverInstrumentation.class);
+
+    /** The token of an observer whose {@code start} threw: the later calls of the request skip it. */
+    private static final Object FAILED = new Object();
+
     private final RequestObserver[] observers;
+    private final FailureLog failures = new FailureLog(LOG);
 
     ObserverInstrumentation(List<RequestObserver> observers) {
         this.observers = observers.toArray(new RequestObserver[0]);
@@ -75,7 +86,7 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
             }
         }
         for (int i = 0; i < observers.length; i++) {
-            request.tokens[i] = observers[i].start(parameters.getGraphQLContext());
+            request.tokens[i] = start(observers[i], parameters.getGraphQLContext());
         }
         if (claim != null) {
             claim.observedBy(result -> end(request, input, result, null));
@@ -94,14 +105,14 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
     private void end(RequestState request, ExecutionInput input, ExecutionResult result, Throwable failure) {
         String name = request.operationName != null ? request.operationName : input.getOperationName();
         for (int i = 0; i < observers.length; i++) {
-            observers[i].end(request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
+            end(observers[i], request.tokens[i], name, request.operationType, result, failure, input.getGraphQLContext());
         }
     }
 
     private void dispatched(RequestState request) {
         request.dispatching = null;
         for (int i = observers.length - 1; i >= 0; i--) {
-            observers[i].dispatched(request.tokens[i]);
+            dispatched(observers[i], request.tokens[i]);
         }
     }
 
@@ -118,7 +129,7 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
             return SimpleInstrumentationContext.noOp();
         }
         for (int i = 0; i < observers.length; i++) {
-            observers[i].operationStarted(request.tokens[i], context, request.operationName, request.operationType);
+            operationStarted(observers[i], request.tokens[i], context, request.operationName, request.operationType);
         }
         request.dispatching = Thread.currentThread();
         return new Dispatch(request);
@@ -135,11 +146,60 @@ public final class ObserverInstrumentation extends SimplePerformantInstrumentati
     public void observeUnreached(GraphQLContext context, @Nullable String operationName, ExecutionResult result) {
         Object[] tokens = new Object[observers.length];
         for (int i = 0; i < observers.length; i++) {
-            tokens[i] = observers[i].start(context);
+            tokens[i] = start(observers[i], context);
         }
         for (int i = 0; i < observers.length; i++) {
-            observers[i].end(tokens[i], operationName, null, result, null, context);
+            end(observers[i], tokens[i], operationName, null, result, null, context);
         }
+    }
+
+    private Object start(RequestObserver observer, GraphQLContext context) {
+        try {
+            return observer.start(context);
+        } catch (Throwable e) {
+            warn(observer, "start", e);
+            return FAILED;
+        }
+    }
+
+    private void operationStarted(RequestObserver observer, Object token, GraphQLContext context,
+                                         String operationName, String operationType) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.operationStarted(token, context, operationName, operationType);
+        } catch (Throwable e) {
+            warn(observer, "operationStarted", e);
+        }
+    }
+
+    private void dispatched(RequestObserver observer, Object token) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.dispatched(token);
+        } catch (Throwable e) {
+            warn(observer, "dispatched", e);
+        }
+    }
+
+    private void end(RequestObserver observer, Object token, String operationName, String operationType,
+                            ExecutionResult result, Throwable failure, GraphQLContext context) {
+        if (token == FAILED) {
+            return;
+        }
+        try {
+            observer.end(token, operationName, operationType, result, failure, context);
+        } catch (Throwable e) {
+            warn(observer, "end", e);
+        }
+    }
+
+    private void warn(RequestObserver observer, String step, Throwable failure) {
+        String name = observer.getClass().getName();
+        failures.warn(name + ' ' + step, "The request observer " + name + " threw in " + step + "; the request is not affected", failure);
     }
 
     /**
