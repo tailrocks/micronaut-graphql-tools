@@ -262,7 +262,7 @@ public final class ValueCacheSharedLoaderStore<K, V> implements SharedLoaderStor
                     continue;
                 }
                 V value = cause == null ? values.get(key) : null;
-                if (value == null) {
+                if (!SharedLoaderStore.cacheable(value)) {
                     inFlight.remove(key);
                 } else {
                     // the entry stays in flight until the cache has the value, and counts as a pending set until then

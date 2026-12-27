@@ -15,9 +15,14 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
@@ -25,10 +30,14 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -61,6 +70,7 @@ class SharedProbe implements GraphQLSharedLoaderListener {
     final AtomicInteger hits = new AtomicInteger()
     final AtomicInteger coalesced = new AtomicInteger()
     final AtomicInteger misses = new AtomicInteger()
+    final CountDownLatch meeting = new CountDownLatch(2)
 
     @Override
     void lookup(String loader, int hitCount, int coalescedCount, int missCount) {
@@ -216,5 +226,63 @@ class SharedDataLoaderQueries {
 
     int sharedMisses() {
         return probe.misses.get()
+    }
+
+    CompletionStage<SharedBox> sharedBox(String key, @Named('sharedValueLoader') DataLoader<String, String> loader) {
+        return loader.load(key).thenApply { new SharedBox() }
+    }
+
+    Publisher<SharedEvent> sharedEvents(int count) {
+        return Flux.range(0, count).map { new SharedEvent() }
+    }
+}
+
+@CompileStatic
+@Singleton
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedLookingUpContributor implements GraphQLContextContributor {
+
+    @Override
+    void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+        request.executionInput.dataLoaderRegistry.getDataLoader('sharedValueLoader')
+    }
+}
+
+@CompileStatic
+@GraphQLType
+class SharedEvent {
+}
+
+@CompileStatic
+@GraphQLType
+class SharedBox {
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SharedEvent)
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedEventFields {
+
+    CompletionStage<String> value(SharedEvent event, DataFetchingEnvironment environment) {
+        return environment.<String, String> getDataLoader('sharedValueLoader').load('k')
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SharedBox)
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedBoxFields {
+
+    private final SharedProbe probe
+
+    SharedBoxFields(SharedProbe probe) {
+        this.probe = probe
+    }
+
+    boolean met(SharedBox box) {
+        probe.meeting.countDown()
+        return probe.meeting.await(3, TimeUnit.SECONDS)
     }
 }

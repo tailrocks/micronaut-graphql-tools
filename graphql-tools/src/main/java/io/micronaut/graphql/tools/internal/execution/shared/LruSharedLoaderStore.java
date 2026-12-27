@@ -167,15 +167,26 @@ public final class LruSharedLoaderStore<K, V> implements SharedLoaderStore<K, V>
             if (error == null && loaded == null) {
                 error = new IllegalStateException("The batch function of the shared loader '" + name + "' completed with null instead of a result");
             }
-            finish(owned, error == null ? loaded : null, error == null ? null : SharedLoaderStore.unwrap(error));
-            if (error != null) {
-                done.completeExceptionally(SharedLoaderStore.unwrap(error));
+            // the map belongs to the application: read it once, before any entry is touched, so that a map that throws fails the load
+            Map<K, V> values = new HashMap<>();
+            if (error == null) {
+                try {
+                    for (K key : owned.keySet()) {
+                        values.put(key, loaded.get(key));
+                    }
+                } catch (Throwable thrown) {
+                    // an Error of the map too: it would escape into a completion callback and leave the callers waiting
+                    error = thrown;
+                }
+            }
+            Throwable cause = error == null ? null : SharedLoaderStore.unwrap(error);
+            finish(owned, cause == null ? values : null, cause);
+            if (cause != null) {
+                done.completeExceptionally(cause);
                 return;
             }
             synchronized (found) {
-                for (K key : owned.keySet()) {
-                    found.put(key, loaded.get(key));
-                }
+                found.putAll(values);
             }
             done.complete(null);
         });
@@ -196,7 +207,7 @@ public final class LruSharedLoaderStore<K, V> implements SharedLoaderStore<K, V>
                     }
                     inFlight.remove(own.getKey());
                     V value = loaded == null ? null : loaded.get(own.getKey());
-                    if (failure == null && value != null) {
+                    if (failure == null && SharedLoaderStore.cacheable(value)) {
                         values.put(own.getKey(), new Cached<>(value, ttlNanos > 0, now + ttlNanos));
                     }
                 }
