@@ -69,11 +69,12 @@ type ${type} { ${field} }
         e.message.contains('[multiple-methods-found]')
 
         where:
-        type                 | field
-        'IsNamedTextDevice'  | 'isX: String'
-        'IsNamedFlagDevice'  | 'isX: Boolean'
-        'GroovyTextDevice'   | 'isX: String'
-        'GroovyPrefixDevice' | 'iOSVersion: String'
+        type                  | field
+        'IsNamedTextDevice'   | 'isX: String'
+        'IsNamedFlagDevice'   | 'isX: Boolean'
+        'GroovyTextDevice'    | 'isX: String'
+        'GroovyPrefixDevice'  | 'iOSVersion: String'
+        'GroovyRenamedDevice' | 'ios: String'
     }
 
     @Singleton
@@ -174,6 +175,29 @@ type ${type} { ${field} }
     static class GroovyPrefixQuery {
         GroovyPrefixDevice device() {
             new GroovyPrefixDevice()
+        }
+    }
+
+    // as above, and the field has another name than the property
+    @GraphQLType
+    @Introspected(includes = 'iOSVersion')
+    static final class GroovyRenamedDevice {
+        @GraphQLField('ios')
+        String iOSVersion = 'raw'
+
+        @GraphQLField('ios')
+        @Deprecated
+        String getIOSVersion() {
+            'computed'
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.GroovyRenamedDevice')
+    @GraphQLRootResolver
+    static class GroovyRenamedQuery {
+        GroovyRenamedDevice device() {
+            new GroovyRenamedDevice()
         }
     }
 }

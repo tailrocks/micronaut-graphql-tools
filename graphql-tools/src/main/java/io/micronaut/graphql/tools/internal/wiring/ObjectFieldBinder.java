@@ -26,14 +26,19 @@ import graphql.language.InterfaceTypeDefinition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.schema.DataFetcher;
 import graphql.schema.idl.TypeRuntimeWiring;
+import io.micronaut.core.annotation.AccessorsStyle;
+import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationMetadataProvider;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.beans.BeanProperty;
+import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.annotation.GraphQLIgnore;
 import io.micronaut.graphql.tools.binding.BindingCode;
+import io.micronaut.graphql.tools.binding.internal.rules.FieldNames;
 import io.micronaut.graphql.tools.binding.internal.rules.PrecedenceRules;
 import io.micronaut.graphql.tools.execution.FieldDescriptor;
 import io.micronaut.graphql.tools.execution.FieldExecutionKind;
@@ -107,8 +112,8 @@ final class ObjectFieldBinder {
                 .filter(it -> !isIgnored(it, BindingManifestRecorder.methodMember(it,
                         beanIntrospection.getBeanType())))
                 .toList();
-        // a record component and its accessor are one member, which is bound as the property
-        List<BeanMethod<Object, ?>> beanMethods = isComponentWithAccessor(beanIntrospection, members, fieldDefinition.getName(),
+        // a property and its own accessors are one member, which is bound as the property
+        List<BeanMethod<Object, ?>> beanMethods = isPropertyWithItsAccessors(beanIntrospection, members, fieldDefinition.getName(),
                 beanProperties, namedMethods) ? List.of() : namedMethods;
 
         if (beanProperties.size() + beanMethods.size() > 1) {
@@ -157,16 +162,35 @@ final class ObjectFieldBinder {
                 beanDefinitionAndMethods, declaringInterfaces);
     }
 
-    // A getter or setter that renamed a property to this field is a second source of it, so the field stays ambiguous
-    private static boolean isComponentWithAccessor(BeanIntrospection<Object> introspection, ModelMemberIndex members,
-                                                   String fieldName, List<BeanProperty<Object, Object>> properties,
-                                                   List<BeanMethod<Object, ?>> methods) {
-        if (!introspection.getBeanType().isRecord() || properties.size() != 1 || methods.size() != 1) {
+    // A record component and its accessor, or a Kotlin property and its getter and setter, are one member; the latter only in a
+    // class that the processor marked as Kotlin. This decides only a field that would be ambiguous, so every other class is bound
+    // as it is. A getter or setter that renamed a property to the field is a second source of it, so the field stays ambiguous
+    private static boolean isPropertyWithItsAccessors(BeanIntrospection<Object> introspection, ModelMemberIndex members,
+                                                      String fieldName, List<BeanProperty<Object, Object>> properties,
+                                                      List<BeanMethod<Object, ?>> methods) {
+        if (properties.size() != 1 || methods.isEmpty() || members.renamedByAccessor(fieldName)) {
             return false;
         }
-        String name = properties.get(0).getName();
-        return methods.get(0).getArguments().length == 0 && methods.get(0).getName().equals(name)
-                && !members.renamedByAccessor(fieldName);
+        BeanProperty<Object, Object> property = properties.get(0);
+        if (introspection.getBeanType().isRecord()) {
+            return methods.stream().allMatch(it -> it.getArguments().length == 0 && it.getName().equals(property.getName()));
+        }
+        AnnotationMetadata type = introspection.getAnnotationMetadata();
+        return FieldNames.mayHaveKotlinAccessors(type.hasDeclaredAnnotation(AnnotationNames.KOTLIN_SOURCE),
+                List.of(type.stringValues(AccessorsStyle.class, "readPrefixes")),
+                List.of(type.stringValues(Introspected.class, "accessKind")))
+                && methods.stream().allMatch(it -> isKotlinAccessor(property, it));
+    }
+
+    // the method has the name that Kotlin gives the getter or setter of the property and its type, and both carry one
+    // @GraphQLField name: a method that is only named like an accessor is a member of its own
+    private static boolean isKotlinAccessor(BeanProperty<Object, Object> property, BeanMethod<Object, ?> method) {
+        int parameters = method.getArguments().length;
+        String declared = method.getAnnotationMetadata().stringValue(GraphQLField.class).orElse(null);
+        return declared != null
+                && declared.equals(property.getAnnotationMetadata().stringValue(GraphQLField.class).orElse(null))
+                && FieldNames.isKotlinAccessor(method.getName(), parameters, property.getName())
+                && property.getType() == (parameters == 0 ? method.getReturnType().getType() : method.getArguments()[0].getType());
     }
 
     void processModelMemberField(ObjectTypeDefinition objectTypeDefinition, FieldDefinition fieldDefinition,

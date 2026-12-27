@@ -1,0 +1,2 @@
+type SecondSource { ios: String }
+extend type Query { secondSource: SecondSource }
