@@ -16,11 +16,13 @@
 package io.micronaut.graphql.tools.config;
 
 import io.micronaut.context.annotation.ConfigurationProperties;
+import io.micronaut.core.annotation.Experimental;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.format.MapFormat;
 import io.micronaut.core.naming.conventions.StringConvention;
 import io.micronaut.core.util.ArgumentUtils;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.scheduling.TaskExecutors;
 
 import java.time.Duration;
@@ -53,8 +55,30 @@ public class GraphQLToolsConfiguration {
     /** The key of {@link HttpConfiguration#isEnabled()}: {@value}. */
     public static final String HTTP_ENABLED = PREFIX + ".http.enabled";
 
+    /** The key of {@link HttpConfiguration#getExecutionTimeoutStatus()}: {@value}. */
+    public static final String HTTP_EXECUTION_TIMEOUT_STATUS = PREFIX + ".http.execution-timeout-status";
+
+    /** The key of {@link HttpConfiguration#getExecutionRejectedStatus()}: {@value}. */
+    public static final String HTTP_EXECUTION_REJECTED_STATUS = PREFIX + ".http.execution-rejected-status";
+
     /** The key of {@link ExecutionConfiguration#getExecutor()}: {@value}. */
     public static final String EXECUTION_EXECUTOR = PREFIX + ".execution.executor";
+
+    /**
+     * The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallback()}: {@value}.
+     *
+     * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+     */
+    @Experimental
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK = PREFIX + ".execution.data-loader-dispatch-fallback";
+
+    /**
+     * The key of {@link ExecutionConfiguration#getDataLoaderDispatchFallbackPeriod()}: {@value}.
+     *
+     * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+     */
+    @Experimental
+    public static final String EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD = EXECUTION_DATA_LOADER_DISPATCH_FALLBACK + "-period";
 
     private Precedence precedence = Precedence.FAIL;
     private List<String> resolverDirectives = List.of();
@@ -714,6 +738,10 @@ public class GraphQLToolsConfiguration {
         private boolean dataLoaderStatistics;
         private boolean dataLoaderTiming;
         @Nullable
+        private Duration dataLoaderDispatchFallback;
+        @Nullable
+        private Duration dataLoaderDispatchFallbackPeriod;
+        @Nullable
         private Duration timeout;
         @Nullable
         private Duration fieldTimeout;
@@ -848,6 +876,74 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
+         * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
+         *
+         * @return the delay before the first fallback dispatch of the loaders of an execution, or {@code null} when the
+         *         fallback is off
+         */
+        @Experimental
+        @Nullable
+        public Duration getDataLoaderDispatchFallback() {
+            return dataLoaderDispatchFallback;
+        }
+
+        /**
+         * Turns on the dispatch fallback and sets the delay before its first dispatch. It is a stopgap for graphql-java
+         * before 25, which dispatches the loaders of a level once and never dispatches a load that is queued afterwards,
+         * for example from the continuation of an asynchronous resolver: that load waits until the operation timeout. When
+         * this is set and an execution has loaders (a batch loader bean, or a loader that a contributor registered), the
+         * library dispatches the registry of the execution after this delay and then every
+         * {@link #getDataLoaderDispatchFallbackPeriod() period} until the result of the execution is complete, failed, timed
+         * out or cancelled. Each dispatch runs on the executor of the operations, with the propagated context of the request
+         * (on a thread of the library when the executor is {@code none}), and only when some loader has a queued key. The
+         * timer is the one of {@code execution.timeout}. It stops when the result is returned, so a subscription is covered
+         * until its publisher is returned, not for the loads inside its events.
+         * A dispatch also sends the loads that graphql-java would batch with later ones, so a delay shorter than the usual
+         * resolver latency makes smaller batches. The graphql-java 25 strategies make this unnecessary and are the better
+         * choice where they exist. A duration such as {@code 50ms}. Unset (the default) schedules nothing.
+         *
+         * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+         *
+         * @param dataLoaderDispatchFallback the delay, which must be positive, or {@code null} for no fallback
+         */
+        @Experimental
+        public void setDataLoaderDispatchFallback(@Nullable Duration dataLoaderDispatchFallback) {
+            this.dataLoaderDispatchFallback = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK, dataLoaderDispatchFallback);
+        }
+
+        /**
+         * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
+         *
+         * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
+         */
+        @Experimental
+        @Nullable
+        public Duration getDataLoaderDispatchFallbackPeriod() {
+            return dataLoaderDispatchFallbackPeriod;
+        }
+
+        /**
+         * Sets the interval between two fallback dispatches. It applies only when
+         * {@link #getDataLoaderDispatchFallback() data-loader-dispatch-fallback} is set. Default: the delay of that key.
+         *
+         * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+         *
+         * @param dataLoaderDispatchFallbackPeriod the interval, which must be positive, or {@code null} for the delay
+         */
+        @Experimental
+        public void setDataLoaderDispatchFallbackPeriod(@Nullable Duration dataLoaderDispatchFallbackPeriod) {
+            this.dataLoaderDispatchFallbackPeriod = positive(EXECUTION_DATA_LOADER_DISPATCH_FALLBACK_PERIOD, dataLoaderDispatchFallbackPeriod);
+        }
+
+        @Nullable
+        private static Duration positive(String key, @Nullable Duration duration) {
+            if (duration != null && (duration.isNegative() || duration.isZero())) {
+                throw new IllegalArgumentException(key + " must be positive: " + duration);
+            }
+            return duration;
+        }
+
+        /**
          * @return the executor that runs every operation: an executor bean name or {@code none}
          */
         @NonNull
@@ -881,6 +977,10 @@ public class GraphQLToolsConfiguration {
     public static class HttpConfiguration {
 
         private boolean enabled = true;
+        @Nullable
+        private Integer executionTimeoutStatus;
+        @Nullable
+        private Integer executionRejectedStatus;
 
         /**
          * @return whether the library serves the GraphQL route at {@code graphql.path}
@@ -900,6 +1000,66 @@ public class GraphQLToolsConfiguration {
          */
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        /**
+         * @return the HTTP status of an operation that timed out, or {@code null} for {@code 200}
+         */
+        @Nullable
+        public Integer getExecutionTimeoutStatus() {
+            return executionTimeoutStatus;
+        }
+
+        /**
+         * Sets the HTTP status of the response to an operation that did not finish within
+         * {@link ExecutionConfiguration#getTimeout() execution.timeout}: the response has one error with the code
+         * {@code EXECUTION_TIMEOUT} and {@code data} of {@code null}, as with {@code 200}. {@code 504} is the status of a gateway that gives up
+         * waiting, and {@code 503} is the one a client backs off on. Set only for an operation that timed out:
+         * an operation that finishes, also with field errors, keeps {@code 200}. A status that something else
+         * set on the response, such as an execution input customizer, is kept. It applies to HTTP only; a WebSocket
+         * operation has no status. A value other than a {@code 4xx} or {@code 5xx} status that
+         * {@link HttpStatus} names fails the startup. Default: none, the response has the status {@code 200}.
+         *
+         * @param executionTimeoutStatus the status, or {@code null} for {@code 200}
+         */
+        public void setExecutionTimeoutStatus(@Nullable Integer executionTimeoutStatus) {
+            this.executionTimeoutStatus = failureStatus(HTTP_EXECUTION_TIMEOUT_STATUS, executionTimeoutStatus);
+        }
+
+        /**
+         * @return the HTTP status of an operation that the executor rejected, or {@code null} for {@code 200}
+         */
+        @Nullable
+        public Integer getExecutionRejectedStatus() {
+            return executionRejectedStatus;
+        }
+
+        /**
+         * Sets the HTTP status of the response to an operation that the executor of the operations rejected, for example
+         * a bounded pool that is full: the response has one error with the code {@code EXECUTION_REJECTED} and
+         * {@code data} of {@code null}, as with {@code 200}. {@code 503} is the status that a load balancer or a client backs off on. The rules are those
+         * of {@link #setExecutionTimeoutStatus}. Default: none, the response has the status {@code 200}.
+         *
+         * @param executionRejectedStatus the status, or {@code null} for {@code 200}
+         */
+        public void setExecutionRejectedStatus(@Nullable Integer executionRejectedStatus) {
+            this.executionRejectedStatus = failureStatus(HTTP_EXECUTION_REJECTED_STATUS, executionRejectedStatus);
+        }
+
+        @Nullable
+        private static Integer failureStatus(String key, @Nullable Integer code) {
+            if (code == null) {
+                return null;
+            }
+            if (code < 400 || code > 599) {
+                throw new IllegalArgumentException(key + " must be a 4xx or 5xx HTTP status: " + code);
+            }
+            try {
+                HttpStatus.valueOf(code);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(key + " must be an HTTP status that io.micronaut.http.HttpStatus names: " + code, e);
+            }
+            return code;
         }
 
     }
