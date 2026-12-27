@@ -78,21 +78,18 @@ public final class FieldNames {
     }
 
     /**
-     * Whether the properties of a class can have accessors with the names that Kotlin gives them. Only a Kotlin class can: in a
-     * Java or Groovy class a method of such a name is a member of its own. The accessor of a record
-     * component, also of a Kotlin {@code @JvmRecord} class, and an accessor read without a prefix have the name of the property
-     * itself, and a property read from its field has no accessor: a {@code getName} method beside such a property is a member
-     * of its own.
+     * Whether the properties of a class that is no record can have accessors with the names that Kotlin gives them. Only a Kotlin
+     * class can: in a Java or Groovy class a method of such a name is a member of its own. An accessor
+     * read without a prefix has the name of the property itself, and a property read from its field has no accessor: a
+     * {@code getName} method beside such a property is a member of its own.
      *
      * @param kotlin       whether the class is known to be Kotlin
-     * @param record       whether the class is a record
      * @param readPrefixes the read prefixes of its {@code @AccessorsStyle}
      * @param accessKinds  the access kinds of its {@code @Introspected}
      * @return whether a method of the class can be the Kotlin accessor of a property
      */
-    public static boolean mayHaveKotlinAccessors(boolean kotlin, boolean record, List<String> readPrefixes,
-                                                 List<String> accessKinds) {
-        return kotlin && !record && !readPrefixes.contains("") && !accessKinds.contains("FIELD");
+    public static boolean mayHaveKotlinAccessors(boolean kotlin, List<String> readPrefixes, List<String> accessKinds) {
+        return kotlin && !readPrefixes.contains("") && !accessKinds.contains("FIELD");
     }
 
     /**

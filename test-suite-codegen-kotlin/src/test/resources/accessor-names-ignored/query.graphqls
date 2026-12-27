@@ -1,0 +1,3 @@
+type IgnoredOwnName { iOSVersion: String }
+type IgnoredOtherName { ios: String }
+extend type Query { ignoredOwnName: IgnoredOwnName ignoredOtherName: IgnoredOtherName }
