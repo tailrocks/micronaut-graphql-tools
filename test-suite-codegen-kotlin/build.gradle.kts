@@ -265,7 +265,10 @@ val generateAccessorNames = tasks.register<GenerateServerCode>("generateAccessor
     generatorOptions.set(listOf(
         "language=KOTLIN", "packageName=example.accessornames",
         "interfaceTypes.size=1", "interfaceTypes.0=@asInterface",
-        "identifierMappings.AccessorDevice.iPadVersion=ipadVersion"))
+        "identifierMappings.AccessorDevice.iPadVersion=ipadVersion",
+        "identifierMappings.AccessorKeyword.case=caseValue",
+        "identifierMappings.AccessorKeyword.default=defaultValues",
+        "identifierMappings.AccessorKeyword.new=newEntries"))
     launcher.set(rootProject.layout.projectDirectory.file("config/server-codegen/GenerateServerCode.java"))
     generatorClasspath.from(serverCodegen)
     sourcesDirectory.set(layout.buildDirectory.dir("generated/accessorNames/kotlin"))

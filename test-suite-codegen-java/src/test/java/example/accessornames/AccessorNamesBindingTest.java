@@ -16,6 +16,8 @@
 package example.accessornames;
 
 import example.accessornames.model.AccessorDevice;
+import example.accessornames.model.AccessorEntry;
+import example.accessornames.model.AccessorKeyword;
 import example.accessornames.model.AccessorPhone;
 import example.accessornames.model.AccessorTagged;
 import graphql.ExecutionResult;
@@ -27,6 +29,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The names that Micronaut's introspection derives from an accessor differ from the schema names for some fields (getIOSVersion is the property
 // IOSVersion, getUpper is upper). An application with generated open interfaces and models starts and answers them all, whoever implements the
-// interface. iPadVersion is mapped with identifierMappings, which keeps working.
+// interface. iPadVersion is mapped with identifierMappings, which keeps working, and so is
+// case, which a generated record names on its component.
 class AccessorNamesBindingTest {
 
     private static final Map<String, String> TAGGED = Map.of("iOSVersion", "iOSVersion", "aB", "aB", "Upper", "Upper");
@@ -50,7 +54,7 @@ class AccessorNamesBindingTest {
                 "micronaut.graphql.tools.allow.inert-directives", "asInterface,open"))) {
             ExecutionResult result = GraphQL.newGraphQL(context.getBean(GraphQLSchema.class)).build()
                     .execute("{ accessorDevice { iOSVersion aB Upper X Uri URL xIndex iPad"
-                            + "Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } }");
+                            + "Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } accessorKeyword { case title default new { name } } }");
 
             assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
             Map<String, Object> data = result.getData();
@@ -64,6 +68,8 @@ class AccessorNamesBindingTest {
                 "xIndex", "xIndex",
                 "iPadVersion", "iPadVersion"), data.get("accessorDevice"));
             assertEquals(TAGGED, data.get("accessorPhone"));
+            assertEquals(Map.of("case", "case", "title", "title", "default", List.of("default"),
+                    "new", List.of(Map.of("name", "new"))), data.get("accessorKeyword"));
             assertEquals(Map.of("__typename", "AccessorPhone", "iOSVersion", "iOSVersion", "aB", "aB", "Upper", "Upper"),
                     data.get("accessorTagged"));
         }
@@ -110,6 +116,10 @@ class AccessorNamesBindingTest {
     static final class Queries {
         public AccessorDevice accessorDevice() {
             return new HandWrittenDevice();
+        }
+
+        public AccessorKeyword accessorKeyword() {
+            return new AccessorKeyword("case", "title", List.of("default"), List.of(new AccessorEntry("new")));
         }
 
         public AccessorPhone accessorPhone() {
