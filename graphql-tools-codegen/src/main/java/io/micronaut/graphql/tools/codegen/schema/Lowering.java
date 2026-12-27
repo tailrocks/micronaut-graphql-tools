@@ -1879,7 +1879,7 @@ final class Lowering {
             return;
         }
         String property = Character.toLowerCase(identifier.charAt(0)) + identifier.substring(1);
-        if (ReservedNames.languageOf(Language.GROOVY, property) != null) {
+        if (!property.equals("threadsafe") && ReservedNames.languageOf(Language.GROOVY, property) != null) {
             error(Diagnostic.RESERVED_NAME, "The " + what + " '" + key + "' (" + origin + ") is generated as " + identifier
                     + ", whose Groovy property name " + property + " is a keyword. Choose another identifier with the option identifierMappings."
                     + key + ".", origin);

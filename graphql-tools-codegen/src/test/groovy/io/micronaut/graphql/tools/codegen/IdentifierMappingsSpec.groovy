@@ -313,6 +313,84 @@ enum Kind { FAST class }
         value << ['name', 'ordinal', 'entries']
     }
 
+    def "the enum value #value fails with reserved-name in Groovy, and not in Java or Kotlin"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("enum-${System.nanoTime()}.graphqls"), "enum Order { ${value} title }\ntype Query { o: Order }\n")
+        def generate = { Language language, Map<String, String> mappings ->
+            def options = Options.builder().packageName('com.example').language(language).identifierMappings(mappings).build()
+            GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("enum-out-${System.nanoTime()}"))
+                    .withOptions(options).build().generate()
+        }
+        def refused = generate(Language.GROOVY, [:])
+
+        then:
+        refused.diagnostics()*.code() == [Diagnostic.RESERVED_NAME]
+        refused.diagnostics()[0].message().contains("identifierMappings.Order.${value}.")
+        generate(Language.JAVA, [:]).diagnostics().empty
+        generate(Language.KOTLIN, [:]).diagnostics().empty
+
+        and: 'the entry that the message names is the way out'
+        def mapped = generate(Language.GROOVY, [("Order.${value}".toString()): 'mapped'])
+        mapped.diagnostics().empty
+        new GroovyInMemoryCompiler().assertCompiles(mapped.files())
+        content(mapped.files(), 'model/Order.groovy').contains("@GraphQLField(\"${value}\")")
+
+        where:
+        value << ['MIN_VALUE', 'MAX_VALUE', 'metaClass', 'threadsafe']
+    }
+
+    def "the Groovy property #property of #kind fails with reserved-name, and the entries that rename it give code that compiles"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("member-${System.nanoTime()}.graphqls"),
+                (types.contains('@hidden') ? 'directive @hidden on FIELD_DEFINITION\n' : '') + types + '\n')
+        def refused = generated(schema, Language.GROOVY, [:])
+
+        then:
+        !refused.diagnostics().empty
+        refused.diagnostics()*.code().unique() == [Diagnostic.RESERVED_NAME]
+        refused.diagnostics()[0].message().contains("Groovy property ${property}")
+        generated(schema, Language.JAVA, [:]).diagnostics().empty
+
+        and: 'the entries that the messages name are the way out'
+        def mapped = generated(schema, Language.GROOVY, mappings)
+        mapped.diagnostics().empty
+        new GroovyInMemoryCompiler().assertCompiles(mapped.files())
+
+        where:
+        kind                          | property     | mappings                                             | types
+        'an object type'              | 'metaClass'  | ['Box.metaClass': 'shape']                           | 'type Box { metaClass: String }\ntype Query { box: Box }'
+        'an input type'               | 'metaClass'  | ['Filter.metaClass': 'shape']                        | 'input Filter { metaClass: String }\ntype Query { find(filter: Filter): String }'
+        'an interface'                | 'metaClass'  | ['Shape.metaClass': 'shape', 'Box.metaClass': 'shape'] | 'interface Shape { metaClass: String }\ntype Box implements Shape { metaClass: String }\ntype Query { shape: Shape }'
+        'an implementation of MetaClass' | 'metaClass' | ['Shape.MetaClass': 'shape', 'Box.MetaClass': 'shape'] | 'interface Shape { MetaClass: String }\ntype Box implements Shape { MetaClass: String }\ntype Query { shape: Shape }'
+        'a guarded field Threadsafe'  | 'threadsafe' | ['Box.Threadsafe': 'safe']                           | 'type Box { Threadsafe: String @hidden }\ntype Query { box: Box }'
+    }
+
+    def "#kind keeps compiling in Groovy"() {
+        when:
+        Path schema = Files.writeString(dir.resolve("kept-${System.nanoTime()}.graphqls"), "${types}\n")
+        def result = generated(schema, Language.GROOVY, [:])
+
+        then:
+        result.diagnostics().empty
+        new GroovyInMemoryCompiler().assertCompiles(result.files())
+
+        where:
+        kind                                    | types
+        'a field Threadsafe of an object type'  | 'type Box { Threadsafe: String }\ntype Query { box: Box }'
+        'a field Threadsafe of an input type'   | 'input Filter { Threadsafe: String }\ntype Query { find(filter: Filter): String }'
+        'a root field Threadsafe'               | 'type Query { Threadsafe: String }'
+        'a root field and an argument metaClass' | 'type Query { metaClass(metaClass: String): String }'
+        'a field MetaClass of an object type'   | 'type Box { MetaClass: String }\ntype Query { box: Box }'
+    }
+
+    private generated(Path schema, Language language, Map<String, String> mappings) {
+        def annotations = Files.readString(schema).contains('@hidden') ? ['hidden': 'java.lang.Deprecated'] : [:]
+        def options = Options.builder().packageName('com.example').language(language).identifierMappings(mappings)
+                .directiveAnnotations(annotations).build()
+        GraphQLCodeGenerator.builder().withSchemaFiles(schema).withOutputDirectory(dir.resolve("member-out-${System.nanoTime()}"))
+                .withOptions(options).build().generate()
+    }
+
     private static String content(List<GeneratedFile> files, String suffix) {
         files.find { it.path().endsWith(suffix) }.content()
     }
