@@ -17,7 +17,7 @@ The library has one line per Micronaut major. This is the guide of the 1.x line,
 | none published yet
 |===
 
-The coordinates and the BOM (`io.micronaut.graphql.tools:micronaut-graphql-tools-bom`) are the same on both lines. The 1.x line needs a Micronaut 4 application, JDK 17 or later, and JDK 21 or later to compile with the annotation processor. The 2.x line needs a Micronaut 5 application and JDK 25 or later. The 1.x line takes fixes and security fixes only; new features go to the 2.x line.
+The coordinates and the BOM (`io.micronaut.graphql.tools:micronaut-graphql-tools-bom`) are the same on both lines. The 1.x line needs a Micronaut 4 application and JDK 17 or later, also to compile with the annotation processor. The 2.x line needs a Micronaut 5 application and JDK 25 or later. The 1.x line takes fixes and security fixes only; new features go to the 2.x line.
 
 The library is for Micronaut 4. Micronaut Launch offers Micronaut 5 by default, so choose a Micronaut 4 version there. A Launch application that is already on Micronaut 5 has to be changed by hand: set the Micronaut Gradle plugins (`io.micronaut.application` and `io.micronaut.aot`) to a 4.x version, `micronautVersion` in `gradle.properties` to a 4.10 platform version, and `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` to a Gradle version that the 4.x plugin supports. The first query of this page ran on an empty application set up this way: plugins 4.6.2, `micronautVersion=4.10.25` and Gradle 8.14.3.
 

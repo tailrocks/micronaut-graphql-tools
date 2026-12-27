@@ -10,7 +10,7 @@ The library checks that the code and the schema agree, and it fails early when t
 
 *Without them*, the same fault fails when the schema is bound. By default (`micronaut.graphql.tools.eager-init: true`) that is when the application context starts, so the application, and the embedded server with it, does not start. The first request does no binding work. With `eager-init: false` the schema is bound when the first bean that needs the `GraphQLSchema` is created. See <<startupErrors,Startup Errors>>.
 
-The compile-time checks ignore `strict`, `checks.<code>` and `allow.*`. A finding that they report is suppressed by an annotation only.
+The compile-time checks ignore `strict`, `checks.<code>` and `allow.*`. A finding that they report is suppressed by an annotation only. `nullable-primitive` has no such annotation, see <<compileTimeLimits,Limits>>.
 
 [[safetyLimits]]
 == What the safety net does not cover
@@ -19,7 +19,7 @@ The statements of these pages hold by default. They do not cover:
 
 * *graphql-java's schema validation.* When the schema is built, graphql-java reports its own problems (an object that omits a field of an interface it implements, for example) with its own exception type and no code of this library. See <<exceptions,Exceptions>>.
 * *A api:io.micronaut.graphql.tools.customizer.GraphQLSchemaCustomizer[].* It runs after the binding and the checks, and the library does not check what it changes.
-* *An application-owned schema.* An application that supplies its own `GraphQLSchema` bean (an unqualified or `@Primary` one) replaces the library's `GraphQLFactory`: nothing is bound, no strict check runs and no manifest is written for it.
+* *An application-owned schema.* An application that supplies its own `GraphQLSchema` bean (an unqualified or `@Primary` one) replaces the library's `GraphQLFactory`: nothing is bound, no strict check runs and no manifest is written for it. Remove `manifest.path` in such an application: with `manifest.enabled` and a path the startup fails, because there is no manifest to write.
 * *Runtime `allow.*` settings in the build.* The processor ignores them, so a finding that only a runtime setting accepts still fails the build.
 
 == The pages
