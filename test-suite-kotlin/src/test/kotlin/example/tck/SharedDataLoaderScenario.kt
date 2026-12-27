@@ -15,8 +15,13 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
@@ -24,6 +29,8 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -57,6 +64,27 @@ class SharedProbe : GraphQLSharedLoaderListener {
             this.misses.addAndGet(misses)
         }
     }
+}
+
+@Singleton
+@Requires(property = "tck.scenario", value = "shared-data-loader")
+class SharedLookingUpContributor : GraphQLContextContributor {
+
+    override fun contribute(context: GraphQLContext, request: GraphQLExecutionRequest) {
+        request.executionInput.dataLoaderRegistry.getDataLoader<String, String>("sharedValueLoader")
+    }
+}
+
+@GraphQLType
+class SharedEvent
+
+@Singleton
+@GraphQLTypeResolver(SharedEvent::class)
+@Requires(property = "tck.scenario", value = "shared-data-loader")
+class SharedEventFields {
+
+    fun value(event: SharedEvent, environment: DataFetchingEnvironment): CompletionStage<String> =
+        environment.getDataLoader<String, String>("sharedValueLoader")!!.load("k")
 }
 
 private fun sharedValues(keys: Set<String>): Map<String, String> = keys.associateWith { "v:$it" }
@@ -149,4 +177,6 @@ class SharedDataLoaderQueries(private val probe: SharedProbe) {
     fun sharedCoalesced(): Int = probe.coalesced.get()
 
     fun sharedMisses(): Int = probe.misses.get()
+
+    fun sharedEvents(count: Int): Publisher<SharedEvent> = Flux.range(0, count).map { SharedEvent() }
 }

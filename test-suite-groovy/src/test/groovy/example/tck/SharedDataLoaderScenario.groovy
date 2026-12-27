@@ -15,9 +15,14 @@
  */
 package example.tck
 
+import graphql.GraphQLContext
+import graphql.schema.DataFetchingEnvironment
 import groovy.transform.CompileStatic
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
@@ -25,6 +30,8 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.dataloader.DataLoader
 import org.dataloader.MappedBatchLoader
+import org.reactivestreams.Publisher
+import reactor.core.publisher.Flux
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -216,5 +223,36 @@ class SharedDataLoaderQueries {
 
     int sharedMisses() {
         return probe.misses.get()
+    }
+
+    Publisher<SharedEvent> sharedEvents(int count) {
+        return Flux.range(0, count).map { new SharedEvent() }
+    }
+}
+
+@CompileStatic
+@Singleton
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedLookingUpContributor implements GraphQLContextContributor {
+
+    @Override
+    void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+        request.executionInput.dataLoaderRegistry.getDataLoader('sharedValueLoader')
+    }
+}
+
+@CompileStatic
+@GraphQLType
+class SharedEvent {
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SharedEvent)
+@Requires(property = 'tck.scenario', value = 'shared-data-loader')
+class SharedEventFields {
+
+    CompletionStage<String> value(SharedEvent event, DataFetchingEnvironment environment) {
+        return environment.<String, String> getDataLoader('sharedValueLoader').load('k')
     }
 }

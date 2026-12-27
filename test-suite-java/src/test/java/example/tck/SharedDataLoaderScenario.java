@@ -15,8 +15,13 @@
  */
 package example.tck;
 
+import graphql.GraphQLContext;
+import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
+import io.micronaut.graphql.tools.annotation.GraphQLType;
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver;
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
@@ -24,6 +29,8 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.dataloader.DataLoader;
 import org.dataloader.MappedBatchLoader;
+import org.reactivestreams.Publisher;
+import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -137,6 +144,30 @@ public final class SharedDataLoaderScenario {
         }
     }
 
+    @Singleton
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class LookingUpContributor implements GraphQLContextContributor {
+
+        @Override
+        public void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            request.getExecutionInput().getDataLoaderRegistry().getDataLoader("sharedValueLoader");
+        }
+    }
+
+    @GraphQLType
+    public static class SharedEvent {
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SharedEvent.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SharedEventFields {
+
+        public CompletionStage<String> value(SharedEvent event, DataFetchingEnvironment environment) {
+            return environment.<String, String>getDataLoader("sharedValueLoader").load("k");
+        }
+    }
+
     static Map<String, String> values(Set<String> keys) {
         Map<String, String> values = new LinkedHashMap<>();
         for (String key : keys) {
@@ -223,6 +254,10 @@ public final class SharedDataLoaderScenario {
 
         public int sharedMisses() {
             return probe.misses.get();
+        }
+
+        public Publisher<SharedEvent> sharedEvents(int count) {
+            return Flux.range(0, count).map(number -> new SharedEvent());
         }
     }
 }

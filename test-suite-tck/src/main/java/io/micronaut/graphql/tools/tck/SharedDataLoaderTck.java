@@ -22,6 +22,7 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderCache;
 import org.reactivestreams.Publisher;
 import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -57,7 +58,8 @@ public final class SharedDataLoaderTck {
             "invalidation-drops-keys-and-loaders",
             "invalidation-during-a-load-stores-nothing",
             "reset-empties-every-shared-cache",
-            "partitioned-map-keeps-its-lookup-rules");
+            "partitioned-map-keeps-its-lookup-rules",
+            "contributor-loader-caches-nothing-in-a-subscription");
 
     // The checks that prove the loader beans, the DataLoader parameters and the invalidation bean bind from the language of a suite:
     // the rest test the store, which does not depend on the language, and run in the Java suite only. The time to live is not checked
@@ -67,7 +69,8 @@ public final class SharedDataLoaderTck {
             "concurrent-executions-share-one-batch-call",
             "invalidation-drops-keys-and-loaders",
             "invalidation-during-a-load-stores-nothing",
-            "reset-empties-every-shared-cache");
+            "reset-empties-every-shared-cache",
+            "contributor-loader-caches-nothing-in-a-subscription");
 
     private SharedDataLoaderTck() {
     }
@@ -109,6 +112,7 @@ public final class SharedDataLoaderTck {
                 case "invalidation-during-a-load-stores-nothing" -> invalidationDuringALoad(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 case "reset-empties-every-shared-cache" -> resetEmptiesEveryCache(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 case "partitioned-map-keeps-its-lookup-rules" -> partitionedLookupRules(invocation);
+                case "contributor-loader-caches-nothing-in-a-subscription" -> subscriptionContributorLoader(invocation);
                 default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
@@ -197,6 +201,16 @@ public final class SharedDataLoaderTck {
 
     private static void partitionedLookupRules(GraphQLInvocation invocation) {
         expect(List.of("v:Mixed"), part(invocation, "one", "Mixed"), "the map answers the key in any case");
+    }
+
+    private static void subscriptionContributorLoader(GraphQLInvocation invocation) {
+        ExecutionResult result = runPlain(invocation, "subscription { sharedEvents(count: 3) { value } }");
+        List<ExecutionResult> events = Flux.from(result.<Publisher<ExecutionResult>>getData()).collectList().block(Duration.ofSeconds(SECONDS));
+        expect(3, events.size(), "the events");
+        for (ExecutionResult event : events) {
+            expect(Map.of("sharedEvents", Map.of("value", "v:k")), event.getData(), "an event");
+        }
+        expect(3, count(invocation, "sharedBatches"), "each event loads the key again");
     }
 
     private static void partitionsDoNotShare(GraphQLInvocation invocation) {
