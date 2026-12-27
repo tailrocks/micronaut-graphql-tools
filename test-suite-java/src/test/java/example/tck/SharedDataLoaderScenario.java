@@ -15,8 +15,13 @@
  */
 package example.tck;
 
+import graphql.GraphQLContext;
+import graphql.schema.DataFetchingEnvironment;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver;
+import io.micronaut.graphql.tools.annotation.GraphQLType;
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver;
+import io.micronaut.graphql.tools.execution.GraphQLContextContributor;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLSharedCachePartitioner;
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener;
@@ -24,6 +29,8 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.dataloader.DataLoader;
 import org.dataloader.MappedBatchLoader;
+import org.reactivestreams.Publisher;
+import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +42,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -65,6 +75,9 @@ public final class SharedDataLoaderScenario {
         final AtomicInteger hits = new AtomicInteger();
         final AtomicInteger coalesced = new AtomicInteger();
         final AtomicInteger misses = new AtomicInteger();
+        // the keys whose load has gone wrong once
+        final Set<String> failedOnce = ConcurrentHashMap.newKeySet();
+        final CountDownLatch meeting = new CountDownLatch(2);
 
         @Override
         public void lookup(String loader, int hitCount, int coalescedCount, int missCount) {
@@ -101,7 +114,25 @@ public final class SharedDataLoaderScenario {
                 probe.held.add(new Held(future, keys));
                 return future;
             }
-            return CompletableFuture.completedFuture(values(keys));
+            Map<String, String> values = values(keys);
+            if (keys.contains("failed-value") && probe.failedOnce.add("failed-value")) {
+                // a failure as the value of a key
+                putRaw(values, "failed-value", new IllegalStateException("the value of the key is a failure"));
+            }
+            if (keys.contains("failed-map") && probe.failedOnce.add("failed-map")) {
+                return CompletableFuture.completedFuture(new LinkedHashMap<>(values) {
+                    @Override
+                    public String get(Object key) {
+                        throw new IllegalStateException("the result map failed");
+                    }
+                });
+            }
+            return CompletableFuture.completedFuture(values);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private static void putRaw(Map<String, String> values, String key, Object value) {
+            ((Map) values).put(key, value);
         }
     }
 
@@ -134,6 +165,51 @@ public final class SharedDataLoaderScenario {
         @Override
         public Object partition(GraphQLExecutionRequest request) {
             return request.getExecutionInput().getVariables().get("p");
+        }
+    }
+
+    @Singleton
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class LookingUpContributor implements GraphQLContextContributor {
+
+        @Override
+        public void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            request.getExecutionInput().getDataLoaderRegistry().getDataLoader("sharedValueLoader");
+        }
+    }
+
+    @GraphQLType
+    public static class SharedEvent {
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SharedEvent.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SharedEventFields {
+
+        public CompletionStage<String> value(SharedEvent event, DataFetchingEnvironment environment) {
+            return environment.<String, String>getDataLoader("sharedValueLoader").load("k");
+        }
+    }
+
+    @GraphQLType
+    public static class SharedBox {
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SharedBox.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SharedBoxFields {
+
+        private final Probe probe;
+
+        public SharedBoxFields(Probe probe) {
+            this.probe = probe;
+        }
+
+        public boolean met(SharedBox box) throws InterruptedException {
+            probe.meeting.countDown();
+            return probe.meeting.await(3, TimeUnit.SECONDS);
         }
     }
 
@@ -223,6 +299,14 @@ public final class SharedDataLoaderScenario {
 
         public int sharedMisses() {
             return probe.misses.get();
+        }
+
+        public Publisher<SharedEvent> sharedEvents(int count) {
+            return Flux.range(0, count).map(number -> new SharedEvent());
+        }
+
+        public CompletionStage<SharedBox> sharedBox(String key, @Named("sharedValueLoader") DataLoader<String, String> loader) {
+            return loader.load(key).thenApply(value -> new SharedBox());
         }
     }
 }

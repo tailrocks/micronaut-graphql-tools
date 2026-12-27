@@ -49,6 +49,9 @@ import java.util.function.BiConsumer;
 @Internal
 public final class AsyncBoundaryDataFetcher implements DataFetcher<Object> {
 
+    /** Set while a thread completes the calls that joined a shared load: it must not run the fields of one of them. */
+    private static final ThreadLocal<Boolean> COMPLETES_OTHERS = new ThreadLocal<>();
+
     private final DataFetcher<Object> delegate;
 
     /**
@@ -82,6 +85,23 @@ public final class AsyncBoundaryDataFetcher implements DataFetcher<Object> {
             boundary.abort();
         }
         return boundary;
+    }
+
+    /**
+     * Runs a completion after which every async field that continues does so on the executor of its execution.
+     *
+     * @param completion completes calls of executions other than the one of the current thread
+     */
+    static void continueOnExecutor(Runnable completion) {
+        Boolean outer = COMPLETES_OTHERS.get();
+        COMPLETES_OTHERS.set(Boolean.TRUE);
+        try {
+            completion.run();
+        } finally {
+            if (outer == null) {
+                COMPLETES_OTHERS.remove();
+            }
+        }
     }
 
     // CompletableFuture.completedStage, failedStage and minimalCompletionStage return a CompletableFuture that refuses to be
@@ -156,11 +176,12 @@ public final class AsyncBoundaryDataFetcher implements DataFetcher<Object> {
                 return;
             }
             Executor executor = execution.requestExecutor();
-            if (executor != null && Thread.currentThread() instanceof NonBlocking) {
+            boolean nonBlocking = Thread.currentThread() instanceof NonBlocking;
+            if (executor != null && (nonBlocking || COMPLETES_OTHERS.get() != null)) {
                 try {
                     executor.execute(() -> completeInContext(execution, value, failure));
                 } catch (RejectedExecutionException e) {
-                    completeInContext(execution, null, e);
+                    completeInContext(execution, nonBlocking ? null : value, nonBlocking ? e : failure);
                 }
             } else {
                 completeInContext(execution, value, failure);

@@ -55,27 +55,27 @@ final class ContextualBatchLoaders {
     @SuppressWarnings({"rawtypes", "unchecked"})
     static DataLoader<?, ?> create(DataLoaderTable.Kind kind, Object bean, ExecutionState state, @Nullable DataLoaderOptions options,
                                    @Nullable BatchCounters.Counter counter, @Nullable BatchObserver.Handle timing,
-                                   @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
+                                   @Nullable SharedLoaderStore<Object, Object> shared, boolean inSubscriptions, @Nullable Object partition) {
         return switch (kind) {
             case BATCH -> DataLoaderFactory.newDataLoader(
-                    list(new Batch((BatchLoader) bean, state, counter, timing), state, shared, partition), options);
+                    list(new Batch((BatchLoader) bean, state, counter, timing), state, shared, inSubscriptions, partition), options);
             case BATCH_WITH_CONTEXT -> DataLoaderFactory.newDataLoader(
-                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
+                    list(new BatchWithContext((BatchLoaderWithContext) bean, state, counter, timing), state, shared, inSubscriptions, partition), options);
             case MAPPED -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new Mapped((MappedBatchLoader) bean, state, counter, timing), state, shared, partition), options);
+                    mapped(new Mapped((MappedBatchLoader) bean, state, counter, timing), state, shared, inSubscriptions, partition), options);
             case MAPPED_WITH_CONTEXT -> DataLoaderFactory.newMappedDataLoader(
-                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter, timing), state, shared, partition), options);
+                    mapped(new MappedWithContext((MappedBatchLoaderWithContext) bean, state, counter, timing), state, shared, inSubscriptions, partition), options);
         };
     }
 
     private static BatchLoaderWithContext<Object, Object> list(BatchLoaderWithContext<Object, Object> inner, ExecutionState state,
-                                                               @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
-        return shared == null ? inner : new SharedList(inner, shared, state, partition);
+                                                               @Nullable SharedLoaderStore<Object, Object> shared, boolean inSubscriptions, @Nullable Object partition) {
+        return shared == null ? inner : new SharedList(inner, shared, state, inSubscriptions, partition);
     }
 
     private static MappedBatchLoaderWithContext<Object, Object> mapped(MappedBatchLoaderWithContext<Object, Object> inner, ExecutionState state,
-                                                                       @Nullable SharedLoaderStore<Object, Object> shared, @Nullable Object partition) {
-        return shared == null ? inner : new SharedMapped(inner, shared, state, partition);
+                                                                       @Nullable SharedLoaderStore<Object, Object> shared, boolean inSubscriptions, @Nullable Object partition) {
+        return shared == null ? inner : new SharedMapped(inner, shared, state, inSubscriptions, partition);
     }
 
     /** The environment for the keys that one call loads itself: the key contexts of the other keys are not passed on. */
@@ -102,6 +102,21 @@ final class ContextualBatchLoaders {
         }
         try (PropagatedContext.Scope ignored = context.propagate()) {
             complete(out, value, failure);
+        }
+    }
+
+    /**
+     * Completes the result of a shared batch call in place, so that code that waits for the load needs no thread of an
+     * executor. When the result arrives on another thread than the one that made the call, that thread completes every call
+     * that joined its load, one after another, so the fields that continue are told to go on on the executor of their
+     * execution (see {@link AsyncBoundaryDataFetcher#continueOnExecutor}).
+     */
+    private static <T> void completeFor(Thread caller, PropagatedContext context, CompletableFuture<T> out,
+                                        @Nullable T value, @Nullable Throwable failure) {
+        if (Thread.currentThread() == caller) {
+            completeIn(context, out, value, failure);
+        } else {
+            AsyncBoundaryDataFetcher.continueOnExecutor(() -> completeIn(context, out, value, failure));
         }
     }
 
@@ -260,13 +275,18 @@ final class ContextualBatchLoaders {
     }
 
     private record SharedList(BatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state,
-                              @Nullable Object partition) implements BatchLoaderWithContext<Object, Object> {
+                              boolean inSubscriptions, @Nullable Object partition) implements BatchLoaderWithContext<Object, Object> {
 
         @Override
         public CompletionStage<List<Object>> load(List<Object> keys, BatchLoaderEnvironment environment) {
+            // a loader that was created before the operation was known to be a subscription
+            if (!inSubscriptions && state.isSubscription()) {
+                return inner.load(keys, environment);
+            }
             PropagatedContext context = state.propagatedContext();
             CompletableFuture<List<Object>> out = new CompletableFuture<>();
             CompletionStage<Map<Object, Object>> resolved;
+            Thread caller = Thread.currentThread();
             try {
                 resolved = store.resolve(wrapAll(partition, keys), ownedKeys -> {
                     List<Object> owned = unwrapAll(ownedKeys);
@@ -294,21 +314,26 @@ final class ContextualBatchLoaders {
                         values.add(map.get(wrap(partition, key)));
                     }
                 }
-                completeIn(context, out, values, failure);
+                completeFor(caller, context, out, values, failure);
             });
             return out;
         }
     }
 
     private record SharedMapped(MappedBatchLoaderWithContext<Object, Object> inner, SharedLoaderStore<Object, Object> store, ExecutionState state,
-                                @Nullable Object partition) implements MappedBatchLoaderWithContext<Object, Object> {
+                                boolean inSubscriptions, @Nullable Object partition) implements MappedBatchLoaderWithContext<Object, Object> {
 
         @Override
         public CompletionStage<Map<Object, Object>> load(Set<Object> keys, BatchLoaderEnvironment environment) {
+            // a loader that was created before the operation was known to be a subscription
+            if (!inSubscriptions && state.isSubscription()) {
+                return inner.load(keys, environment);
+            }
             PropagatedContext context = state.propagatedContext();
             CompletableFuture<Map<Object, Object>> out = new CompletableFuture<>();
             List<Object> keyList = new ArrayList<>(keys);
             CompletionStage<Map<Object, Object>> resolved;
+            Thread caller = Thread.currentThread();
             try {
                 resolved = store.resolve(wrapAll(partition, keyList), ownedKeys -> {
                     List<Object> owned = unwrapAll(ownedKeys);
@@ -336,7 +361,7 @@ final class ContextualBatchLoaders {
                         values.put(key, map.get(wrap(partition, key)));
                     }
                 }
-                completeIn(context, out, values, failure);
+                completeFor(caller, context, out, values, failure);
             });
             return out;
         }

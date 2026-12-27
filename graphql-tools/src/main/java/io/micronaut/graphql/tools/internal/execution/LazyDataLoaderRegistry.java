@@ -265,7 +265,7 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
             DataLoader<?, ?> registered = super.getDataLoader(entry.name());
             DataLoader<?, ?> loader = registered != null ? registered
                     : ContextualBatchLoaders.create(entry.kind(), bean, state, options(entry),
-                            counters == null ? null : counters.counter(entry.name()), entry.timing(), shared(entry), loaderPartition);
+                            counters == null ? null : counters.counter(entry.name()), entry.timing(), shared(entry), entry.sharedInSubscriptions(), loaderPartition);
             int size = snapshot.indexes.length;
             int[] indexes = Arrays.copyOf(snapshot.indexes, size + 1);
             DataLoader<?, ?>[] loaders = Arrays.copyOf(snapshot.loaders, size + 1);
@@ -331,9 +331,10 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
 
     @Nullable
     private DataLoaderOptions options(DataLoaderTable.Entry entry) {
-        DataLoaderOptions options = state.isSubscription() ? new UncachedOptions() : null;
+        // a contributor may look a loader up before the operation is known to be a subscription, so the loader asks on each load
+        DataLoaderOptions options = new ExecutionOptions(state);
         for (GraphQLDataLoaderOptionsCustomizer customizer : entry.customizers()) {
-            DataLoaderOptions customized = customizer.customize(options == null ? new DataLoaderOptions() : options);
+            DataLoaderOptions customized = customizer.customize(options);
             if (customized == null) {
                 throw new IllegalStateException("The GraphQLDataLoaderOptionsCustomizer " + customizer.getClass().getName()
                         + " returned no options for the loader '" + entry.name() + "'");
@@ -368,14 +369,20 @@ public final class LazyDataLoaderRegistry extends DataLoaderRegistry implements 
     }
 
     /**
-     * The options of a loader of a subscription operation: the same as the defaults, with caching off. Only a getter is
-     * overridden, because the setters of {@code DataLoaderOptions} differ between java-dataloader 3.x and 6.x.
+     * The options of a loader of an execution: the defaults, with caching off once the operation is a subscription. Only a
+     * getter is overridden, because the setters of {@code DataLoaderOptions} differ between java-dataloader 3.x and 6.x.
      */
-    private static final class UncachedOptions extends DataLoaderOptions {
+    private static final class ExecutionOptions extends DataLoaderOptions {
+
+        private final ExecutionState state;
+
+        private ExecutionOptions(ExecutionState state) {
+            this.state = state;
+        }
 
         @Override
         public boolean cachingEnabled() {
-            return false;
+            return !state.isSubscription() && super.cachingEnabled();
         }
     }
 
