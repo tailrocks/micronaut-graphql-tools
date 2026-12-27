@@ -16,8 +16,11 @@
 package io.micronaut.graphql.tools.mapping
 
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.AbstractSpec
+import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLType
 import jakarta.inject.Singleton
 
 class PropertyAccessorNameSpec extends AbstractSpec {
@@ -53,6 +56,26 @@ type ${type} { iOSVersion: String }
         type << ['AnnotatedComputedDevice', 'FluentComputedDevice', 'FieldComputedDevice']
     }
 
+    void "a method of a Java or Groovy class with the name of a Kotlin accessor stays a second member of the field: #type"() {
+        when:
+        startContext("""
+type Query { device: ${type} }
+type ${type} { ${field} }
+""", "${SPEC_NAME}.${type}")
+        getGraphQLBean()
+
+        then:
+        Exception e = thrown()
+        e.message.contains('[multiple-methods-found]')
+
+        where:
+        type                 | field
+        'IsNamedTextDevice'  | 'isX: String'
+        'IsNamedFlagDevice'  | 'isX: Boolean'
+        'GroovyTextDevice'   | 'isX: String'
+        'GroovyPrefixDevice' | 'iOSVersion: String'
+    }
+
     @Singleton
     @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.AnnotatedComputedDevice')
     @GraphQLRootResolver
@@ -81,11 +104,76 @@ type ${type} { iOSVersion: String }
     }
 
     @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.IsNamedTextDevice')
+    @GraphQLRootResolver
+    static class IsNamedTextQuery {
+        IsNamedTextDevice device() {
+            new IsNamedTextDevice()
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.IsNamedFlagDevice')
+    @GraphQLRootResolver
+    static class IsNamedFlagQuery {
+        IsNamedFlagDevice device() {
+            new IsNamedFlagDevice()
+        }
+    }
+
+    @Singleton
     @Requires(property = 'spec.name', value = SPEC_NAME)
     @GraphQLRootResolver
     static class Query {
         ComputedDevice device() {
             new ComputedDevice('raw')
+        }
+    }
+
+    @GraphQLType
+    @Introspected(excludes = 'x')
+    static final class GroovyTextDevice {
+        @GraphQLField('isX')
+        String getIsX() {
+            'raw'
+        }
+
+        @GraphQLField('isX')
+        @Deprecated
+        String isX() {
+            'computed'
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.GroovyTextDevice')
+    @GraphQLRootResolver
+    static class GroovyTextQuery {
+        GroovyTextDevice device() {
+            new GroovyTextDevice()
+        }
+    }
+
+    // a Groovy property iOSVersion is read by getiOSVersion(), so getIOSVersion() is a method of its own
+    @GraphQLType
+    @Introspected(includes = 'iOSVersion')
+    static final class GroovyPrefixDevice {
+        @GraphQLField('iOSVersion')
+        String iOSVersion = 'raw'
+
+        @GraphQLField('iOSVersion')
+        @Deprecated
+        String getIOSVersion() {
+            'computed'
+        }
+    }
+
+    @Singleton
+    @Requires(property = 'spec.name', value = 'PropertyAccessorNameSpec.GroovyPrefixDevice')
+    @GraphQLRootResolver
+    static class GroovyPrefixQuery {
+        GroovyPrefixDevice device() {
+            new GroovyPrefixDevice()
         }
     }
 }
