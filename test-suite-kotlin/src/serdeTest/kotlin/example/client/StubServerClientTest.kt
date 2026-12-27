@@ -17,10 +17,12 @@ package example.client
 
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
+import io.micronaut.graphql.tools.client.InputValue
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
 import io.micronaut.graphql.tools.client.testing.GraphQLStubServer
 import io.micronaut.graphql.tools.client.testing.Reply
 import io.micronaut.graphql.tools.client.testing.RequestMatcher
+import io.micronaut.graphql.tools.client.testing.WireAssertions
 import io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension
 import io.micronaut.serde.ObjectMapper
 import org.junit.jupiter.api.AfterAll
@@ -152,6 +154,30 @@ class StubServerClientTest {
                     assertEquals("one", requests[1].cookie("sid"))
                     // end::stub-recorded[]
                 }
+        }
+    }
+
+    @Test
+    fun leavesOutAnOmittedMapEntryAndSendsAnExplicitNull() {
+        GraphQLStubServer.start("/graphql", Reply.data(ORDER)).use { server ->
+            GraphQLHttpClient.builder().endpoint(server.endpoint).objectMapper(mapper).build().use { client ->
+                client.executeBlocking(
+                    GraphQLRequest.builder()
+                        .document("query FindOrder(\$filter: OrderFilter) { order(filter: \$filter) { id } }")
+                        .variable(
+                            "filter",
+                            mapOf(
+                                "id" to InputValue.of("1"),
+                                "note" to InputValue.nullValue<String>(),
+                                "status" to InputValue.omitted<String>(),
+                                "nested" to mapOf("status" to InputValue.omitted<String>()),
+                            ),
+                        )
+                        .build(),
+                )
+
+                WireAssertions.assertVariables(server.onlyRequest, "{\"filter\":{\"id\":\"1\",\"note\":null,\"nested\":{}}}")
+            }
         }
     }
 

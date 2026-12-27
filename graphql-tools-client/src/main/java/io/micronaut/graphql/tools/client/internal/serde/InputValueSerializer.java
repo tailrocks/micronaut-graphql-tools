@@ -37,7 +37,7 @@ final class InputValueSerializer implements Serializer<InputValue<?>> {
     @Override
     public void serialize(Encoder encoder, EncoderContext context, Argument<? extends InputValue<?>> type, InputValue<?> value)
             throws IOException {
-        Object held = value.getValue();
+        Object held = OmittedEntries.remove(value.getValue());
         if (held == null) {
             encoder.encodeNull();
             return;

@@ -19,11 +19,13 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLSession;
+import io.micronaut.graphql.tools.client.InputValue;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.testing.GraphQLStubServer;
 import io.micronaut.graphql.tools.client.testing.RecordedRequest;
 import io.micronaut.graphql.tools.client.testing.Reply;
 import io.micronaut.graphql.tools.client.testing.RequestMatcher;
+import io.micronaut.graphql.tools.client.testing.WireAssertions;
 import io.micronaut.graphql.tools.client.testing.junit.GraphQLStubExtension;
 import io.micronaut.serde.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
@@ -161,6 +163,26 @@ class StubServerClientTest {
             assertNull(requests.get(0).cookie("sid"));
             assertEquals("one", requests.get(1).cookie("sid"));
             // end::stub-recorded[]
+        }
+    }
+
+    @Test
+    void leavesOutAnOmittedMapEntryAndSendsAnExplicitNull() {
+        try (GraphQLStubServer server = GraphQLStubServer.start("/graphql", Reply.data(ORDER));
+             GraphQLHttpClient.Managed client = GraphQLHttpClient.builder()
+                     .endpoint(server.getEndpoint())
+                     .objectMapper(MAPPER)
+                     .build()) {
+            client.executeBlocking(GraphQLRequest.builder()
+                    .document("query FindOrder($filter: OrderFilter) { order(filter: $filter) { id } }")
+                    .variable("filter", Map.of(
+                            "id", InputValue.of("1"),
+                            "note", InputValue.nullValue(),
+                            "status", InputValue.omitted(),
+                            "nested", Map.of("status", InputValue.omitted())))
+                    .build());
+
+            WireAssertions.assertVariables(server.getOnlyRequest(), "{\"filter\":{\"id\":\"1\",\"note\":null,\"nested\":{}}}");
         }
     }
 
