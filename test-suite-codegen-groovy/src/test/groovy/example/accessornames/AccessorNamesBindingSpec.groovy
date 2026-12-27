@@ -16,6 +16,8 @@
 package example.accessornames
 
 import example.accessornames.model.AccessorDevice
+import example.accessornames.model.AccessorEntry
+import example.accessornames.model.AccessorKeyword
 import example.accessornames.model.AccessorPhone
 import example.accessornames.model.AccessorTagged
 import graphql.GraphQL
@@ -44,12 +46,13 @@ class AccessorNamesBindingSpec extends Specification {
         when:
         def result = GraphQL.newGraphQL(context.getBean(GraphQLSchema)).build().execute(
                 '{ accessorDevice { iOSVersion aB Upper X Uri URL xIndex iPad' +
-                        'Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } }')
+                        'Version } accessorPhone { iOSVersion aB Upper } accessorTagged { __typename iOSVersion aB Upper } accessorKeyword { case title default new { name } } }')
 
         then:
         result.errors.isEmpty()
         result.getData().accessorDevice == [iOSVersion: 'iOSVersion', aB: 'aB', Upper: 'Upper', X: 'X', Uri: 'Uri', URL: 'URL', xIndex: 'xIndex', iPadVersion: 'iPadVersion']
         result.getData().accessorPhone == [iOSVersion: 'iOSVersion', aB: 'aB', Upper: 'Upper']
+        result.getData().accessorKeyword == [case: 'case', title: 'title', default: ['default'], new: [[name: 'new']]]
         result.getData().accessorTagged == [__typename: 'AccessorPhone', iOSVersion: 'iOSVersion', aB: 'aB', Upper: 'Upper']
 
         cleanup:
@@ -97,6 +100,10 @@ class AccessorNamesBindingSpec extends Specification {
     static class Queries {
         AccessorDevice accessorDevice() {
             new HandWrittenDevice()
+        }
+
+        AccessorKeyword accessorKeyword() {
+            new AccessorKeyword('case', 'title', ['default'], [new AccessorEntry('new')])
         }
 
         AccessorPhone accessorPhone() {

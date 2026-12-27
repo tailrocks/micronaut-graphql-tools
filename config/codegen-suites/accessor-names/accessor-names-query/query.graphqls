@@ -1,5 +1,6 @@
 extend type Query {
   accessorDevice: AccessorDevice
+  accessorKeyword: AccessorKeyword
   accessorPhone: AccessorPhone
   accessorTagged: AccessorTagged
 }
