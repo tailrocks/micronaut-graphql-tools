@@ -59,7 +59,9 @@ public final class SharedDataLoaderTck {
             "invalidation-during-a-load-stores-nothing",
             "reset-empties-every-shared-cache",
             "partitioned-map-keeps-its-lookup-rules",
-            "contributor-loader-caches-nothing-in-a-subscription");
+            "contributor-loader-caches-nothing-in-a-subscription",
+            "failed-value-is-not-cached",
+            "failed-result-map-fails-the-load");
 
     // The checks that prove the loader beans, the DataLoader parameters and the invalidation bean bind from the language of a suite:
     // the rest test the store, which does not depend on the language, and run in the Java suite only. The time to live is not checked
@@ -113,6 +115,8 @@ public final class SharedDataLoaderTck {
                 case "reset-empties-every-shared-cache" -> resetEmptiesEveryCache(invocation, context.getBean(GraphQLSharedLoaderCache.class));
                 case "partitioned-map-keeps-its-lookup-rules" -> partitionedLookupRules(invocation);
                 case "contributor-loader-caches-nothing-in-a-subscription" -> subscriptionContributorLoader(invocation);
+                case "failed-value-is-not-cached" -> failedValueIsNotCached(invocation);
+                case "failed-result-map-fails-the-load" -> failedResultMap(invocation);
                 default -> partitionsDoNotShare(invocation);
             }
         } catch (InterruptedException e) {
@@ -211,6 +215,18 @@ public final class SharedDataLoaderTck {
             expect(Map.of("sharedEvents", Map.of("value", "v:k")), event.getData(), "an event");
         }
         expect(3, count(invocation, "sharedBatches"), "each event loads the key again");
+    }
+
+    private static void failedValueIsNotCached(GraphQLInvocation invocation) {
+        expect(false, runPlain(invocation, "{ sharedGet(keys: [\"failed-value\"]) }").getErrors().isEmpty(), "the load fails");
+        expect(List.of("v:failed-value"), get(invocation, "failed-value"), "the next request loads again");
+        expect(2, count(invocation, "sharedBatches"), "batch calls");
+    }
+
+    private static void failedResultMap(GraphQLInvocation invocation) {
+        expect(false, runPlain(invocation, "{ sharedGet(keys: [\"failed-map\"]) }").getErrors().isEmpty(), "the load fails");
+        expect(List.of("v:failed-map"), get(invocation, "failed-map"), "the next request loads again");
+        expect(2, count(invocation, "sharedBatches"), "batch calls");
     }
 
     private static void partitionsDoNotShare(GraphQLInvocation invocation) {

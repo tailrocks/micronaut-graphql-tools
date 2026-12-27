@@ -15,13 +15,16 @@
  */
 package io.micronaut.graphql.tools.internal.execution.shared
 
+import groovy.transform.CompileStatic
 import io.micronaut.graphql.tools.execution.GraphQLSharedLoaderListener
+import org.dataloader.Try
 import spock.lang.Specification
 
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,6 +55,24 @@ class LruSharedLoaderStoreSpec extends Specification {
         @Override
         void expired(String loader, int count) {
             expired.addAndGet(count)
+        }
+    }
+
+    /** A result whose conversion of the value of {@code y} fails, as a lazily computed view can. */
+    @CompileStatic
+    static class ThrowingMap extends HashMap<String, String> {
+        final Throwable failure
+
+        ThrowingMap(Throwable failure) {
+            this.failure = failure
+        }
+
+        @Override
+        String get(Object key) {
+            if (key == 'y') {
+                throw failure
+            }
+            'V'
         }
     }
 
@@ -238,6 +259,61 @@ class LruSharedLoaderStoreSpec extends Specification {
                 { List<String> keys -> null },
                 { List<String> keys -> CompletableFuture.completedFuture(null) },
         ]
+    }
+
+    def "a value that stands for the failure of its key is handed on and not cached: #failure.class.simpleName"() {
+        given:
+        def store = store(10)
+        def loader = { List<String> keys ->
+            calls.add(new ArrayList<>(keys))
+            CompletableFuture.completedFuture(keys.collectEntries { [(it): it == 'bad' && calls.size() == 1 ? failure : it.toUpperCase()] })
+        }
+
+        when:
+        def first = await(store.resolve(['good', 'bad'], loader))
+        def second = await(store.resolve(['good', 'bad'], loader))
+        def third = await(store.resolve(['good', 'bad'], loader))
+
+        then:
+        first.good == 'GOOD'
+        first.bad.is(failure)
+        second == [good: 'GOOD', bad: 'BAD']
+        third == second
+        calls == [['good', 'bad'], ['bad']]
+        store.inFlightSize() == 0
+
+        where:
+        failure << [new IllegalStateException('down'), Try.failed(new IllegalStateException('down'))]
+    }
+
+    def "a result map that throws #thrown.class.simpleName fails the load for every caller and leaves nothing behind"() {
+        given:
+        def store = store(10)
+        def gate = new CompletableFuture<Map<String, String>>()
+        def map = new ThrowingMap(thrown)
+        def first = store.resolve(['x', 'y', 'z'], { List<String> keys -> gate })
+        def joined = store.resolve(['z'], immediate)
+
+        when:
+        gate.complete(map)
+
+        then:
+        [first, joined].each { call ->
+            try {
+                await(call)
+                assert false: 'the load must fail'
+            } catch (ExecutionException e) {
+                assert e.cause.is(thrown)
+            }
+        }
+        store.inFlightSize() == 0
+        store.size() == 0
+
+        and:
+        await(store.resolve(['x', 'y', 'z'], immediate)) == [x: 'X', y: 'Y', z: 'Z']
+
+        where:
+        thrown << [new IllegalStateException('lazy'), new AssertionError((Object) 'lazy')]
     }
 
     def "a missing key and a null value complete the entry with null and are not cached"() {
