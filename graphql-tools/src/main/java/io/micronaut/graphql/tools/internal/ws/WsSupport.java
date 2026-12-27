@@ -143,6 +143,23 @@ final class WsSupport {
         return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result, operation.get()) : result;
     }
 
+    /**
+     * The events one at a time and in order, also when the customizers of one run on another thread.
+     *
+     * @param events    the events, which end without an error, see {@link #asResults}
+     * @param operation the operation that {@link #execute} started
+     * @param ahead     how many events graphql-java may execute at the same time; with more than one they can arrive in another
+     *                  order
+     * @return the events with their errors customized
+     */
+    Flux<ExecutionResult> customizeEvents(Flux<ExecutionResult> events, AtomicReference<GraphQLExecutionRequest> operation, int ahead) {
+        if (invocation instanceof LibraryGraphQLInvocation library && library.customizesAwayFromNonBlockingThreads()) {
+            // a request made after a hop needs a new task of the executor; when it takes none, the subscription ends with an error
+            return events.concatMap(event -> library.customizeErrorsWhereAllowed(event, operation.get()), ahead);
+        }
+        return events.map(event -> customizeErrors(event, operation));
+    }
+
     List<GraphQLError> customizeErrors(List<GraphQLError> errors, AtomicReference<GraphQLExecutionRequest> operation) {
         return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build(), operation).getErrors();
     }

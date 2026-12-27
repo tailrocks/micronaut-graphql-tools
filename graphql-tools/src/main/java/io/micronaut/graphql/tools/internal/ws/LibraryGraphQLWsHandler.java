@@ -57,6 +57,7 @@ import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import reactor.util.concurrent.Queues;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -301,7 +302,7 @@ public class LibraryGraphQLWsHandler {
         // deferred: an invocation that throws at once fails the operation, which frees its place, instead of leaking it
         Mono<Void> operation = Flux.defer(() -> support.execute(data, state, request))
                 .flatMap(result -> result.getData() instanceof Publisher<?> events
-                        ? WsSupport.asResults(events, endedBy).map(event -> support.customizeErrors(event, request)) : Flux.just(result))
+                        ? support.customizeEvents(WsSupport.asResults(events, endedBy), request, Queues.XS_BUFFER_SIZE) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
                 .then(Mono.defer(() -> failed.get() ? Mono.empty() : WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> support.send(session, Map.of("id", id, "type", "complete"))))));
         handle.update(operation
