@@ -114,7 +114,9 @@ class RecordingHook implements GraphQLRootFieldsHook {
 
     @Override
     void onRootFields(OperationDefinition.Operation operation, List<String> rootFields, GraphQLContext context) {
-        context.put('tck.roots', rootFields.join(','))
+        String earlier = context.get('tck.roots')
+        String names = rootFields.join(',')
+        context.put('tck.roots', earlier == null ? names : earlier + ',' + names)
     }
 }
 // end::root-fields-hook[]
@@ -163,6 +165,26 @@ class SecurityInheritedQueries extends InheritedImplementation {
 @CompileStatic
 @GraphQLType
 class SecMe {
+}
+
+@CompileStatic
+@GraphQLType
+class SecTouch {
+
+    Object getQuery() {
+        this
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLRootResolver
+@Requires(property = 'tck.scenario', value = 'security')
+class SecurityMutations {
+
+    SecTouch secTouch() {
+        new SecTouch()
+    }
 }
 
 // tag::secured[]

@@ -192,7 +192,8 @@ public final class InputBindingFindings {
         TypeDefinition<?> definition = schema.registry().getType(name.getName()).orElse(null);
         if (definition instanceof EnumTypeDefinition enumType) {
             finish(enumType(new Site(member, coordinate, location), enumType, leaf));
-        } else if (definition instanceof ObjectTypeDefinition objectType) {
+        } else if (definition instanceof ObjectTypeDefinition objectType && !name.getName().equals(schema.rootTypes().get("query"))) {
+            // the root resolvers serve the fields of the query type, so the startup reads no class that a field returns for it
             finish(objectType(new Site(member, coordinate, location), objectType, leaf));
         }
     }

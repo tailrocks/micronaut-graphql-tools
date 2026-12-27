@@ -19,6 +19,15 @@ extend type Query {
   secRoots: String!
 }
 
+type SecTouch {
+  # the query type below a mutation: the hook is called once more for the fields that are selected on it
+  query: Query!
+}
+
+extend type Mutation {
+  secTouch: SecTouch!
+}
+
 type SecMe {
   # the Authentication as a resolver parameter
   principal: String

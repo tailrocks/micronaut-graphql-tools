@@ -57,6 +57,13 @@ snippet::example.tck.SecurityScenario[project-base="test-suite", source="test", 
 
 The names are field names, not aliases, in document order and without duplicates, and the fields of fragments are included. `@skip` and `@include` are not applied. The hook receives the `GraphQLContext`, with the authentication in it. It throws `AbortExecutionException` to reject the operation: its message is the error of the response and no field is fetched. The hooks run in the order of `@Order`. The module installs its `Instrumentation` only when the application has a hook bean, so an application without one pays nothing.
 
+A schema can have a field that leads back to the query type: `query: Query` on the payload of a mutation, or a field of an interface or union that the query type belongs to. The root resolvers serve the fields that a client selects on the query type there, so the hook sees them too:
+
+* For a query, their names are in the one list with the root fields.
+* For a mutation or a subscription, the hooks are called once more, with the operation `QUERY` and these names, when there are any. A rule for queries therefore applies to them. A hook that stores a result must combine the calls, not replace the first.
+
+A field selected on such an interface or union counts, unless a type condition rules the query type out. `__typename` below a field is not named. All calls come before any field is fetched. A schema without such a field has no second call and no other names.
+
 == Cost
 
 The contributor runs once for each execution and reads one request attribute. With at least one `GraphQLContextContributor` bean, the library creates a data loader registry for each execution, see <<context,Context>>.
