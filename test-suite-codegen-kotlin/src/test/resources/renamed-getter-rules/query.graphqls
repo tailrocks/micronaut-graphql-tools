@@ -1,0 +1,2 @@
+type GuardedDevice { ios: String ab: String upper: String present: Boolean! ignored: String index: String }
+extend type Query { guardedDevice: GuardedDevice }
