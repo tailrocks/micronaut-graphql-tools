@@ -217,6 +217,11 @@ In a Maven build, set the version of `micronaut-parent` to a Micronaut 5 platfor
 | `micronaut.graphql.tools.protection.count-fragments` is `expanded` by default: every spread of a named fragment counts towards `max-depth` and `max-complexity`. 1.x counts a fragment once in an operation (`deduplicated`, its default).
 | Applications that set `max-depth` or `max-complexity` and have clients that spread a fragment more than once. Their operations measure more and can be rejected.
 | Before the move, or with the observe-only settings after it, set `count-fragments: expanded` and read the logged values, then raise the limits where they need it. `count-fragments: deduplicated` keeps the 1.x numbers. See <<count-fragments,Counting fragments>>.
+
+| With `http.execution-timeout-status` or `http.execution-rejected-status` set, the answer of the failed operation has no `data` entry. The 1.0 line keeps `data: null` next to the error. See <<operation-failure-status,Statuses of operation failures>>.
+| Applications that set one of the two keys and have clients that recognise the answer by `data: null`.
+| Recognise the failure by the error code or the HTTP status, and do not require a `data` entry.
+
 |===
 
 [[inputValuePresence]]

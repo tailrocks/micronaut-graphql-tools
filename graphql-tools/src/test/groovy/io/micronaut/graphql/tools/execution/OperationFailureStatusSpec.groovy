@@ -297,7 +297,7 @@ type Query {
         messages(e).contains(TIMEOUT_KEY)
 
         where:
-        value << [200, 204, 302, 399, 499, 599, 600, 0, -1]
+        value << [200, 204, 302, 399, 499, 599, 600, 0, -1, 'GATEWAY_TIMEOUT', 'abc', '5o4']
     }
 
     void "a status that is a client or a server error binds"() {
