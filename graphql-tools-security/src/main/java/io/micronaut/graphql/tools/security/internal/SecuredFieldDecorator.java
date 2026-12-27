@@ -29,6 +29,7 @@ import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.naming.Named;
 import io.micronaut.core.reflect.ReflectionUtils;
 import io.micronaut.core.type.Argument;
+import io.micronaut.graphql.tools.annotation.GraphQLField;
 import io.micronaut.graphql.tools.annotation.GraphQLType;
 import io.micronaut.graphql.tools.execution.FieldDescriptor;
 import io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator;
@@ -122,6 +123,9 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
         }
         // a stereotype counts: an annotation of the application that carries @Secured is a rule, as it is for a route
         Access access = Access.of(member.hasStereotype(Secured.class) ? member : type);
+        if (model != null && model.member() instanceof BeanProperty<?, ?>) {
+            checkNamingGetters(field, model.introspection(), access);
+        }
         if (model != null && model.introspection().getBeanType().isInterface()) {
             checkImplementations(field, model, access);
         }
@@ -170,6 +174,31 @@ final class SecuredFieldDecorator implements GraphQLFieldFetcherDecorator {
     // the value of the nearest @Secured, never of two together: as the rule of Micronaut Security reads them for a route
     private static String[] values(AnnotationMetadata metadata) {
         return metadata.getValue(Secured.class, String[].class).orElse(NO_VALUES);
+    }
+
+    // A getter that names the field gives the property its name, but it need not be the method that reads the property: a record
+    // is read by the accessor of the component. A rule on such a getter would not be heard.
+    private static void checkNamingGetters(FieldDescriptor field, BeanIntrospection<?> introspection, @Nullable Access access) {
+        for (BeanMethod<?, ?> method : introspection.getBeanMethods()) {
+            AnnotationMetadata metadata = method.getAnnotationMetadata();
+            boolean ruled = metadata.hasDeclaredStereotype(Secured.class)
+                    || STANDARD_ANNOTATIONS.stream().anyMatch(metadata::hasDeclaredStereotype);
+            if (ruled && method.getArguments().length == 0
+                    && namesField(method, introspection, field.coordinates().getFieldName())
+                    && differs(metadata, access)) {
+                throw new ConfigurationException("The method " + method.getName() + "() of " + introspection.getBeanType().getName()
+                        + " names the field " + field.coordinates() + " and has a rule, but the field is read by " + field.resolver()
+                        + ", so the rule would not be checked. Put @GraphQLField and the rule on the member that is read");
+            }
+        }
+    }
+
+    // without a value the annotation stands for the property that the getter is called after
+    private static boolean namesField(BeanMethod<?, ?> method, BeanIntrospection<?> introspection, String field) {
+        AnnotationMetadata metadata = method.getAnnotationMetadata();
+        return metadata.hasDeclaredAnnotation(GraphQLField.class)
+                && metadata.stringValue(GraphQLField.class).filter(value -> !value.isEmpty()).map(field::equals)
+                        .orElseGet(() -> names(method.getName(), readPrefixes(introspection, introspection)).contains(field));
     }
 
     private void checkImplementations(FieldDescriptor field, FieldDescriptor.ModelBinding model, @Nullable Access access) {
