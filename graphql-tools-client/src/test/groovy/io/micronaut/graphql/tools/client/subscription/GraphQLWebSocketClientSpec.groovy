@@ -285,6 +285,29 @@ class GraphQLWebSocketClientSpec extends Specification {
         signals.isEmpty()
     }
 
+    void "a message of #bytes bytes is delivered"() {
+        when:
+        def results = collect(clients.stub.subscribe(ticks(end: 'sized', count: 0, bytes: bytes), payload(label())).with {
+            Flux.from(it).take(1)
+        })
+
+        then:
+        results*.data() == [new Tick(1)]
+        results[0].extensions().pad.size() > bytes - 200
+
+        where:
+        bytes << [65537, 1_000_000, 10 * 1024 * 1024]
+    }
+
+    void "a message over 10 MB fails the stream"() {
+        when:
+        collect(clients.stub.subscribe(ticks(end: 'sized', count: 0, bytes: 10 * 1024 * 1024 + 1), payload(label())))
+
+        then: "the test server compresses its messages, so the client refuses the whole message, not a frame"
+        def e = thrown(GraphQLSubscriptionException)
+        e.closeCode == 1009
+    }
+
     void "a ping is answered with a pong"() {
         given:
         def label = label()

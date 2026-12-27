@@ -173,6 +173,7 @@ public class StubSocket {
                         session.sendSync("{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"amount\":" + amount + "}}}");
                         session.sendSync("{\"id\":\"" + id + "\",\"type\":\"complete\"}");
                     }
+                    case "sized" -> session.sendSync(sizedMessage(id, ((Number) variables.get("bytes")).intValue()));
                     default -> {
                     }
                 }
@@ -180,6 +181,13 @@ public class StubSocket {
             default -> {
             }
         }
+    }
+
+    /** A next message of exactly that many bytes, the last bytes of which are in its extensions. */
+    private static String sizedMessage(String id, int bytes) {
+        String start = "{\"id\":\"" + id + "\",\"type\":\"next\",\"payload\":{\"data\":{\"ticks\":1},\"extensions\":{\"pad\":\"";
+        String end = "\"}}}";
+        return start + "x".repeat(bytes - start.length() - end.length()) + end;
     }
 
     @OnClose
