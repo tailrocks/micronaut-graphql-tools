@@ -41,6 +41,8 @@ dependencies {
     // The graphql-binding management endpoint (#515) is served only with Micronaut Management on the classpath. Test scope: the application itself does not depend on it.
     testImplementation(mn.micronaut.management)
     runtimeOnly(mnLogging.logback.classic)
+    // ApolloUnreadableMessageTest reads the log with an appender of the logger of the application
+    testImplementation(mnLogging.logback.classic)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
