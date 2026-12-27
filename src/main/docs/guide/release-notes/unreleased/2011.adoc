@@ -1,0 +1,1 @@
+* A shared mapped batch loader with `scope: partitioned` looks each key up in the map that the batch function returns, as an unshared and a `global` one do. Before, a map with lookup rules of its own, such as a case-insensitive one, lost them, and the key was answered with `null`.
