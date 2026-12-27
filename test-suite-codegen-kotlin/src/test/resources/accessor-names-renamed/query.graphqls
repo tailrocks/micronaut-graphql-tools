@@ -1,0 +1,2 @@
+type RenamedDevice { ios: String ab: String upper: String present: Boolean! index: String }
+extend type Query { renamedDevice: RenamedDevice }

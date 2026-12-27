@@ -1,0 +1,8 @@
+ID -> scalar ; ID ; - ; -
+Parcel -> object ; example.Parcel ; - ; -
+Parcel.headline: String! -> property ; example.Parcel#getIOSTitle() ; java.lang.String ; java.lang.String
+Parcel.id: ID! -> property ; example.Parcel#id ; java.lang.String ; java.lang.String
+Query -> object ; - ; - ; -
+Query.parcel: Parcel -> root ; example.Query#parcel() ; example.Parcel ; example.Parcel
+String -> scalar ; String ; - ; -
+~ignored example.Parcel#iOSTitle
