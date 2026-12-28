@@ -29,8 +29,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 
 /**
- * The opt-in dispatch strategies of graphql-java 25 and later, and the ways a resolver gets its loader. A graphql-java
- * release without the strategies ignores their keys.
+ * The opt-in dispatch strategies of graphql-java 25 and later, and the ways a resolver gets its loader, also with the
+ * dispatch fallback on. A graphql-java release without the strategies ignores their keys.
  */
 class DataLoaderStrategySpec extends AbstractSpec {
 
@@ -43,6 +43,9 @@ type Query {
   byParameter: String
   byHandle: String
   byName: String
+  chainedByParameter: String
+  chainedByHandle: String
+  chainedByName: String
 }
 """
 
@@ -61,6 +64,24 @@ type Query {
         where:
         [way, strategy] << [['byParameter', 'byHandle', 'byName'],
                             ['__GJ_enable_data_loader_chaining', '__GJ_enable_data_loader_exhausted_dispatching']].combinations()
+    }
+
+    void 'a load that a continuation queues through #way is dispatched with the dispatch fallback on (#strategy)'() {
+        given:
+        strategyKey = strategy
+        startContext(SCHEMA, SPEC_NAME, ['micronaut.graphql.tools.execution.data-loader-dispatch-fallback': '50ms',
+                                         'micronaut.graphql.tools.execution.timeout': '10s'])
+
+        when:
+        def result = invoke("{ $way }")
+
+        then:
+        result.errors.isEmpty()
+        result.data == [(way): 'v-v-a']
+
+        where:
+        [way, strategy] << [['chainedByParameter', 'chainedByHandle', 'chainedByName'],
+                            ['no strategy', '__GJ_enable_data_loader_chaining', '__GJ_enable_data_loader_exhausted_dispatching']].combinations()
     }
 
     @Requires(property = 'spec.name', value = SPEC_NAME)
@@ -95,6 +116,20 @@ type Query {
 
         CompletionStage<String> byName(DataFetchingEnvironment environment) {
             environment.<DataLoader<String, String>> getDataLoader('valueLoader').load('a')
+        }
+
+        CompletionStage<String> chainedByParameter(DataLoader<String, String> valueLoader) {
+            valueLoader.load('a').thenCompose { String first -> valueLoader.load(first) }
+        }
+
+        CompletionStage<String> chainedByHandle(DataFetchingEnvironment environment) {
+            def loader = DataLoaderKey.ofBatch(ValueLoader).get(environment)
+            loader.load('a').thenCompose { String first -> loader.load(first) }
+        }
+
+        CompletionStage<String> chainedByName(DataFetchingEnvironment environment) {
+            def loader = environment.<DataLoader<String, String>> getDataLoader('valueLoader')
+            loader.load('a').thenCompose { String first -> loader.load(first) }
         }
     }
 }

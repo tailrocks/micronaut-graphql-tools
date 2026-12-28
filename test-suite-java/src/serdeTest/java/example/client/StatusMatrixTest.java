@@ -21,6 +21,7 @@ import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.annotation.GraphQLClient;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLErrorsException;
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -38,6 +39,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -113,6 +115,21 @@ class StatusMatrixTest implements TestPropertyProvider {
                 assertTransportFailure(s, GRAPHQL);
             }
         }
+    }
+
+    @Test
+    void aFailureWithNullDataIsAResponseOnEveryErrorStatusExceptNotFound() {
+        // the body of an operation that timed out or was rejected when the server answers it with a 4xx or 5xx status
+        String failure = "{\"errors\":[{\"message\":\"The operation did not finish.\",\"locations\":[],"
+                + "\"extensions\":{\"code\":\"EXECUTION_TIMEOUT\",\"classification\":\"DataFetchingException\"}}],\"data\":null}";
+        for (int s : List.of(400, 408, 429, 500, 502, 503, 504)) {
+            GraphQLResponse<Map<String, Object>> response = call(s, failure);
+            assertEquals(s, response.httpResponse().code(), "status " + s);
+            assertNull(response.data(), "status " + s);
+            assertEquals("EXECUTION_TIMEOUT", response.errors().get(0).extensions().get("code"), "status " + s);
+            assertThrows(GraphQLErrorsException.class, response::dataOrThrow, "status " + s);
+        }
+        assertTransportFailure(404, failure);
     }
 
     @Test

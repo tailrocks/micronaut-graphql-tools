@@ -21,6 +21,7 @@ import jakarta.inject.Singleton;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -31,11 +32,14 @@ import java.util.concurrent.TimeUnit;
  * The scheduler of the operation and field timeout timers. It is the library's own and removes a cancelled timer from its queue at
  * once ({@code removeOnCancelPolicy}), which the shared {@code scheduled} executor of Micronaut does not: an operation
  * that finishes in time cancels its timer, and a long timeout would otherwise keep every such timer queued until its
- * deadline. The timer thread only submits the work of a timed-out operation. That work goes to the executor of the
+ * deadline. The timer thread only hands work off: the work of a timed-out operation goes to the executor of the
  * operations, and to the bounded pool of this class ({@link #blocking}: 2 to 64 daemon threads) when there is none or
- * the executor does not take it. The class is deliberately not an executor type, so that no metrics binder wraps the bean. The bean is always present and starts no thread until
- * the first timer is scheduled, which happens only when an execution timeout or a field timeout is configured; its threads are daemon
- * threads that end after a minute without work.
+ * the executor does not take it. The DataLoader dispatch fallback does not use that pool: its check, which can block on
+ * a loader, runs on a second bounded pool ({@link #checks}: up to 16 daemon threads), so that blocked checks cannot take
+ * the threads that the timeouts need. The class is deliberately not an executor type, so that no metrics binder wraps the
+ * bean. The bean is always present and starts no thread until the first timer is scheduled, which happens only when an
+ * execution timeout, a field timeout or the DataLoader dispatch fallback is configured; its threads are daemon threads that
+ * end after a minute without work.
  */
 @Internal
 @Singleton
@@ -47,11 +51,17 @@ public class TimeoutScheduler {
     private final ThreadPoolExecutor blocking = new ThreadPoolExecutor(2, 64, 1, TimeUnit.MINUTES, new SynchronousQueue<>(),
             runnable -> daemon(runnable, "graphql-tools-timeout-worker"));
 
+    // ticks of many executions arrive faster than the threads take them, so they wait instead of skipping a period;
+    // one execution has at most one check here
+    private final ThreadPoolExecutor checks = new ThreadPoolExecutor(16, 16, 1, TimeUnit.MINUTES, new LinkedBlockingQueue<>(4096),
+            runnable -> daemon(runnable, "graphql-tools-dispatch-fallback"));
+
     public TimeoutScheduler() {
         timer.setRemoveOnCancelPolicy(true);
         timer.setKeepAliveTime(1, TimeUnit.MINUTES);
         timer.allowCoreThreadTimeOut(true);
         blocking.allowCoreThreadTimeOut(true);
+        checks.allowCoreThreadTimeOut(true);
     }
 
     private static Thread daemon(Runnable runnable, String name) {
@@ -80,6 +90,16 @@ public class TimeoutScheduler {
     }
 
     /**
+     * @param action     the dispatch fallback of one operation, which runs on the timer thread and must only submit work
+     * @param delayNanos the delay of the first run
+     * @param periodNanos the time from the end of a run to the next one
+     * @return the timer, which removes itself from the queue when cancelled
+     */
+    public ScheduledFuture<?> scheduleRepeating(Runnable action, long delayNanos, long periodNanos) {
+        return timer.scheduleWithFixedDelay(action, delayNanos, periodNanos, TimeUnit.NANOSECONDS);
+    }
+
+    /**
      * @return the queue of the pending timers
      */
     public BlockingQueue<Runnable> getQueue() {
@@ -88,10 +108,19 @@ public class TimeoutScheduler {
 
     /**
      * @return the bounded pool for the work of a timed-out operation when the operations have no executor, or the
-     *         executor does not take it; it rejects the work when its 64 threads are busy
+     *         executor does not take it; it rejects the work when its 64 threads are busy. The check of the dispatch
+     *         fallback does not use it
      */
     public ExecutorService blocking() {
         return blocking;
+    }
+
+    /**
+     * @return the bounded pool of the checks of the DataLoader dispatch fallback; a check waits in its queue when its 16
+     *         threads are busy, and it rejects a check when 4096 wait, then the next tick of that execution tries again
+     */
+    public ExecutorService checks() {
+        return checks;
     }
 
     /**
@@ -100,6 +129,7 @@ public class TimeoutScheduler {
     @PreDestroy
     void stop() {
         blocking.shutdownNow();
+        checks.shutdownNow();
         timer.shutdownNow();
     }
 }
