@@ -34,3 +34,43 @@ fe5dadd500522f58f5422b3a1b964c2eda6acf05 equivalent on 2.0.x in e4c1dc4f9efd4a14
 a77cf334e40566c243062f7fae53939b01891bb6 version bump to 1.0.0-RC3 (#1740); 2.0.x bumps its own coordinates in its own pull request
 58355f08e9ba2dbb6a2015ee0c6e4a813bca29e4 ported to 2.0.x by #1787 (afe24561f); that squash message has no cherry-pick line
 418f68a440ff255cf4b91c8380c35436b7f2d64c ported to 2.0.x by #1794 (6f0b6e833) with 2.0.x adaptations; that squash message has no cherry-pick line
+5f177c74cd2ec8a02f9f5a6517902fb9c848768c equivalent on 2.0.x in 97b1d4ceeb25c458c4785fb02864807bf96ea276 (#1799)
+66877545bbd1f898e322b8c649275c650aedeaff equivalent on 2.0.x in a9804b185cebf8967c52a7b3576a3093d98ad0da (#1809)
+23edb5a99d66cf7d4b81f2ad2f7c5880852d4388 release notes of 1.0.0-RC4 (#1846); 2.0.x writes its own from release-note fragments
+c593c5e4a0be41bcd4b73397d2e8b33501fe1f87 equivalent on 2.0.x in 3b0fb47f4810b2147ea6ceb9fe165652d077b910 (#1847)
+da94cb9926b2f2a597ec68b62c307e21a5b4486e documented version 1.0.0-RC4 of the 1.0 line (#1853); 2.0.x documents its own
+64871143edf7285ef87d2412a4f5a432ea97a673 equivalent on 2.0.x in 385ceeadcac9bd338709df2e2f46aa5967c7c6a2 (#1858)
+b2225b365b177db6dc80134b363636a8bbabf697 release notes of 1.0.0-RC5 (#1861); 2.0.x writes its own from release-note fragments
+a043c1f5a8e19ebc549f616f293ed4346ecece73 documented version 1.0.0-RC5 of the 1.0 line (#1862); 2.0.x documents its own
+1c81c873af520fcae994497524a1a2ae20123b76 equivalent on 2.0.x in 6081890e54273ce0e3cc71ca4e9274643a4507fe (#1864); 1.0.x port of it
+625dad45cd88b315457fc181092b70544be2c7bc equivalent on 2.0.x in e7a8aee9da087dff8d315931a1e963f0619ad5ad (#1865); 1.0.x port of it
+eac83576effbe0f6d959293b9c216a05a31dc5e1 release notes of 1.0.0-RC6 (#1868); 2.0.x writes its own from release-note fragments
+882d4d1e1880514f8e92248c1d7c23ac028e38a3 equivalent on 2.0.x in eea09b12e84fbc194c637170551aefccaa334c57 (#1826); 1.0.x port of it
+075452fd62abe4b91c6c84c2f815b0819522ca52 equivalent on 2.0.x in 2df4865c486dbac77bd07423d927bacac8838e72 (#1894), which has this rule from the start
+2e74d079fddf5722827c8921472f0278abe6dc6b equivalent on 2.0.x in 7e00b34fc343b87bbc49246b2be3a53ba404a249 (#1974)
+f414121637409bcd723cf4229cf1fc7a5a10b9a7 the Kotlin and Groovy versions of the 1.0 line (#1932); 2.0.x names its own in d3b59a14429ab06e5d11eff1e64c2b0418679a5d (#1930)
+bb398ed13d89f20a891dbc08948ebc38adc6aeaa limit of the Netty client of Micronaut 4 (#1940); on 2.0.x (Micronaut 5) a cancelled call closes its connection
+fea8d8d3349377646bf35f7b295d1b69f216ab9b equivalent on 2.0.x in 92b4b6151fc6e92c21c613740389fa12d543e7a2 (#1945)
+f5cf83fa047e93c0ac2fcfba2abb85e6daa1aee0 fault of the Groovy binding index of the 1.0 line only (#1943)
+40ec045646495420a87153d93cc0949c661f0cd1 equivalent on 2.0.x in eee26babd014d13f4becbc57ffbc883e8818482f (#1928)
+623454ac77eec735e855b2bb7866966643687f62 equivalent on 2.0.x in cca69da243c9740e8cf43b279dd7580b59a0d176 (#1946), which has this rule and its test
+4d3e688df48e6ac73e300dd91937003a8fc08552 test with newer Kotlin versions than the 1.0 line builds with (#1953); 2.0.x builds and tests with Kotlin 2.3
+7ef87ad82c1f7615d6ecc3303ffdc7f6718ba860 equivalent on 2.0.x in 3555377b9130be83f95d7ac693d9cbaab642b40b (#1776); 1.0.x port of it
+9360b48dd88430a751e587b47da592eb25e58e4d equivalent on 2.0.x in 4769ce5724caae782d7510a17468997b53c17bb2 (#1981)
+902d5340862fee84a3adb8ad47aff7ca68403f41 equivalent on 2.0.x in 9af42dc0e02ad3433c7c2796e12a71af8034e888 (#1976)
+9bb4c174dcfd07e57659b670ad6de60165d7582f equivalent on 2.0.x in ce6e218869f898b79f7a1374ee69550a226e75ce (#1954)
+77c2011056c5e74e77a05c0def7b5f72a7aa46d4 equivalent on 2.0.x in fa8effb07fcb5dcc25b1771473746d5d0b6a9a66 (#1982)
+f48a9535b82a65c82977581897baa5ff24af62d7 ported to 2.0.x in 21775067f3471a90b3cfa64e7a8abf1289a277b5 (#2011), merged before it
+a0ff397dd535a0f2caee7f93280b03454d9e624c ported to 2.0.x in 8797b1a690bce952ac08ed33e3c97583cd3d9ce5 (#2012), merged before it
+ec4eaf7829e537ef009830a9d181ba6b36411a94 ported to 2.0.x in d646d8529ac66a6f97a283ffbdf920184282efe1 (#2013), merged before it
+34f6ec18c43e854982a3318b3713b950ed70aff5 ported to 2.0.x in 80e060a21e252693125455b2cbc20a69db2c2ad0 (#2014), merged before it
+344b4ef6fb21e60ef62ef65af91e7405025df509 ported to 2.0.x in 890ac5576380caa666e700c9481f96a8d42486b0 (#2015), merged before it
+a34269b741f07bd292a6d5d232eb0975ed634747 ported to 2.0.x in 89f2af26c02ab8bf7d14f9a339f0e57aabd5196c (#2017), merged before it
+fe042b62dab46e9c7524028b8665f1f77534c3f2 equivalent on 2.0.x in b7c7ea0b70917057c1d71d6c84c51d73b4b21f5b (#1997), which has this rule from the start
+a6f8de0da0e59ccbc8e65de46b7259a4ef0cd1b9 equivalent on 2.0.x in 4fbfe375cb323598096c6352769be61c6b035f7f (#2005), which has this test
+6ab65e7a15546705efddeae8f7130aa2e8ad63d8 equivalent on 2.0.x in 3e036000bb2d25e8c008ef4a74da3f5c05dcd19e (#1975)
+65660a7b6e093cf77f12dca94e612ea652284281 ported to 2.0.x in f476324c036b39b2fb027e01a74a23a02a07511b (#2024), d25c24f775e259568f6c9b92795d9462957c296c (#2026), c2c4b43440c9013a9f98253cd81f781ade933c4f (#2027), merged before it
+a77d61e9fce53c828a3e8a2538de0110c7713f23 ported to 2.0.x in 45b544f235c19d6edaf740064e181d9353f10894 (#2016), merged before it
+6ea36b6007c07fc6674b49f4b5cf2bcf5b3a2d24 ported to 2.0.x in c5bd8a695ac25f1ab2f3aaa0c53aa9b6638b7e9c (#2025), merged before it
+670d49012afcdabf8a0a583455444ea2f5e96431 equivalent on 2.0.x in 241bdec2e80787f03b3b10a626ecf43561c9fae7 (#1786), 6fb6fa69ad458a549f458681a31a5a0186aecf7e (#1837), with 84ee1b0a71ed01ae42e1a9eacbfd148aa2beb2a5 (#2018), 0cf8cdd5a322ea908264f8cf8bd336815d0fc9e3 (#2019)
+208c4550201dee7af9be86c26320ef3101b57eca equivalent on 2.0.x in 6236971fd569324b08e7eba36e6085d4e299e605 (#2020) for the customizers; the guard of the observers is in 68611878a6af24f087c360b967c80ca915258059 (#1789)
