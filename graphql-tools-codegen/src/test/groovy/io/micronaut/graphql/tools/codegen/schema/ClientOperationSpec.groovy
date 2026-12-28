@@ -278,6 +278,31 @@ class ClientOperationSpec extends Specification {
         result.ir().operations()[0].selection().fields()[0].selection().fragmentSpreads()*.name() == ['Ident']
     }
 
+    def "a fragment interface with a different field mapping does not replace the concrete result mapping"() {
+        given:
+        def options = client().typeMappings(['Node.id': 'java.lang.String', 'User.id': 'java.util.UUID']).build()
+        def schema = '''
+            interface Node { id: ID! }
+            type User implements Node { id: ID! }
+            type Query { user: User! }
+        '''
+
+        when:
+        def result = build('''
+            query Q { user { id ...Ident } }
+            fragment Ident on Node { id }
+        ''', options, schema)
+        def user = model(result, 'QUser')
+        def ident = result.ir().abstractTypes().find { it.names().simpleName() == 'Ident' }
+
+        then:
+        field(user, 'id').type() == new TypeRef.Mapped('java.util.UUID', false)
+        field(ident, 'id').type() == new TypeRef.Mapped('java.lang.String', false)
+        user.implemented().empty
+        result.diagnostics()*.code() == [Diagnostic.FRAGMENT_INTERFACE_SKIPPED]
+        result.diagnostics()[0].message().contains('the field id')
+    }
+
     def "a fragment that two operations use is one interface and its fields come once"() {
         when:
         def result = build('''

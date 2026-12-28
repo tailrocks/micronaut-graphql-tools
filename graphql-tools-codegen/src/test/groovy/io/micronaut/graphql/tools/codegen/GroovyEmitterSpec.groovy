@@ -242,6 +242,29 @@ type Query {
         new GroovyInMemoryCompiler().assertCompiles(files)
     }
 
+    def "resolverFields keep a property required by an implemented interface accessor"() {
+        given:
+        def schema = 'interface Node { id: ID! }\ntype Product implements Node { id: ID! }\ntype Query { product: Product }\n'
+        def options = base().resolverFields(['Product.id']).interfaceContracts(false).build()
+        def files = generate(schema, options)
+        def product = files.find { it.path() == 'com/example/model/Product.groovy' }.content()
+
+        expect:
+        new GroovyInMemoryCompiler().assertCompiles(files)
+        product.contains(' id')
+    }
+
+    def "a fully resolver-backed open model keeps its introspection annotation"() {
+        given:
+        def schema = 'type Book { id: ID! title: String! }\ntype Query { book: Book }\n'
+        def files = generate(schema, base().interfaceTypes(['Book']).resolverFields(['Book']).build())
+        def book = files.find { it.path() == 'com/example/model/Book.groovy' }.content()
+
+        expect:
+        book.contains('@Introspected')
+        new GroovyInMemoryCompiler().assertCompiles(files)
+    }
+
     def "the options #name produce sources that groovyc compiles"() {
         expect:
         new GroovyInMemoryCompiler().assertCompiles(generate(SCHEMA, options.typeMappings([Instant: 'java.time.Instant']).build()))

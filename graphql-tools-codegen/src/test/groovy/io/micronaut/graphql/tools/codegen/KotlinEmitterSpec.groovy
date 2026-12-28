@@ -19,6 +19,9 @@ import io.micronaut.graphql.tools.codegen.golden.Determinism
 import io.micronaut.graphql.tools.codegen.golden.GoldenFiles
 import io.micronaut.graphql.tools.codegen.golden.KotlinBatch
 import io.micronaut.graphql.tools.codegen.golden.KotlinInMemoryCompiler
+import io.micronaut.graphql.tools.codegen.ir.Ir
+import io.micronaut.graphql.tools.codegen.ir.ResolverContract
+import io.micronaut.graphql.tools.codegen.ir.shared.Names
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -720,6 +723,29 @@ type Query { stage: Stage phase: Phase leaf: Leaf }
         content('Phase').count('override') == 1
     }
 
+    def "a repeated guarded property of an interfaceTypes-bound interface with the identical guard is written once"() {
+        given:
+        def schema = '''directive @admin on FIELD_DEFINITION
+
+interface Guarded { level: Int @admin }
+type Staged implements Guarded { level: Int @admin }
+type Item implements Guarded { level: Int @admin }
+type Query { staged: Staged item: Item }
+'''
+        def options = contractOptions().interfaceTypes(['Staged']).directiveAnnotations([admin: 'com.example.Secured("ADMIN")']).build()
+        def generator = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build()
+        def result = generator.toIr()
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(result.ir(), options)
+        def content = { String name -> files.find { it.path() == "com/example/model/${name}.kt" }.content() }
+
+        expect:
+        !result.hasErrors()
+        content('Staged').count('level') == 1
+        content('Staged').count('@get:Secured("ADMIN")') == 1
+        content('Item').count('@get:Secured("ADMIN")') == 1
+    }
+
     def "a model style of BEAN writes mutable classes with the properties of the interfaces overridden"() {
         given:
         def files = emitDelta('kotlin-bean', options().toBuilder().modelStyle(ModelStyle.BEAN).build(), SCHEMA,
@@ -877,6 +903,57 @@ type Query { product: Product }'''
         !titled.contains('override val id')
         !titled.contains('override val label')
         compiledInBatch('interface-diamond')
+    }
+
+    def "resolverFields keep a property required by an implemented interface accessor"() {
+        given:
+        def schema = 'interface Node { id: ID! }\ntype Product implements Node { id: ID! }\ntype Query { product: Product }\n'
+        def options = contractOptions().resolverFields(['Product.id']).interfaceContracts(false).build()
+        def files = generateSources(schema, options)
+        def product = files.find { it.path() == 'com/example/model/Product.kt' }.content()
+
+        expect:
+        new KotlinInMemoryCompiler().assertCompiles(files)
+        product.contains('val id: String')
+    }
+
+    def "a fully resolver-backed open model keeps its introspection annotation"() {
+        given:
+        def schema = 'type Book { id: ID! title: String! }\ntype Query { book: Book }\n'
+        def options = contractOptions().interfaceTypes(['Book']).resolverFields(['Book']).build()
+        def files = generateSources(schema, options)
+        def book = files.find { it.path() == 'com/example/model/Book.kt' }.content()
+
+        expect:
+        book.contains('@Introspected')
+        new KotlinInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "a lowercase type name stays a source class name in its resolver contract"() {
+        given:
+        def schema = 'type product { id: ID! }\ntype Query { product: product }\n'
+        def options = contractOptions().typeContracts(TypeContracts.PER_TYPE).resolverFields(['product.id']).build()
+        def files = generateSources(schema, options)
+
+        expect:
+        new KotlinInMemoryCompiler().assertCompiles(files)
+        files.find { it.path() == 'com/example/resolver/productResolver.kt' }.content().contains('TypeResolver<product>')
+    }
+
+    def "a type contract can use an external source name absent from the IR"() {
+        given:
+        def source = 'com.example.model.Book'
+        def contract = new ResolverContract(null,
+                new Names('Book', 'com.example.resolver', 'BookResolver'),
+                'io.micronaut.graphql.tools.resolver.TypeResolver', source, [], new Origin('schema.graphqls', 1, 1))
+        def ir = new Ir([], [], [], [], [], [contract], [], [], [])
+        def files = Emitters.forLanguage(Language.KOTLIN).emit(ir, contractOptions().build())
+        def contractFile = files.find { it.path() == 'com/example/resolver/BookResolver.kt' }
+        def sources = files + new GeneratedFile('com/example/model/Book.kt', 'package com.example.model\nclass Book\n')
+
+        expect:
+        contractFile.content().contains('TypeResolver<Book>')
+        new KotlinInMemoryCompiler().assertCompiles(sources)
     }
 
     def "the per-type root contracts and the per-field type contracts match the golden snapshot and compile"() {
@@ -1136,6 +1213,13 @@ type Query { product: Product }'''
         def emitter = Emitters.forLanguage(Language.KOTLIN)
         assert emitter.language == Language.KOTLIN
         new GoldenFiles().assertEmits(caseName, emitter, result.ir(), options)
+    }
+
+    private List<GeneratedFile> generateSources(String schema, Options options) {
+        def result = GraphQLCodeGenerator.builder().withSchemaFiles(write('schema.graphqls', schema))
+                .withOutputDirectory(dir.resolve('out')).withOptions(options).build().generate()
+        assert result.diagnostics().findAll { it.severity() == Diagnostic.Severity.ERROR }.empty: result.diagnostics().toString()
+        result.files()
     }
 
     private Path write(String name, String text) {

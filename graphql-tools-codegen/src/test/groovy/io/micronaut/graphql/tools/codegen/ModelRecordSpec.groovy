@@ -278,6 +278,28 @@ type Query {
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
+    def "a nullable annotation with a lowercase simple name is emitted and compiles"() {
+        given:
+        def files = generate('type Pet { nickname: String }\n', Options.builder().packageName('com.example')
+                .nullableAnnotation('com.example.nullable').build())
+        files += new GeneratedFile('com/example/nullable.java', 'package com.example; public @interface nullable {}\n')
+
+        expect:
+        files.find { it.path() == 'com/example/model/Pet.java' }.content().contains('@nullable String nickname')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "a mapped class with a lowercase simple name is emitted and compiles"() {
+        given:
+        def files = generate('scalar Date\ntype Pet { born: Date }\n', Options.builder().packageName('com.example')
+                .nullableAnnotation('').typeMappings([Date: 'com.example.nullable']).build())
+        files += new GeneratedFile('com/example/nullable.java', 'package com.example; public final class nullable {}\n')
+
+        expect:
+        files.find { it.path() == 'com/example/model/Pet.java' }.content().contains('nullable born')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
     def "without a nullable annotation no component is annotated"() {
         when:
         def pet = generate('type Pet { nickname: String }\n', base().nullableAnnotation('').build())

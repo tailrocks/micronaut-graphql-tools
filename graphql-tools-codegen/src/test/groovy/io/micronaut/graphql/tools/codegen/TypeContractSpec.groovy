@@ -198,6 +198,39 @@ public class Shelf implements BookResolver {
         new JavaInMemoryCompiler().assertCompiles(files)
     }
 
+    def "resolverFields keep a component required by an implemented interface accessor"() {
+        given:
+        def schema = 'interface Node { id: ID! }\ntype Product implements Node { id: ID! }\ntype Query { product: Product }\n'
+        def files = generate(schema, options().toBuilder().resolverFields(['Product.id']).interfaceContracts(false).build())
+        def product = files.find { it.path() == 'com/example/model/Product.java' }.content()
+
+        expect:
+        new JavaInMemoryCompiler().assertCompiles(files)
+        product.contains('String id')
+    }
+
+    def "a fully resolver-backed open model keeps its introspection annotations"() {
+        given:
+        def schema = 'type Book { id: ID! title: String! }\ntype Query { book: Book }\n'
+        def files = generate(schema, options().toBuilder().interfaceTypes(['Book']).resolverFields(['Book']).build())
+        def book = files.find { it.path() == 'com/example/model/Book.java' }.content()
+
+        expect:
+        book.contains('@Introspected')
+        book.contains('@AccessorsStyle')
+        new JavaInMemoryCompiler().assertCompiles(files)
+    }
+
+    def "a lowercase type name stays a source class name in its resolver contract"() {
+        given:
+        def schema = 'type product { id: ID! }\ntype Query { product: product }\n'
+        def files = generate(schema, options().toBuilder().typeContracts(TypeContracts.PER_TYPE).resolverFields(['product.id']).build())
+
+        expect:
+        new JavaInMemoryCompiler().assertCompiles(files)
+        files.find { it.path() == 'com/example/resolver/productResolver.java' }.content().contains('TypeResolver<product>')
+    }
+
     def "a resolverFields entry that matches nothing is a warning, and a malformed entry is an error"() {
         given:
         def schema = write('schema.graphqls', SCHEMA)
