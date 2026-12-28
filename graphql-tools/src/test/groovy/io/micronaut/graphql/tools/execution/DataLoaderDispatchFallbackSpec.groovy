@@ -449,11 +449,12 @@ type Query {
     }
 
     void "blocked checks fill the pool of the checks and no other: the timeouts of other operations still answer"() {
-        given: 'no executor, so the work of a timed-out operation goes to the bounded pool of the scheduler'
+        given: 'operations on platform threads: a load that blocks holds a monitor, which on JDK 21 keeps the carrier of a virtual thread'
         entered = new CountDownLatch(24)
         // only java-dataloader 3 holds the monitor of a loader while it loads, so only there does a check block on it
         boolean checksBlock = !DataLoaderOptions.newOptions().setBatchingEnabled(false).respondsTo('build')
-        startContext(SCHEMA, UNBATCHED, [(KEY): '20ms', 'micronaut.graphql.tools.execution.timeout': '500ms'])
+        startContext(SCHEMA, UNBATCHED, [(KEY): '20ms', 'micronaut.graphql.tools.execution.timeout': '500ms',
+                                         'micronaut.graphql.tools.execution.executor': 'io'])
         def scheduler = applicationContext.getBean(TimeoutScheduler)
         def callers = Executors.newFixedThreadPool(24)
 
