@@ -57,6 +57,7 @@ import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Operators;
+import reactor.util.concurrent.Queues;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -236,15 +237,15 @@ public class LibraryGraphQLWsHandler {
         AtomicBoolean failed = new AtomicBoolean();
         AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(execute(data, state))
-                .flatMap(result -> result.getData() instanceof Publisher<?> events ? asResults(events, endedBy).map(this::customizeErrors) : Flux.just(result))
+                .flatMap(result -> result.getData() instanceof Publisher<?> events ? customizeEvents(asResults(events, endedBy)) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
                 .then(Mono.defer(() -> failed.get() ? Mono.empty() : endOf(endedBy, () -> finish(state, id, handle, () -> send(session, Map.of("id", id, "type", "complete"))))));
         handle.update(operation
-                .onErrorResume(SubscriptionFailure.class, failure -> {
-                    List<Map<String, Object>> errors = customizeErrors(failure.errors()).stream().map(GraphQLError::toSpecification).toList();
+                .onErrorResume(SubscriptionFailure.class, failure -> customizeFailure(failure.errors()).flatMap(customized -> {
+                    List<Map<String, Object>> errors = customized.getErrors().stream().map(GraphQLError::toSpecification).toList();
                     // an error message carries at least one error: a customizer that drops them all ends the operation as completed
                     return finish(state, id, handle, () -> errors.isEmpty() ? send(session, Map.of("id", id, "type", "complete")) : send(session, error(id, errors)));
-                })
+                }))
                 .onErrorResume(failure -> {
                     LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
                     return finish(state, id, handle, () -> send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
@@ -267,8 +268,20 @@ public class LibraryGraphQLWsHandler {
         return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrors(result) : result;
     }
 
-    private List<GraphQLError> customizeErrors(List<GraphQLError> errors) {
-        return customizeErrors(ExecutionResultImpl.newExecutionResult().errors(errors).build()).getErrors();
+    /** The events one at a time and in order, also when the customizers of one run on another thread. */
+    private Flux<ExecutionResult> customizeEvents(Flux<ExecutionResult> events) {
+        if (invocation instanceof LibraryGraphQLInvocation library && library.customizesAwayFromNonBlockingThreads()) {
+            // events are asked for ahead, as the flatMap of the caller does without a customizer: a request made after a hop
+            // would need a new task of the executor, which may take none, and that would end the subscription
+            return events.concatMap(library::customizeErrorsWhereAllowed, Queues.XS_BUFFER_SIZE);
+        }
+        return events.map(this::customizeErrors);
+    }
+
+    /** The thread that the failure of a source arrives on may be one that must not block, when the executor took no more events. */
+    private Mono<ExecutionResult> customizeFailure(List<GraphQLError> errors) {
+        ExecutionResult result = ExecutionResultImpl.newExecutionResult().errors(errors).build();
+        return invocation instanceof LibraryGraphQLInvocation library ? library.customizeErrorsWhereAllowed(result) : Mono.just(result);
     }
 
     /**

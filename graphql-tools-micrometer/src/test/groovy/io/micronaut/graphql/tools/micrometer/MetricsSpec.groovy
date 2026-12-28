@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import io.micrometer.core.instrument.Meter
+import io.micrometer.core.instrument.config.MeterFilter
 
 class MetricsSpec extends AbstractMicrometerSpec {
 
@@ -183,6 +184,24 @@ class MetricsSpec extends AbstractMicrometerSpec {
         result.errors*.extensions*.code == ['EXECUTION_TIMEOUT']
         meters.find(GraphQLMetrics.REQUEST_TIMER).tags('operation', 'Queued', 'outcome', 'error').timers()*.count() == [1]
         meters.find(GraphQLMetrics.REQUEST_TIMER).timers()*.count().sum() == 1
+    }
+
+    void "a registry that refuses the request timer does not change the answer"() {
+        given:
+        start('MicrometerMetrics')
+        meters.config().meterFilter(new MeterFilter() {
+            @Override
+            Meter.Id map(Meter.Id id) {
+                throw new IllegalArgumentException('refused on purpose')
+            }
+        })
+
+        when:
+        def result = run('query Hello { hello }', 'Hello')
+
+        then:
+        result.errors.isEmpty()
+        result.<Map<String, Object>> getData() == [hello: 'world']
     }
 
     void "the cap holds under concurrent requests"() {
