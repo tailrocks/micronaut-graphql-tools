@@ -316,6 +316,9 @@ class SubscriptionConnectionSpec extends Specification {
         ping                                        | expectedPong
         '{"type":"ping","payload":"plain"}'         | '{"type":"pong","payload":"plain"}'
         '{"type":"ping","payload":null}'            | '{"type":"pong"}'
+        '{"type":"ping","payload":[1,"a",null]}'    | '{"type":"pong","payload":[1,"a",null]}'
+        '{"type":"ping","payload":42}'              | '{"type":"pong","payload":42}'
+        '{"type":"ping","payload":true}'            | '{"type":"pong","payload":true}'
         pingOfLength(64 * 1024)                     | pingOfLength(64 * 1024).replace('ping', 'pong')
         pingOfLength(64 * 1024 + 1)                 | '{"type":"pong"}'
     }
