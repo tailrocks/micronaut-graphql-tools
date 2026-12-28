@@ -118,6 +118,14 @@ An application that calls such an endpoint migrates in one of two ways. The firs
 * `micronaut.http.services.<id>.read-idle-timeout` is how long a connection may be quiet before the HTTP client closes it and the subscription fails. The default is five minutes. The client does not see WebSocket ping frames: a server that sends only those keeps the connection open, and if it then closes with 1000 without `complete` after a longer quiet time, that is reported as the timeout too.
 * The handshake, the connect and read timeouts, TLS and the proxy are the settings of `micronaut.http.services.<id>.*` that apply to the HTTP client of the service.
 
+== Resource ownership
+
+`GraphQLWebSocketClient` has no `close()` method. Each subscription of a stream opens a WebSocket connection of its own, and the client closes it when the stream completes, fails or is cancelled. A subscription cancelled during the handshake has no connection yet: the client closes it when the handshake completes, or cancels a handshake that is still pending after `connection-ack-timeout`. So cancel each subscription that you no longer need.
+
+The Micronaut WebSocket client below a subscription comes from the registry of the application context, which owns it. The timers of a subscription, such as the acknowledgement timeout, run on the `TaskExecutors.SCHEDULED` scheduler of the context. The client does not close either of them.
+
+A client from `GraphQLHttpClient.builder()` runs no subscriptions. It is a `GraphQLHttpClient.Managed`: close it after its last request. Its `close()` closes the HTTP client and the mapper that the builder created, never one that you passed to the builder, and every later call fails with an `IllegalStateException`.
+
 == Declarative subscriptions
 
 A method of a `@GraphQLClient` interface whose operation is a `subscription` is a subscription. It returns a stream of the results, with a connection for each subscription of the stream, on the service id and the `webSocketEndpoint` of the interface:
