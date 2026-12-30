@@ -119,6 +119,27 @@ tasks.named("check") {
     dependsOn(testWithoutWebSocket)
 }
 
+// An application may have the JDK HTTP client and no Netty. The client must read every answer there, so the spec of such an application
+// runs on the test class path without the Netty jars and without the Micronaut modules that are built on Netty. The other test classes
+// need them, so each task selects its class files.
+val nettyFreeSpec = "**/ClientWithoutNettySpec*"
+tasks.named<Test>("test") {
+    exclude(nettyFreeSpec)
+}
+val testWithoutNetty by tasks.registering(Test::class) {
+    description = "Runs the spec of an application that has the JDK HTTP client and no Netty, on a class path without Netty."
+    group = "verification"
+    val test = sourceSets.test.get()
+    testClassesDirs = test.output.classesDirs
+    val netty = Regex("(netty-|micronaut-buffer-netty|micronaut-http-netty|micronaut-http-server-netty|micronaut-http-client-[0-9]).*")
+    classpath = test.runtimeClasspath.filter { !netty.matches(it.name) }
+    include(nettyFreeSpec)
+    shouldRunAfter(tasks.test)
+}
+tasks.named("check") {
+    dependsOn(testWithoutNetty)
+}
+
 // The published modules require the floor of the Micronaut core line (`micronaut-core-floor`), and a consumer on the floor runs this client
 // on that core: its JDK HTTP transport differs from the one of the core that the build uses (4.10.16 installs a cookie manager in the
 // JDK HttpClient, 4.10.37 does not). The same test classes run on a class path whose io.micronaut modules are at the floor.
@@ -146,6 +167,7 @@ val testOnCoreFloor by tasks.registering(Test::class) {
     val test = sourceSets.test.get()
     testClassesDirs = test.output.classesDirs
     classpath = files(test.output, sourceSets.main.get().output, coreFloorTestRuntimeClasspath)
+    exclude(nettyFreeSpec)
     filter.excludeTestsMatching(absentWebSocketSpec)
     shouldRunAfter(tasks.test)
 }
