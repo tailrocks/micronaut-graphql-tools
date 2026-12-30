@@ -16,6 +16,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule == '47 4 * * 1' && 'audit' || 'canary' }}
   cancel-in-progress: true
 jobs:
+  # micronaut-build passes -XX:-UseJVMCICompiler to the compile and test JVMs, and Java 27 does not start with that option:
+  # micronaut.test.graal-jit=true leaves it out.
   jdk27:
     name: canary (Java 27, graphql-java default)
     if: github.event.schedule != '47 4 * * 1'
@@ -30,7 +32,7 @@ jobs:
           jdk: '27'
           tools: java
       - name: Build with Gradle
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default -x checkPom
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew build --no-daemon --continue -PgraphqlJavaLeg=default -x checkPom -Pmicronaut.test.graal-jit=true
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
