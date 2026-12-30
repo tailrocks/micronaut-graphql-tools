@@ -15,10 +15,12 @@
  */
 /**
  * The default error handling: the {@code DataFetcherExceptionHandler} that hides the message of an exception, the mapper of
- * {@code ConstraintViolationException}, and the plumbing of the ordered exception mappers. Implementation, not API.
+ * {@code ConstraintViolationException}, the plumbing of the ordered exception mappers, and the messages of the values that an output
+ * type cannot write. Implementation, not API.
  *
  * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: LibraryDataFetcherExceptionHandler,
- * ConstraintViolationExceptionMapper.</p>
+ * ConstraintViolationExceptionMapper,
+ * OutputErrors.</p>
  */
 @Internal
 package io.micronaut.graphql.tools.internal.error;

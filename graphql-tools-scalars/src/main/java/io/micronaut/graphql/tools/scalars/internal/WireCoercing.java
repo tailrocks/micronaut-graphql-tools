@@ -155,7 +155,7 @@ public abstract class WireCoercing<T, O> implements Coercing<T, O> {
 
     /**
      * @param value any value, including {@code null}
-     * @return a short description of the value for a message: the class, and the text of a string
+     * @return a short description of an input for a message: its kind, and the text of a string, which the client sent
      */
     protected static String describe(Object value) {
         if (value == null) {
@@ -177,6 +177,14 @@ public abstract class WireCoercing<T, O> implements Coercing<T, O> {
             return "a list";
         }
         return "a value of another kind";
+    }
+
+    /**
+     * @param value a value that a data fetcher returned
+     * @return a short description of it for a message: never its text, which the client did not send
+     */
+    protected static String describeOutput(Object value) {
+        return value instanceof CharSequence ? "a string" : describe(value);
     }
 
     /**

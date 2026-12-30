@@ -17,6 +17,7 @@ package example.tck;
 
 import graphql.language.StringValue;
 import graphql.schema.Coercing;
+import graphql.schema.CoercingParseValueException;
 import graphql.schema.GraphQLScalarType;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
@@ -75,9 +76,33 @@ public final class InputErrorsScenario {
         }
     }
 
+    public record Docket(String text) {
+    }
+
     @Factory
     @Requires(property = "tck.scenario", value = "input-errors")
     public static class Scalars {
+
+        @Bean
+        @Singleton
+        GraphQLScalarMapping docket() {
+            return GraphQLScalarMapping.builder(GraphQLScalarType.newScalar().name("Docket").coercing(new Coercing<Object, Object>() {
+                @Override
+                public Object serialize(Object value) {
+                    throw new CoercingParseValueException("internal docket detail");
+                }
+
+                @Override
+                public Object parseValue(Object value) {
+                    throw new CoercingParseValueException("the docket is refused");
+                }
+
+                @Override
+                public Object parseLiteral(Object value) {
+                    throw new CoercingParseValueException("the docket is refused");
+                }
+            }).build()).outputClasses(Docket.class).inputClasses(Docket.class).build();
+        }
 
         @Bean
         @Singleton
@@ -153,6 +178,14 @@ public final class InputErrorsScenario {
 
         public String guarded(Guarded guarded) {
             return "unreachable";
+        }
+
+        public Docket docket() {
+            return new Docket("internal docket detail");
+        }
+
+        public String docketed(Docket at) {
+            return at.text();
         }
     }
 

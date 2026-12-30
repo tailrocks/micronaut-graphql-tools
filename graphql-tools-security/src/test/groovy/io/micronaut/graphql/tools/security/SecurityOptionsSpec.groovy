@@ -75,6 +75,73 @@ class SecurityOptionsSpec extends Specification {
         context.getBeansOfType(Instrumentation).any { it.class.simpleName == 'RootFieldsInstrumentation' }
     }
 
+    void "a field with #annotation and no @Secured for it fails the startup, and the message names the member and what to add"() {
+        when:
+        start(spec, EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        def messages = messagesOf(e)
+        messages.contains("@$annotation on the resolver member")
+        messages.contains(resolver)
+        messages.contains('Query.gated')
+        messages.contains('io.micronaut.security:micronaut-security-processor')
+
+        where:
+        annotation     | spec                                  | resolver
+        'RolesAllowed' | 'SecurityOptionsSpec.rolesAllowed'    | 'RolesAllowedResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.classSecured'    | 'ClassSecuredResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.classRoles'      | 'ClassRolesResolver'
+        'DenyAll'      | 'SecurityOptionsSpec.denyAll'         | 'DenyAllResolver'
+        'DenyAll'      | 'SecurityOptionsSpec.classDenyAll'    | 'ClassDenyAllResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownRolesAllowed'          | 'OwnRolesAllowedResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownClassRolesAllowed'     | 'OwnClassRolesResolver'
+        'RolesAllowed' | 'SecurityOptionsSpec.ownRolesAllowedInSecured' | 'OwnRolesAllowedInSecuredResolver'
+    }
+
+    void "a field with @Secured next to @RolesAllowed starts, and @Secured decides"() {
+        given:
+        def context = start('SecurityOptionsSpec.both', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').errors*.extensions.code == ['UNAUTHENTICATED']
+        run(context, '{ gated }', Authentication.build('root', ['ROLE_ADMIN'])).getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    void "a field with @PermitAll and no other guard starts, and every caller may call it"() {
+        given:
+        def context = start('SecurityOptionsSpec.permitAll', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    void "a @PermitAll that nothing maps leaves the @Secured of the class in force"() {
+        given:
+        def context = start('SecurityOptionsSpec.permitAllInSecured', EXPRESSION_SCHEMA)
+
+        expect:
+        run(context, '{ gated }').errors*.extensions.code == ['UNAUTHENTICATED']
+        run(context, '{ gated }', Authentication.build('root', ['ROLE_ADMIN'])).getData() == [gated: 'gated']
+
+        cleanup:
+        context?.close()
+    }
+
+    private static String messagesOf(Throwable failure) {
+        def messages = new StringBuilder()
+        for (Throwable t = failure; t != null; t = t.cause) {
+            messages.append(t.message).append('\n')
+        }
+        messages.toString()
+    }
+
     void "the root fields hook is created and called while the module is enabled"() {
         given:
         def context = start('SecurityOptionsSpec.hook', SCHEMA)
@@ -159,6 +226,24 @@ class SecurityOptionsSpec extends Specification {
         messages.any { it.contains('SecurityOptionsSpec\$ExpressionQueries gated()') && it.contains('Query.gated') && it.contains('expression value') && it.contains('does not evaluate expressions') }
     }
 
+    void "an expression on the class fails the startup also when the method has plain values, as a route then answers nobody"() {
+        when:
+        start('SecurityOptionsSpec.replacedExpression', EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        causeMessages(e).any { it.contains('ReplacedExpressionQueries gated()') && it.contains('expression value') }
+    }
+
+    void "an expression on the method is rejected also when the class has plain values"() {
+        when:
+        start('SecurityOptionsSpec.methodExpression', EXPRESSION_SCHEMA)
+
+        then:
+        def e = thrown(Exception)
+        causeMessages(e).any { it.contains('MethodExpressionQueries gated()') && it.contains('expression value') }
+    }
+
     void "with the module disabled an expression in @Secured is not looked at"() {
         when:
         def context = start('SecurityOptionsSpec.expression', EXPRESSION_SCHEMA, ['micronaut.graphql.tools.security.enabled': false])
@@ -228,6 +313,30 @@ class SecurityOptionsSpec extends Specification {
     @GraphQLRootResolver
     @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.expression')
     static class ExpressionQueries {
+
+        @Secured('''#{user.name == 'x'}''')
+        String gated() {
+            'gated'
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Secured('''#{user.name == 'x'}''')
+    @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.replacedExpression')
+    static class ReplacedExpressionQueries {
+
+        @Secured('ROLE_ADMIN')
+        String gated() {
+            'gated'
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Secured('ROLE_ADMIN')
+    @Requires(property = 'spec.name', value = 'SecurityOptionsSpec.methodExpression')
+    static class MethodExpressionQueries {
 
         @Secured('''#{user.name == 'x'}''')
         String gated() {

@@ -45,8 +45,9 @@ import java.util.stream.Collectors;
  *
  * <p>An object that matches no object type, or whose candidates have no single most specific one (their Java types
  * are unrelated, or two object types are mapped to the same Java type), is an
- * {@link UnresolvedTypeException}, which graphql-java reports as an error of that field, with its path; the message
- * names the abstract type, the class and the candidates. The result, with the name of the resolved object type is
+ * {@link UnresolvedTypeException}, which graphql-java reports as an error of that field, with its path; the message,
+ * which reaches the client, names the abstract type and the candidates, and the class is in
+ * {@link UnresolvedClassException#detail()}, which the library logs. The result, with the name of the resolved object type is
  * cached per class in a {@link ClassValue}: a lookup takes no lock, and the cache does not keep a class, or its class
  * loader, alive.</p>
  *
@@ -64,7 +65,7 @@ public final class AbstractTypeResolver implements TypeResolver {
 
     private SchemaTypes current;
 
-    // runtime class -> object type name, or the error message; held by the class itself, so never a strong reference
+    // runtime class -> object type name, or why it has none; held by the class itself, so never a strong reference
     // to it. The names are resolved against the schema of the request, so that a schema another component replaced
     // after the binding (a BeanCreatedEventListener<GraphQLSchema>) is the one that answers.
     private final ClassValue<Resolution> resolutions = new ClassValue<>() {
@@ -104,39 +105,46 @@ public final class AbstractTypeResolver implements TypeResolver {
             return objectType;
         }
 
-        throw new UnresolvedTypeException(
-                resolutions.get(objectClass).error(),
-                (GraphQLNamedOutputType) schema.getType(abstractTypeName)
-        );
+        Resolution failed = resolutions.get(objectClass);
+        throw new UnresolvedClassException(failed.reason(), failed.detail(),
+                (GraphQLNamedOutputType) schema.getType(abstractTypeName));
     }
 
     private Resolution resolve(Class<?> objectClass) {
         String exact = exactClasses.get(objectClass);
         if (exact != null) {
-            return new Resolution(exact, null);
+            return new Resolution(exact, null, null);
         }
 
         List<String> candidates = candidates(objectClass);
 
         if (candidates.size() == 1) {
-            return new Resolution(candidates.get(0), null);
+            return new Resolution(candidates.get(0), null, null);
         }
 
         List<String> mostSpecific = mostSpecific(candidates);
         if (mostSpecific.size() == 1) {
-            return new Resolution(mostSpecific.get(0), null);
+            return new Resolution(mostSpecific.get(0), null, null);
         }
 
+        String type = abstractTypeKind + " " + abstractTypeName;
         if (candidates.isEmpty()) {
-            return new Resolution(null, "The object of class " + objectClass.getName() + " is none of the object "
-                    + "types of " + abstractTypeKind + " " + abstractTypeName + ": " + describe(objectTypes.keySet())
-                    + ".");
+            return new Resolution(null,
+                    "The returned object is none of the object types of " + type + ": " + names(objectTypes.keySet()) + ".",
+                    "The object of class " + objectClass.getName() + " is none of the object types of " + type + ": "
+                            + describe(objectTypes.keySet()) + ".");
         }
 
-        return new Resolution(null, "The object of class " + objectClass.getName() + " is an instance of more than "
-                + "one object type of " + abstractTypeKind + " " + abstractTypeName + ", and none is more specific than the "
-                + "others: " + describe(candidates)
-                + ". Map its class to one of them, or let it implement only one of their Java types.");
+        return new Resolution(null,
+                "The returned object is an instance of more than one object type of " + type
+                        + ", and none is more specific than the others: " + names(candidates) + ".",
+                "The object of class " + objectClass.getName() + " is an instance of more than one object type of " + type
+                        + ", and none is more specific than the others: " + describe(candidates)
+                        + ". Map its class to one of them, or let it implement only one of their Java types.");
+    }
+
+    private static String names(Collection<String> names) {
+        return names.isEmpty() ? "none is mapped" : String.join(", ", names);
     }
 
     private List<String> candidates(Class<?> objectClass) {
@@ -184,7 +192,28 @@ public final class AbstractTypeResolver implements TypeResolver {
         return result.isEmpty() ? "none is mapped" : result;
     }
 
-    private record Resolution(String objectTypeName, String error) {
+    private record Resolution(String objectTypeName, String reason, String detail) {
+    }
+
+    /**
+     * Why an object has no object type. The message reaches the client, so it names GraphQL types only; the detail names the
+     * Java classes and is for the log.
+     */
+    public static final class UnresolvedClassException extends UnresolvedTypeException {
+
+        private final String detail;
+
+        private UnresolvedClassException(String reason, String detail, GraphQLNamedOutputType type) {
+            super(reason, type);
+            this.detail = detail;
+        }
+
+        /**
+         * @return the reason with the class of the object and the Java types of the candidates
+         */
+        public String detail() {
+            return detail;
+        }
     }
 
     // the object types of the schema that answered last, by runtime class; a request with another schema starts a new

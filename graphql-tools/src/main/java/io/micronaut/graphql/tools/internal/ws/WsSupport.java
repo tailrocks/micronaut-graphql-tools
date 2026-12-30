@@ -172,7 +172,8 @@ final class WsSupport {
      * <p>
      * graphql-java hands on an event on the thread that completes its last field, so the events whose fields complete later
      * arrive from several threads at once, which the operators after this one do not allow: without the serializing step they
-     * lose events. It comes first, right after graphql-java's publisher.
+     * lose events. It comes first: before it there is only the step of the invocation for the errors of unwritable values,
+     * which keeps no state between events.
      *
      * @param events  the events of the subscription
      * @param endedBy receives the error that ends the events, if one does

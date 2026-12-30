@@ -342,7 +342,8 @@ final class ObjectFieldBinder {
             typeRuntimeWiringBuilder.dataFetcher(fieldDefinition.getName(), s.fieldDecorators.apply(
                     new FieldDescriptor(FieldFetchers.coordinates(mappingContext), FieldExecutionKind.TRIVIAL, FieldFetchers.hasArguments(mappingContext), null,
                             beanProperty.getAnnotationMetadata(),
-                            beanIntrospection.getBeanType().getName() + " " + getPropertyMethodName(beanProperty)),
+                            beanIntrospection.getBeanType().getName() + " " + getPropertyMethodName(beanProperty),
+                            new FieldDescriptor.ModelBinding(beanIntrospection, beanProperty)),
                     propertyFetcher));
 
             types.processFieldReturnType(beanProperty.asArgument(), fieldDefinition.getType(), mappingContext);

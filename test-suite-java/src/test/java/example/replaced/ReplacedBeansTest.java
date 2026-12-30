@@ -64,6 +64,17 @@ class ReplacedBeansTest {
         }
     }
 
+    // an instrumentation can hand on a result whose list of errors is null
+    @Test
+    void aResultWithoutAListOfErrorsIsAnswered() {
+        try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, PORT,
+                ReplacedBeansFactory.SCHEMA, ReplacedBeansFactory.RESULT)) {
+            String body = query(server.getApplicationContext(), server);
+
+            assertTrue(body.contains("application instrumentation"), body);
+        }
+    }
+
     // a mutation over GET is refused whichever engine the library executes, so also one that the application builds
     @Test
     void aMutationOverGetIsRefusedOnAnApplicationEngine() {

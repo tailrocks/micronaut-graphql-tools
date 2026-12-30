@@ -12,10 +12,13 @@ dependencies {
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(mn.micronaut.inject.groovy)
     testImplementation(mn.micronaut.inject.java)
+    // the Java test resolvers are compiled without the annotation processor of Micronaut Security
     testAnnotationProcessor(mn.micronaut.inject.java)
     testImplementation(libs.jetbrains.annotations)
     testImplementation(libs.archunit)
     testImplementation(mnSecurity.micronaut.security)
+    // the Groovy test classes carry jakarta.annotation.security annotations, which the processor maps to @Secured
+    testCompileOnly(mnSecurity.micronaut.security.processor)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.http.client)
     testRuntimeOnly(mn.micronaut.jackson.databind)

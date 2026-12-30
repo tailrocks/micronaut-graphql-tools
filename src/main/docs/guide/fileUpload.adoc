@@ -21,7 +21,7 @@ A resolver declares the parameter, or the property of the input class, as `Compl
 
 snippet::example.fileupload.UploadMutation[project-base="test-suite", source="test", tags="resolver", indent="0"]
 
-`Upload` is an input type: a field cannot return it, and a query cannot write it as a literal. Both are errors. Read the file inside the resolver: the module discards the files when the response is complete. A file that is mapped to several paths is one object, and Micronaut's `getBytes()` and `getInputStream()` give the content once, so read it once.
+`Upload` is an input type: a field cannot return it, and a query cannot write it as a literal. Both are errors. Read the file inside the resolver: Micronaut discards the files when the response is complete. A file that is mapped to several paths is one object, and Micronaut's `getBytes()` and `getInputStream()` give the content once, so read it once.
 
 == The request
 

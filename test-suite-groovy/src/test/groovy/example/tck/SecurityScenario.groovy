@@ -36,6 +36,8 @@ import io.micronaut.security.utils.SecurityService
 import jakarta.inject.Singleton
 import org.reactivestreams.Publisher
 
+import java.lang.annotation.Retention
+import java.lang.annotation.RetentionPolicy
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 
@@ -121,6 +123,24 @@ class RecordingHook implements GraphQLRootFieldsHook {
 }
 // end::root-fields-hook[]
 
+// A rule of the application: the annotation carries @Secured.
+@Retention(RetentionPolicy.RUNTIME)
+@Secured('ROLE_ADMIN')
+@interface AdminOnly {
+}
+
+@CompileStatic
+@Singleton
+@GraphQLRootResolver
+@Requires(property = 'tck.scenario', value = 'security')
+class SecurityOwnAnnotationQueries {
+
+    @AdminOnly
+    String secOwn() {
+        'own'
+    }
+}
+
 // The guard sits on the contract methods only; the beans below carry none.
 interface SecurityContract {
 
@@ -176,6 +196,21 @@ class SecTouch {
     }
 }
 
+// tag::type-rule[]
+@CompileStatic
+@GraphQLType
+@Secured('ROLE_ADMIN')
+class SecRecord {
+
+    String code = 'code'
+
+    @Secured(SecurityRule.IS_ANONYMOUS)
+    String getLabel() {
+        'label'
+    }
+}
+// end::type-rule[]
+
 @CompileStatic
 @Singleton
 @GraphQLRootResolver
@@ -184,6 +219,28 @@ class SecurityMutations {
 
     SecTouch secTouch() {
         new SecTouch()
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLRootResolver
+@Requires(property = 'tck.scenario', value = 'security')
+class SecurityRecordQueries {
+
+    SecRecord secRecord() {
+        new SecRecord()
+    }
+}
+
+@CompileStatic
+@Singleton
+@GraphQLTypeResolver(SecRecord)
+@Requires(property = 'tck.scenario', value = 'security')
+class SecRecordFields {
+
+    String owner(SecRecord record) {
+        'owner'
     }
 }
 

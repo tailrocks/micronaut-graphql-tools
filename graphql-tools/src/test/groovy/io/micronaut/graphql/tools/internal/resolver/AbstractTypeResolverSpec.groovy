@@ -98,9 +98,11 @@ class AbstractTypeResolverSpec extends Specification {
 
         then:
         UnresolvedTypeException e = thrown()
-        e.message.contains("The object of class " + Stray.name + " is none of the object types of union Result")
-        e.message.contains("Album (" + Album.name + ")")
-        e.message.contains("Song (" + Song.name + ")")
+        e.message == "The returned object is none of the object types of union Result: Album, Song."
+        def detail = (e as AbstractTypeResolver.UnresolvedClassException).detail()
+        detail.contains("The object of class " + Stray.name + " is none of the object types of union Result")
+        detail.contains("Album (" + Album.name + ")")
+        detail.contains("Song (" + Song.name + ")")
         e.interfaceOrUnionType.name == "Result"
 
         when:
@@ -147,7 +149,9 @@ class AbstractTypeResolverSpec extends Specification {
 
         then:
         UnresolvedTypeException e = thrown()
-        e.message.contains("is an instance of more than one object type of union Result, and none is more specific " +
+        e.message == "The returned object is an instance of more than one object type of union Result, and none is " +
+                "more specific than the others: Album, Song."
+        (e as AbstractTypeResolver.UnresolvedClassException).detail().contains("and none is more specific " +
                 "than the others: Album (" + MostSpecificFixture.Right.name + "), Song (" + MostSpecificFixture.Left.name + ")")
 
         expect:

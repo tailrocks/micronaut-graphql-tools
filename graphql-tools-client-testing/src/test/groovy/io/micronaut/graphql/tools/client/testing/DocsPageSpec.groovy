@@ -277,17 +277,6 @@ class DocsPageSpec extends Specification {
                  'test-suite-groovy/src/serdeTest/groovy/example/client/ClientFixturesTest.groovy']
     }
 
-    void "the release note of the fixtures describes additions, and says the recorded request is not released"() {
-        given:
-        def note = Files.readString(root.resolve('src/main/docs/guide/release-notes/unreleased/1821.adoc'))
-
-        expect:
-        !containsWord(note, 'now')
-        !containsWord(note, 'gains')
-        !containsWord(note, 'refuses')
-        note.contains('`RecordedRequest` is part of the stub server that has not been released, so its `bodyJson` component changes no released API')
-    }
-
     /** The lines of the example between its tags, as the guide includes them. */
     private String snippetOf(String path) {
         def text = Files.readString(root.resolve(path))

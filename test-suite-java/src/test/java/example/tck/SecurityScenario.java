@@ -35,6 +35,8 @@ import graphql.language.OperationDefinition;
 import jakarta.inject.Singleton;
 import org.reactivestreams.Publisher;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -134,6 +136,23 @@ public final class SecurityScenario {
         }
     }
 
+    /** A rule of the application: the annotation carries @Secured. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @Secured("ROLE_ADMIN")
+    public @interface AdminOnly {
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityOwnAnnotationQueries {
+
+        @AdminOnly
+        public String secOwn() {
+            return "own";
+        }
+    }
+
     /** The guard sits on the contract methods only; the beans below carry none. */
     public interface SecurityContract {
 
@@ -190,6 +209,22 @@ public final class SecurityScenario {
         }
     }
 
+    // tag::type-rule[]
+    @GraphQLType
+    @Secured("ROLE_ADMIN")
+    public static class SecRecord {
+
+        public String getCode() {
+            return "code";
+        }
+
+        @Secured(SecurityRule.IS_ANONYMOUS)
+        public String getLabel() {
+            return "label";
+        }
+    }
+    // end::type-rule[]
+
     @Singleton
     @GraphQLRootResolver
     @Requires(property = "tck.scenario", value = SCENARIO)
@@ -197,6 +232,26 @@ public final class SecurityScenario {
 
         public SecTouch secTouch() {
             return new SecTouch();
+        }
+    }
+
+    @Singleton
+    @GraphQLRootResolver
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecurityRecordQueries {
+
+        public SecRecord secRecord() {
+            return new SecRecord();
+        }
+    }
+
+    @Singleton
+    @GraphQLTypeResolver(SecRecord.class)
+    @Requires(property = "tck.scenario", value = SCENARIO)
+    public static class SecRecordFields {
+
+        public String owner(SecRecord record) {
+            return "owner";
         }
     }
 

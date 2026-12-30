@@ -46,6 +46,7 @@ import io.micronaut.graphql.tools.execution.GraphQLExecutionErrors;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionInputContributor;
 import io.micronaut.graphql.tools.execution.GraphQLExecutionRequest;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
+import io.micronaut.graphql.tools.internal.error.OutputErrors;
 import io.micronaut.graphql.tools.internal.exceptions.configuration.ExecutionSetupException;
 import io.micronaut.graphql.tools.internal.execution.disconnect.DisconnectWatcher;
 import io.micronaut.graphql.tools.internal.execution.persisted.PersistedQueries;
@@ -94,7 +95,9 @@ import java.util.function.BiConsumer;
  * returned publisher is subscribed. The application's {@link GraphQLExecutionInputCustomizer} publisher is subscribed on
  * the subscribing thread with the subscriber's Reactor context, and cancelling the returned publisher cancels that
  * subscription. With {@code none} the operation runs on the caller thread. The library does not
- * hop again at the execution strategy or per field.
+ * hop again at the execution strategy or per field. An error of a value that an output type cannot write has a message of the
+ * library when the result leaves the invocation; code inside graphql-java, such as the request observers, sees the original
+ * ({@link OutputErrors}).
  *
  * <p>The order: build the base {@link ExecutionInput} with the {@link ExecutionState} in its GraphQL
  * context and, when the application has batch loader beans, the lazy {@link LazyDataLoaderRegistry}; call the
@@ -927,15 +930,27 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void accept(ExecutionResult executionResult, Throwable failure) {
+            try {
+                answer(executionResult, failure);
+            } catch (Throwable e) {
+                // what this step throws is lost with the future of whenComplete, and the request would never be answered
+                completeExceptionally(e);
+            }
+        }
+
+        private void answer(ExecutionResult executionResult, @Nullable Throwable failure) {
             state.finished();
             if (failure == null) {
-                complete(executionResult);
+                complete(OutputErrors.withoutValues(executionResult));
                 return;
             }
             Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
             if (cause instanceof GraphQLError error) {
-                // a fault of the request, such as an unknown operation name: a result with no data entry, like a validation error
-                complete(ExecutionResultImpl.newExecutionResult().addError(error).build());
+                // a fault of the request, such as an unknown operation name: a result with no data entry, like a validation error.
+                // Or a scalar that failed to write a value with another exception than the one that fails a field alone.
+                complete(ExecutionResultImpl.newExecutionResult()
+                        .addError(OutputErrors.thrownWhileWriting(cause) ? OutputErrors.failure(cause) : error)
+                        .build());
             } else {
                 completeExceptionally(failure);
             }
