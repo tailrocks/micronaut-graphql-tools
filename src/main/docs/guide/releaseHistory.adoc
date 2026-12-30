@@ -1,5 +1,27 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== 1.0.0-RC8
+
+The eighth release candidate of the 1.0 line, on `1.0.x`. It carries one fix found since 1.0.0-RC7, for the GraphQL client on the JDK HTTP client without Netty. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 1.0.0-RC7. The public API is unchanged. Every breaking change of the 1.0 line, BC-01 to BC-75, is listed by release on the <<breaks,Breaking Changes>> page.
+* The transport that `GraphQLHttpClient.builder()` creates now has `exceptionOnErrorStatus` off. The client reads the status of every answer itself, as before.
+
+=== What this release changes
+
+* Error answers without Netty no longer hang (#2044). With the JDK HTTP client and no Netty on the class path, a call of a builder client on its own transport never ended when the answer had an error status and its JSON body was not an object, such as an array, a string, a cut object or a page labelled as JSON. The call now fails with the status, headers and body of the answer.
+* With the JDK HTTP client, a builder client on its own transport keeps the headers and body of an answer with the status `520` or `599` (#2044), with or without Netty. Before, the exception of the call had its status only.
+* A transport of the application keeps its own settings, so this release does not change it. Without Netty, set `micronaut.http.services.<id>.exception-on-error-status: false` for a client of the application context (`@GraphQLClient`), and call `setExceptionOnErrorStatus(false)` on the configuration of a transport that you pass to `httpClient(...)`. See <<clientWithoutNetty,A class path without Netty>>.
+* Docs: the README and the Quick Start name 1.0.0-RC7 (#2041).
+
+=== Known limitations
+
+* The three limitations of 1.0.0-RC3 are unchanged: a redirect without a `Location` header on the JDK HTTP client of Micronaut core 4.10.16 has no status, headers or body in its `GraphQLTransportException`; the 1.0 <<performance,performance report>> of this line keeps its wording for #1533 and #1534; and closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient`.
+* With graphql-java 21, a subscription whose source fails at the same moment as the last asynchronous field ends can stay without its `error` message. Later versions do not have this fault. With every version before 26 the same can happen to `complete` (see <<subscriptions,Subscriptions>>).
+* A resolver that opened the stream of an uploaded file, but had not read from it when the operation timed out, reads an empty stream. Compare the number of bytes with `getSize()` before you keep a file.
+
 == 1.0.0-RC7
 
 The seventh release candidate of the 1.0 line, on `1.0.x`. It repairs faults found since 1.0.0-RC6 and adds limits on the size of a document and on its fragments, protection listeners, a check of the expected schema files, a policy for comments as descriptions, an HTTP status for an operation that fails as a whole, a dispatch fallback for data loads, `hasValue()` on the input wrappers, and a startup failure for a setting that cannot be converted. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
