@@ -441,6 +441,11 @@ public interface GraphQLHttpClient {
          * for it, also for a status that is not in the {@code HttpStatus} enum, such as 520 to 527 or 599, on the Netty and on the JDK
          * transport. The Micronaut keys are {@code follow-redirects} and {@code exception-on-error-status}.</p>
          *
+         * <p>One case differs: on the JDK transport with no Netty on the class path, switch {@code exceptionOnErrorStatus} off on the
+         * configuration. A transport that throws for an error status decodes a JSON body first, which Micronaut cannot do there, and
+         * the call ends with a transport error that has no status. The transport that the builder creates without a configuration has
+         * it off.</p>
+         *
          * <p>It cannot be combined with {@link #httpClient(HttpClient)}: {@link #build()} then throws an
          * {@link IllegalStateException}. The default implementation throws, because a builder that predates this method cannot honour it
          * silently; the builder of {@link GraphQLHttpClient#builder()} overrides it.</p>
