@@ -268,13 +268,17 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
 
     /**
      * The configuration of a transport that the builder creates when the caller gives none. A redirect is an answer of the server, not a
-     * second request: following it would send the request again, with its headers and cookies, to the host that the answer names.
+     * second request: following it would send the request again, with its headers and cookies, to the host that the answer names. The
+     * transport hands an error status over as a response, because the client reads the status itself: a transport that throws for it
+     * first decodes a JSON body to the error type of Micronaut, and the JDK transport cannot do that on a class path without Netty
+     * (the JSON parser of Micronaut names a Netty class), so the call ended with a {@code NoClassDefFoundError} instead of the answer.
      *
      * @return the configuration of the owned transport
      */
     private static HttpClientConfiguration ownedTransportDefaults() {
         DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
         configuration.setFollowRedirects(false);
+        configuration.setExceptionOnErrorStatus(false);
         return configuration;
     }
 
