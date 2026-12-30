@@ -210,7 +210,7 @@ job `kotlin corpus` runs `corpusKotlin` in three legs (`-Pcorpus.kotlin.shard=<n
 Kotlin compilation is the cost of the corpus. The batch builds `2 x N` subprojects with `--parallel`; the measurements of 23 cases are
 in the pull request that added the checked variant (the Gradle build took 40 s unchecked only and 45 s with the checked variant on a
 10-core machine, 50 to 80 s under kapt). The budget is 8 minutes (`corpus.kotlin.budget-seconds`, 480 s by default); over it, a `kotlin:pr` tag would
-select the subset for pull requests and the nightly run would keep all of them. Under kapt, Gradle runs the annotation processing
+select the subset for pull requests and the nightly run would keep all of them. The nightly kapt run takes longer and passes `-Pcorpus.kotlin.budget-seconds=2400`. Under kapt, Gradle runs the annotation processing
 in a process of its own (`kapt.workers.isolation=process`), because javac copies a `micronaut.*` option into the system properties of
 its JVM and a later compilation in the same JVM would read the first value.
 
@@ -251,5 +251,5 @@ that no mutant of a full run falls under is stale and fails, so the list may onl
 `-Pmutation.seed` (default 89) seeds the choice of the sampled cases and the shuffles, and `-Pmutation.limit` is the size of the sample (`0`
 is every mutant; the default for `test` is 100, and for `corpusMutation` 0). The time per mutant is in `build/corpus/mutations.txt`, with
 its outcome (`ok`, `FAIL`, `invalid`, `skipped`). Time budget: a mutant takes about 0.7 s, so the sample takes about a minute and the full run
-(4,717 mutants on seed 89) about an hour, which is why it runs nightly in the canary workflow and not in `test`. The task `corpusMutation` has a limit of 90 minutes of its own, where the other test tasks have 55, and the canary job 105. Like the corpus, it runs on
+(5,956 mutants on seed 89) over an hour (about two hours on a CI runner), which is why it runs nightly in the canary workflow and not in `test`. The task `corpusMutation` has a limit of 150 minutes of its own, where the other test tasks have 55, and the canary job 165. Like the corpus, it runs on
 the default graphql-java leg only.

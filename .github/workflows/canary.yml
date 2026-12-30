@@ -105,7 +105,8 @@ jobs:
           retention-days: 7
 
   # The Kotlin cases of the binding corpus under kapt (#143): the same TestKit build as the KSP2 run of `kotlin corpus`, for the
-  # cases tagged lang:all. kapt runs Micronaut's processors in a process of its own per compilation (see KotlinBatchCompiler).
+  # cases tagged lang:all. kapt runs Micronaut's processors in a process of its own per compilation (see KotlinBatchCompiler),
+  # so the batch takes 19 to 27 minutes on a runner and has a budget of its own.
   kapt-corpus:
     name: canary (Kotlin corpus under kapt)
     if: github.event.schedule != '47 4 * * 1'
@@ -120,7 +121,7 @@ jobs:
           jdk: '25'
           tools: java
       - name: Run the Kotlin corpus under kapt
-        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:corpusKotlin -Pcorpus.kotlin.processor=kapt --no-daemon --continue -PgraphqlJavaLeg=default
+        run: .github/scripts/retry-on-download-failure.sh ./gradlew :micronaut-graphql-tools-processor:corpusKotlin -Pcorpus.kotlin.processor=kapt -Pcorpus.kotlin.budget-seconds=2400 --no-daemon --continue -PgraphqlJavaLeg=default
         env:
           PREDICTIVE_TEST_SELECTION: 'false'
       - name: Upload test reports
@@ -135,13 +136,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The drift mutation tests (#89): every mutant of the SDL of the binding corpus, which takes about an hour, so `test` runs a sample.
-  # The task has its own limit of 90 minutes (`corpusMutation` in graphql-tools-processor/build.gradle.kts), which stays under this one.
+  # The drift mutation tests (#89): every mutant of the SDL of the binding corpus, which takes about two hours on a runner, so `test` runs
+  # a sample. The task has its own limit of 150 minutes (`corpusMutation` in graphql-tools-processor/build.gradle.kts), which stays under this one.
   drift-mutation:
     name: canary (drift mutations of the corpus)
     if: github.event.schedule != '47 4 * * 1'
     runs-on: ubuntu-latest
-    timeout-minutes: 105
+    timeout-minutes: 165
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,7 +171,7 @@ jobs:
     name: canary (GraalVM 25, graphql-java latest)
     if: github.event.schedule != '47 4 * * 1'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
