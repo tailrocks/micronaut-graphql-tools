@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -38,6 +39,7 @@ import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** The HTTP exchange of a download: one POST with a JSON body, no redirect, and the status and the body as they come. */
 final class Exchange {
@@ -96,7 +98,8 @@ final class Exchange {
             if (cause instanceof HttpTimeoutException) {
                 throw timedOut(request, shown, cause);
             }
-            if (cause instanceof BodyTooLarge) {
+            // Java 27 hands over what the subscriber failed with as the cause of an IOException
+            if (Stream.iterate(cause, Objects::nonNull, Throwable::getCause).anyMatch(BodyTooLarge.class::isInstance)) {
                 throw new SchemaDownloadException("The GraphQL endpoint " + shown + " sent more than " + maxBodyBytes
                         + " bytes (maxResponseBytes), so the download stops. Raise maxResponseBytes only if the schema is that large.");
             }
