@@ -18,7 +18,9 @@ package io.micronaut.graphql.tools.client.internal;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.client.GraphQLHttpClient;
 import io.micronaut.graphql.tools.client.internal.serde.GraphQLCodec;
+import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientConfiguration;
 import io.micronaut.serde.ObjectMapper;
 
 import java.net.MalformedURLException;
@@ -95,7 +97,7 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
         HttpClient transport = httpClient;
         boolean ownsTransport = transport == null;
         if (ownsTransport) {
-            transport = HttpClient.create(endpointUrl(endpoint));
+            transport = HttpClient.create(endpointUrl(endpoint), ownedTransportDefaults());
         }
         try {
             return GraphQLHttpClientFactory.createManaged(transport, codec, endpoint.toASCIIString(), cookiePath(endpoint),
@@ -110,6 +112,20 @@ public final class DefaultGraphQLHttpClientBuilder implements GraphQLHttpClient.
             }
             throw failure;
         }
+    }
+
+    /**
+     * The configuration of the transport that the builder creates: the defaults of Micronaut, with one change. The transport hands an
+     * error status over as a response, because the client reads the status itself. A transport that throws for it first decodes a JSON
+     * body to the error type of Micronaut, and the JDK transport cannot do that on a class path without Netty (the JSON parser of
+     * Micronaut names a Netty class): for a body that is not a JSON object the call then never ended.
+     *
+     * @return the configuration of the owned transport
+     */
+    private static HttpClientConfiguration ownedTransportDefaults() {
+        DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
+        configuration.setExceptionOnErrorStatus(false);
+        return configuration;
     }
 
     private static URI requireEndpoint(URI endpoint) {

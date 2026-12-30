@@ -55,6 +55,14 @@ A client from the builder differs from an injected one in what it does not carry
 * It is not resolved through a service id, so `micronaut.http.services.<id>.*` does not configure it. Its transport is the one that the builder creates or that you supply.
 * The session cookie limits are the defaults, and `sessionHeaders` and `sessionClock` are the only session settings of the builder. The `micronaut.graphql.tools.client.max-session-cookies` and `max-session-cookie-bytes` keys apply to injected clients only.
 
+[[clientWithoutNetty]]
+=== A class path without Netty
+
+A transport that throws for an error status first decodes a JSON body to the error type of Micronaut. An application that has the JDK HTTP client and no Netty on its class path cannot do that for a body that is not a JSON object, such as an array, a string, a cut object or a page labelled as JSON, because the JSON parser of Micronaut names a Netty class there. *The call then never ends*: it returns nothing and throws nothing, and the read timeout does not end it. The transport that the builder creates has `exceptionOnErrorStatus` off and is not affected. A transport with settings of the application has to switch it off:
+
+* For a client of the application context (`@GraphQLClient`), set `micronaut.http.services.<id>.exception-on-error-status` to `false`.
+* For a transport that you create with `HttpClient.create(url, configuration)` and pass to `httpClient(...)`, call `setExceptionOnErrorStatus(false)` on the configuration.
+
 == A typed request
 
 The request names the type of its data, so the response is decoded into it:

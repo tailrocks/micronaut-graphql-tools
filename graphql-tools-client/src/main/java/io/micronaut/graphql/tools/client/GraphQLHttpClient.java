@@ -261,6 +261,10 @@ public interface GraphQLHttpClient {
          * Sets an HTTP client whose lifecycle remains with the caller. It must not have a client context-path prefix, so requests
          * reach the exact endpoint URI.
          *
+         * <p>On the JDK transport with no Netty on the class path, switch {@code exceptionOnErrorStatus} off on its configuration. A
+         * transport that throws for an error status decodes a JSON body first, which Micronaut cannot do there for a body that is not
+         * a JSON object, and the call then never ends. The transport that the builder creates has it off.</p>
+         *
          * @param httpClient the borrowed HTTP client
          * @return this builder
          */
