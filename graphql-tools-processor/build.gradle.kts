@@ -119,9 +119,9 @@ tasks.register<Test>("corpusMutation") {
     if (!project.hasProperty("mutation.limit")) {
         systemProperty("mutation.limit", "0")
     }
-    // Every mutant takes about 0.7 s and the full run has about 4,700 of them (62 minutes on seed 89), more than the 55 minutes that the
-    // convention gives a test task. The canary job (drift-mutation) is longer than this by the setup and the report upload.
-    timeout.set(Duration.ofMinutes(90))
+    // The full run has about 4,700 mutants and takes about 90 minutes on a CI runner, more than the 55 minutes that the convention
+    // gives a test task. The canary job (drift-mutation) is longer than this by the setup and the report upload.
+    timeout.set(Duration.ofMinutes(120))
     outputs.upToDateWhen { false }
 }
 tasks.register<Test>("clientCorpusUpdate") {
@@ -228,6 +228,7 @@ tasks.register<Test>("corpusKotlin") {
     systemProperty("corpus.ksp.version", pluginPin("com.google.devtools.ksp"))
     systemProperty("corpus.kotlin.dir", layout.buildDirectory.dir("corpus-kotlin").get().asFile.absolutePath)
     providers.gradleProperty("corpus.kotlin.processor").orNull?.let { systemProperty("corpus.kotlin.processor", it) }
+    providers.gradleProperty("corpus.kotlin.budget-seconds").orNull?.let { systemProperty("corpus.kotlin.budget-seconds", it) }
     // -Pcorpus.kotlin.shard=<n>/<count>: one slice of the cases (the CI job `kotlin corpus` runs three); KotlinCorpusShard deals them
     providers.gradleProperty("corpus.kotlin.shard").orNull?.let { systemProperty("corpus.kotlin.shard", it) }
     outputs.upToDateWhen { false }
