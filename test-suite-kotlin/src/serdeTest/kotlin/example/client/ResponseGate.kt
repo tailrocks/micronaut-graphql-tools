@@ -30,18 +30,18 @@ import java.util.concurrent.CompletableFuture
 class ResponseGate {
 
     @Volatile
-    private var released = CompletableFuture.completedFuture<Void?>(null)
+    private var released = CompletableFuture.completedFuture(Unit)
 
     @RequestFilter
     fun waitForRelease(): Publisher<HttpResponse<*>> = Mono.fromFuture(released).then(Mono.empty())
 
     /** Keeps the requests that arrive from now on waiting, until [release]. */
     fun hold() {
-        released = CompletableFuture()
+        released = CompletableFuture<Unit>()
     }
 
     /** Lets the waiting requests, and the ones that follow, go on. */
     fun release() {
-        released.complete(null)
+        released.complete(Unit)
     }
 }
