@@ -1,1 +1,0 @@
-* Java 27 (#2037): a schema download over `maxResponseBytes` fails with the message that names the limit again, not with "Cannot reach the GraphQL endpoint".

@@ -4,11 +4,31 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 The 2.0 line, on `2.0.x`, builds on Micronaut 5. 2.0.0-RC1 is the first 2.x pre-release. <<from1to2,Migrating from 1.x to 2.x>> gives what to do for each change.
 
-Changes since 2.0.0-RC4.
+Changes since 2.0.0-RC5.
 
 === What this release changes
 
 include::{unreleased-notes}[]
+
+== 2.0.0-RC5
+
+The fifth release candidate of the 2.0 line, on Micronaut 5. It repairs two faults found since 2.0.0-RC4: in the GraphQL client on the JDK HTTP client without Netty, and in a message of a schema download on Java 27. The final `2.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* None after 2.0.0-RC4. The public API is unchanged.
+* The transport that `GraphQLHttpClient.builder()` creates now has `exceptionOnErrorStatus` off. The client reads the status of every answer itself, so what a call returns does not change.
+
+=== What this release changes
+
+* Java 27 (#2037): a schema download over `maxResponseBytes` fails with the message that names the limit again, not with "Cannot reach the GraphQL endpoint".
+* JDK transport without Netty (#2043): a client of `GraphQLHttpClient.builder()` reads an answer that is not 2xx again, with its status, headers and body. Since 2.0.0-RC4 such a call failed with `NoClassDefFoundError: io/netty/buffer/ByteBufInputStream` when no Netty was on the class path. The default transport of the builder now has `exceptionOnErrorStatus` off; switch it off on a transport with settings of your own, see <<clientWithoutNetty,A class path without Netty>>.
+* Docs: the README and the Quick Start name 2.0.0-RC4 (#2042).
+* Build and tests, with no change of the library: the response gate is compiled with Kotlin 2.5 (#2035), and the canary jobs run on Java 27 again, with time limits that fit them (#2036, #2038).
+
+=== Known limitations
+* The library needs the default context propagation of Micronaut, `micronaut.propagation=thread-local`. With `scoped-value`, asynchronous fields fail, or a request gets no answer.
+* Closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient` (verified on Micronaut 5.3.1): a JDK client that an application creates and passes to `Builder#httpClient(...)` is not shut down at `close()`.
 
 == 2.0.0-RC4
 
