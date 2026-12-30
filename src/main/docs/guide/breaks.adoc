@@ -83,6 +83,10 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
 
+== 2.0.0-RC5
+
+The changes from 1.x are in <<from1to2,Migrating from 1.x to 2.x>>. No breaking change of the public API follows 2.0.0-RC4. The transport that `GraphQLHttpClient.builder()` creates has `exceptionOnErrorStatus` off; the <<releaseHistory,Release History>> of 2.0.0-RC5 has the details.
+
 == 2.0.0-RC4
 
 The changes from 1.x are in <<from1to2,Migrating from 1.x to 2.x>>. The following changes of behavior or of dependencies follow 2.0.0-RC3 and can affect an application; the <<releaseHistory,Release History>> of 2.0.0-RC4 has the details.
