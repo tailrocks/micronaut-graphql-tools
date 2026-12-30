@@ -83,6 +83,10 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
 
+== 1.0.0-RC8
+
+No breaking change of the public API follows 1.0.0-RC7. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. The transport that `GraphQLHttpClient.builder()` creates has `exceptionOnErrorStatus` off; the <<releaseHistory,Release History>> of 1.0.0-RC8 has the details.
+
 == 1.0.0-RC7
 
 No public type or member is removed after 1.0.0-RC6. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. The following changes of behavior or of dependencies can affect an application; the <<releaseHistory,Release History>> of 1.0.0-RC7 has the details.
