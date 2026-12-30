@@ -1,1 +1,0 @@
-* A Kotlin property that names its own field with `@get:GraphQLField` is bound when `micronaut-graphql-tools-processor` compiled its class. In a Java or Groovy class, a method such as `isX()` or `getIOSVersion()` beside a property that names the same field stays a member of its own, and the start stops with `[multiple-methods-found]`.

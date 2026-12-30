@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {
+      "message": "Can't serialize a value: the value could not be written as the type of the field",
+      "extensions": { "classification": "DataFetchingException" }
+    }
+  ]
+}

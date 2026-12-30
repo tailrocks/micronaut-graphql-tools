@@ -23,6 +23,8 @@ import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationMetadataProvider;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.beans.BeanIntrospection;
+import io.micronaut.core.beans.BeanMethod;
 import io.micronaut.core.type.Executable;
 import io.micronaut.core.type.ReturnType;
 import io.micronaut.graphql.tools.binding.BindingCode;
@@ -112,8 +114,20 @@ public final class FieldFetchers {
                 s.fieldDecorators.apply(new FieldDescriptor(coordinates(mappingContext),
                         FieldExecutionPlanner.kind(verdict, subscriptionField), hasArguments(mappingContext), fieldExecutor,
                         executable.getAnnotationMetadata(),
-                        executable.getDeclaringType().getName() + " " + getExecutableMethodFullName(executable)), planned)
+                        executable.getDeclaringType().getName() + " " + getExecutableMethodFullName(executable),
+                        modelBinding(executable, sourceClass, mappingContext)), planned)
         );
+    }
+
+    // a method of the bound class, or a type resolver of an object type. A root resolver takes no source, so it has no bound class
+    @Nullable
+    private FieldDescriptor.ModelBinding modelBinding(Executable<Object, ?> executable, @Nullable Class<?> sourceClass,
+                                                      TypeMappingContext mappingContext) {
+        if (executable instanceof BeanMethod<?, ?> method) {
+            return new FieldDescriptor.ModelBinding(method.getDeclaringBean(), method);
+        }
+        BeanIntrospection<?> model = sourceClass == null ? null : s.objectTypeModels.get(mappingContext.getGraphQlObjectType());
+        return model == null ? null : new FieldDescriptor.ModelBinding(model, null);
     }
 
     static FieldCoordinates coordinates(TypeMappingContext mappingContext) {

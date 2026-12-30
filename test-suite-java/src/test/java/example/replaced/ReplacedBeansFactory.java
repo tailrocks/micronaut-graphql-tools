@@ -16,8 +16,14 @@
 package example.replaced;
 
 import graphql.ExecutionInput;
+import graphql.ExecutionResult;
 import graphql.ExecutionResultImpl;
 import graphql.GraphQL;
+import graphql.GraphQLError;
+import graphql.execution.instrumentation.Instrumentation;
+import graphql.execution.instrumentation.InstrumentationState;
+import graphql.execution.instrumentation.SimplePerformantInstrumentation;
+import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.execution.preparsed.PreparsedDocumentEntry;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
 import graphql.schema.GraphQLSchema;
@@ -33,6 +39,7 @@ import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,6 +52,7 @@ public class ReplacedBeansFactory {
     public static final String INVOCATION = "replaced-invocation";
     public static final String ENGINE = "replaced-engine";
     public static final String PRIMARY_ENGINE = "replaced-primary-engine";
+    public static final String RESULT = "replaced-result";
 
     /** How many times the mutation of the application's engine ran. */
     public static final AtomicInteger MUTATIONS = new AtomicInteger();
@@ -75,6 +83,24 @@ public class ReplacedBeansFactory {
                 .build());
     }
     // end::invocation[]
+
+    @Requires(env = RESULT)
+    @Bean
+    @Singleton
+    Instrumentation applicationResult() {
+        return new SimplePerformantInstrumentation() {
+            @Override
+            public CompletableFuture<ExecutionResult> instrumentExecutionResult(ExecutionResult result,
+                    InstrumentationExecutionParameters parameters, InstrumentationState state) {
+                return CompletableFuture.completedFuture(new ExecutionResultImpl(Map.of("owner", "application instrumentation"), List.of()) {
+                    @Override
+                    public List<GraphQLError> getErrors() {
+                        return null;
+                    }
+                });
+            }
+        };
+    }
 
     @Requires(env = {ENGINE, PRIMARY_ENGINE})
     @Bean

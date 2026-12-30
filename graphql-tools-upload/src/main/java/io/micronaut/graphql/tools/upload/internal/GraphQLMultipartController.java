@@ -47,6 +47,7 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -114,7 +115,7 @@ public final class GraphQLMultipartController {
                 throw new InvalidMultipartRequestException("The part '" + part.getName() + "' is sent more than once.");
             }
         }
-        GraphQLInvocationData data = reader.read(byName);
+        GraphQLInvocationData data = reader.read(byName, parts);
         MutableHttpResponse<String> response = HttpResponse.status(HttpStatus.OK);
         return Mono.from(resultHandler.handleExecutionResult(invocation.invoke(data, (HttpRequest) request, response)))
                 .map(executed -> {
@@ -129,14 +130,22 @@ public final class GraphQLMultipartController {
         return HttpResponse.<String>status(HttpStatus.BAD_REQUEST).contentType(type).header("Vary", "Accept").body(serializer.serialize(Map.of("errors", List.of(error))));
     }
 
+    /**
+     * Releases the parts that nothing has read. A file is discarded; a part that is no file has no {@code discard}, and is released by
+     * reading it, which fails without a second release for one that a resolver has read.
+     *
+     * @param parts the parts of the request, without {@code operations} and {@code map} once they are read
+     */
     private static void discard(List<CompletedPart> parts) {
         for (CompletedPart part : parts) {
-            if (part instanceof CompletedFileUpload file) {
-                try {
+            try {
+                if (part instanceof CompletedFileUpload file) {
                     file.discard();
-                } catch (RuntimeException e) {
-                    LOG.debug("The upload '{}' could not be discarded", file.getName(), e);
+                } else {
+                    part.getBytes();
                 }
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("The part '{}' could not be discarded", part.getName(), e);
             }
         }
     }

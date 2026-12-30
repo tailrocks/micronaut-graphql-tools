@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -100,6 +101,7 @@ public final class WebSocketTck {
             "publisher-error-unmapped",
             "publisher-error-mapped",
             "event-errors-customized",
+            "unwritable-values",
             "subscription-loader-caching-off",
             "fragments-counted-where-they-stand",
             "apollo-init-payload-reaches-interceptor",
@@ -145,11 +147,13 @@ public final class WebSocketTck {
 
     private static Map<String, Object> properties(String check) {
         Map<String, Object> properties = Tck.applicationProperties("websocket");
-        if (check.startsWith("empty-values-under-non-default")) {
-            properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
+        if ("unwritable-values".equals(check) || check.startsWith("empty-values-under-non-default")) {
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
+        }
+        if (check.startsWith("empty-values-under-non-default")) {
+            properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
         }
         if (check.endsWith("document-tokens-over-limit")) {
             properties.put("micronaut.graphql.tools.protection.max-tokens", 5);
@@ -245,6 +249,7 @@ public final class WebSocketTck {
                 case "publisher-error-unmapped" -> publisherErrorUnmapped(env);
                 case "publisher-error-mapped" -> publisherErrorMapped(env);
                 case "event-errors-customized" -> eventErrorsCustomized(env);
+                case "unwritable-values" -> unwritableValues(env);
                 case "apollo-init-payload-reaches-interceptor" -> apolloInitPayloadReachesInterceptor(env);
                 case "apollo-rejecting-interceptor-closes" -> apolloRejectingInterceptorCloses(env);
                 case "apollo-start-before-acknowledgement" -> apolloStartBeforeAcknowledgement(env);
@@ -1120,6 +1125,44 @@ public final class WebSocketTck {
         }
     }
 
+    // A value that the type of its field cannot write fails the field with an error that does not show the value, on every transport.
+    private static void unwritableValues(Env env) throws Exception {
+        expectWithoutValue("shade", env.post("{ shade }", Map.of()));
+        expectWithoutValue("shade", env.get("{ shade }"));
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            for (String field : List.of("shade", "shades")) {
+                socket.subscribe(field, ("shades".equals(field) ? "subscription" : "query") + " { " + field + " }");
+                Map<String, Object> next = socket.next();
+                expect("next", next.get("type"), next);
+                expectWithoutValue(field, next.get("payload"));
+                expect("complete", socket.next().get("type"), field);
+            }
+        }
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            for (String field : List.of("shade", "shades")) {
+                socket.start(field, ("shades".equals(field) ? "subscription" : "query") + " { " + field + " }");
+                // this protocol answers a result that has an error with an "error" message, which carries the whole result
+                Map<String, Object> error = socket.next();
+                expect("error", error.get("type"), error);
+                expectWithoutValue(field, error.get("payload"));
+                expect("complete", socket.next().get("type"), field);
+            }
+        }
+    }
+
+    private static void expectWithoutValue(String field, Object response) {
+        expect(false, String.valueOf(response).contains(SECRET), "the error shows the value: " + response);
+        Object errors = response instanceof Map<?, ?> map ? map.get("errors") : null;
+        if (!(errors instanceof List<?> list) || list.size() != 1 || !(list.get(0) instanceof Map<?, ?> error)) {
+            throw new AssertionError("expected one error: " + response);
+        }
+        expect("Can't serialize value (/" + field + ") : the value could not be written as the type of the field",
+                error.get("message"), response);
+        expect(List.of(field), error.get("path"), response);
+    }
+
     // The result of an event that has errors is a response of its own: the customizers of the final list see its errors.
     private static void eventErrorsCustomized(Env env) throws Exception {
         try (Socket socket = env.connect(Map.of())) {
@@ -1220,6 +1263,13 @@ public final class WebSocketTck {
             headers.forEach(request::header);
             String body = client.send(request.build(), HttpResponse.BodyHandlers.ofString()).body();
             return json.readValue(body, OBJECT);
+        }
+
+        /** @return the answer of {@code GET /graphql} to the query, as {@code application/json} */
+        Map<String, Object> get(String query) throws Exception {
+            URI uri = URI.create("http://" + authority + "/graphql?query=" + URLEncoder.encode(query, StandardCharsets.UTF_8));
+            HttpRequest request = HttpRequest.newBuilder(uri).header("Accept", "application/json").GET().build();
+            return json.readValue(client.send(request, HttpResponse.BodyHandlers.ofString()).body(), OBJECT);
         }
 
         private Socket open(Map<String, String> headers, String subprotocol, String uriPath) throws Exception {

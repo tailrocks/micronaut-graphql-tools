@@ -131,10 +131,11 @@ public record Diagnostic(Severity severity, String code, String message, String 
     public static final String UNENFORCED_INPUT_GUARD = "unenforced-input-guard";
 
     /**
-     * The code of a {@code directiveAnnotations} entry that maps a directive to a security annotation (Micronaut Security {@code Secured},
-     * or a Jakarta or javax {@code RolesAllowed}, {@code PermitAll} or {@code DenyAll}) where the schema applies the directive to an object
-     * type. The annotation goes on the generated class only, so the fields of the type are not guarded. A warning.
+     * No longer reported. A rule on the class of an object type guards every field of the type when the security module is installed.
+     *
+     * @deprecated the generator reports no diagnostic with this code
      */
+    @Deprecated
     public static final String UNENFORCED_TYPE_GUARD = "unenforced-type-guard";
 
     /** The code of an input type with more fields than the constructor of a record, a Kotlin data class or a Groovy class can take. An error. */

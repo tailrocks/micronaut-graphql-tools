@@ -49,7 +49,7 @@ final class CountCoercing<T> extends WireCoercing<T, Long> {
     @Override
     protected Long write(Object value) {
         if (!type.isInstance(value)) {
-            throw new IllegalArgumentException("cannot write " + describe(value) + ", expected a value to write as " + expected);
+            throw new IllegalArgumentException("cannot write " + describeOutput(value) + ", expected a value to write as " + expected);
         }
         return writer.applyAsLong(type.cast(value));
     }

@@ -1,0 +1,69 @@
+extend type Query {
+  bean: Bean
+  classed: Classed
+  dataModel: DataModel
+  tagged: TypeRuleTagged
+  named: Named
+  modelThenMember: ModelThenMember
+  memberThenModel: MemberThenModel
+  free: Free
+  same: SameContract
+  inherited: InheritingContract
+}
+
+type Bean {
+  prop: String
+  propOwn: String
+  propEmpty: String
+  propAnon: String
+  method: String
+  methodOwn: String
+  methodEmpty: String
+  methodAnon: String
+  resolved: String
+  resolvedOwn: String
+}
+
+type Classed {
+  prop: String
+  method: String
+  resolved: String
+  resolvedOwn: String
+}
+
+type DataModel {
+  id: String
+  own: String
+}
+
+interface Named {
+  label: String
+}
+
+type TypeRuleTagged implements Named {
+  label: String
+}
+
+type ModelThenMember {
+  prop: String
+}
+
+type MemberThenModel {
+  prop: String
+}
+
+type Free {
+  prop: String
+  method: String
+}
+
+type SameContract {
+  prop: String
+  method: String
+}
+
+type InheritingContract {
+  prop: String
+  method: String
+  other: String
+}

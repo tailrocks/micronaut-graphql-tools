@@ -48,12 +48,13 @@ final class MultipartRequestReader {
     }
 
     /**
-     * @param parts the parts of the request, by name
+     * @param parts    the parts of the request, by name
+     * @param received the parts that are still to release; a part that is read here releases itself and is removed
      * @return the operation, with the files in its variables
      * @throws InvalidMultipartRequestException when the request does not follow the specification
      */
-    GraphQLInvocationData read(Map<String, CompletedPart> parts) {
-        Object operations = json(part(parts, OPERATIONS), OPERATIONS);
+    GraphQLInvocationData read(Map<String, CompletedPart> parts, List<CompletedPart> received) {
+        Object operations = json(part(parts, OPERATIONS), OPERATIONS, received);
         if (operations instanceof List) {
             throw new InvalidMultipartRequestException("The 'operations' part is an array: a batch of operations is not supported, "
                     + "send one operation.");
@@ -61,7 +62,7 @@ final class MultipartRequestReader {
         if (!(operations instanceof Map<?, ?> operation)) {
             throw new InvalidMultipartRequestException("The 'operations' part must be a JSON object with a 'query'.");
         }
-        Object map = json(part(parts, MAP), MAP);
+        Object map = json(part(parts, MAP), MAP, received);
         if (!(map instanceof Map<?, ?> files)) {
             throw new InvalidMultipartRequestException("The 'map' part must be a JSON object: a part name for each file, with the "
                     + "list of paths that the file goes to.");
@@ -96,9 +97,11 @@ final class MultipartRequestReader {
         return part;
     }
 
-    private Object json(CompletedPart part, String name) {
+    private Object json(CompletedPart part, String name, List<CompletedPart> received) {
         try {
-            return jsonMapper.readValue(part.getBytes(), Object.class);
+            byte[] bytes = part.getBytes();
+            received.remove(part);
+            return jsonMapper.readValue(bytes, Object.class);
         } catch (IOException | RuntimeException e) {
             throw new InvalidMultipartRequestException("The '" + name + "' part is not valid JSON.");
         }

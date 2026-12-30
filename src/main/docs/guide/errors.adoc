@@ -25,6 +25,31 @@ The message of the exception, and the class name, stay in the server log (see <<
 
 The same rules apply to every transport, and the exception handler runs only when a field fails: a successful response runs none of this code.
 
+[[unwritableValues]]
+== Values that a field cannot write
+
+A field can also fail after its resolver returned: the type of the field cannot write the value, such as a Java constant that the schema enum has no value for, or a value that a scalar refuses. graphql-java words such an error with the value, or its `toString()`, in the message. The library gives it a message of its own, which has neither the value nor a class name. For an enum, and for a scalar that refuses with a `CoercingSerializeException`, only the field fails, and the message has its path:
+
+[source,json]
+----
+{
+  "message": "Can't serialize value (/stock) : the value could not be written as the type of the field",
+  "path": ["stock"],
+  "extensions": { "classification": "DataFetchingException" }
+}
+----
+
+* The error is still a `graphql.SerializationError`, with the path, the locations and the error type that it had. The extensions that the scalar set on its `CoercingSerializeException` are left out.
+
+graphql-java makes a field error of no other exception of a scalar that writes. A `serialize` that throws another coercion exception, such as a `CoercingParseValueException`, or an `AbortExecutionException`, ends the whole operation: the response has no data and one error, `Can't serialize a value: the value could not be written as the type of the field`, without a path. An input value that a scalar refuses keeps its message, because the client sent that value: the library tells the two apart by where the exception was thrown. A coercion exception without a stack trace counts as one of an output, and so does one that an `Instrumentation` of the application throws, also when it is about an input.
+
+The library does not always recognise an error that the application builds itself: an exception of its own that implements `GraphQLError`, or an `AbortExecutionException`, gets the message above only when its stack trace shows that graphql-java was writing the value. Without a stack trace, created in a resolver or in another thread, or carried in the list of an `AbortExecutionException`, it counts as a message that the application wrote for the client, and is sent as it is.
+
+* The number of the fields and the first path are logged at ERROR, one line for a result, and each path with its original message, which can hold the value, at DEBUG only, both by `io.micronaut.graphql.tools.internal.error.OutputErrors`. `errors.details` does not change the errors.
+* A <<errorsCustomizer,`GraphQLErrorsCustomizer`>> bean that needs more gets it from the exception: the cause of `getException()` of a `SerializationError`, or of the `GraphqlErrorException` of a failed operation, is the exception of the scalar or the enum, with its message and its extensions.
+* It holds for every result of the library's invocation, and for every event of a subscription: over HTTP, over both WebSocket protocols, in the `GraphQLTester` of the testing module, and with a `GraphQL` bean of the application. An application that provides its own `GraphQLInvocation`, or calls `GraphQL.execute` itself, gets the error of graphql-java; an invocation that delegates to the library's is covered. Code that runs inside graphql-java, such as an `Instrumentation` or the <<observability,request observers>>, sees the original error.
+* An error that a resolver puts into its `DataFetcherResult` is sent as the resolver wrote it, with one exception: a `graphql.SerializationError` that a resolver builds itself cannot be told apart from one of graphql-java, so it gets the library's message as well. A subclass of it stays as it is.
+
 [[exceptionMappers]]
 == Exception mappers
 

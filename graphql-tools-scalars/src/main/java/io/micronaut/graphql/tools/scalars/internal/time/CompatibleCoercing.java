@@ -58,7 +58,7 @@ final class CompatibleCoercing<T> extends WireCoercing<T, String> {
     protected String write(Object value) {
         T typed = typed(value);
         if (typed == null) {
-            throw invalid(value);
+            throw new IllegalArgumentException("cannot write " + describeOutput(value) + ", expected a value to write as " + expected);
         }
         return writer.apply(typed);
     }

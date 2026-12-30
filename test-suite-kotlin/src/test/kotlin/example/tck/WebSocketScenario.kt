@@ -21,6 +21,8 @@ import graphql.execution.DataFetcherResult
 import graphql.language.SourceLocation
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
+import io.micronaut.graphql.tools.annotation.GraphQLIgnore
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLSchemaCoordinate
 import io.micronaut.graphql.tools.annotation.GraphQLType
@@ -104,6 +106,19 @@ class EchoLoader(private val counters: CancelledStreams) : BatchLoader<Int, Stri
     }
 }
 
+/** The schema has no value for `UNLISTED`, so a field cannot write it; its text must not reach a client. */
+@Introspected
+enum class Shade {
+    LIGHT,
+    DARK,
+
+    @GraphQLIgnore
+    UNLISTED,
+    ;
+
+    override fun toString(): String = "secret internal detail"
+}
+
 class TickFailure : RuntimeException("secret internal detail")
 
 @Singleton
@@ -161,6 +176,8 @@ class WebSocketQueries(private val cancelled: CancelledStreams) {
     fun cancelledOperations(): List<String> = cancelled.operations.toList()
 
     fun echoLoaderKeys(): Int = cancelled.echoKeys.get()
+
+    fun shade(): Shade = Shade.UNLISTED
 }
 
 @Singleton
@@ -193,6 +210,8 @@ class WebSocketSubscriptions(private val cancelled: CancelledStreams) {
     fun failingMapped(): Flux<Tick> = Flux.error<Tick>(TickFailure())
 
     fun brokenEvent(): Flux<Tick> = Flux.just(Tick(1, true))
+
+    fun shades(): Publisher<Shade> = Flux.just(Shade.UNLISTED)
 
     fun tickNumbers(): Publisher<Int> = Flux.just(1, 2, 3)
 

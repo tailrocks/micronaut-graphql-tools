@@ -24,13 +24,15 @@ import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.beans.BeanIntrospection
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.security.GraphQLSecurity
 import io.micronaut.security.annotation.Secured
+import io.micronaut.security.authentication.Authentication
 import jakarta.inject.Singleton
 import spock.lang.Shared
 import spock.lang.Specification
 
-// A guard directive on an object type guards the generated class only (#1218): an anonymous request still reaches the fields of the type, over
-// the Groovy models of this suite. The warning unenforced-type-guard says so at generation time; this spec pins the behavior until the decision changes.
+// A guard directive on an object type annotates the generated class only (#1218), and the rule on the class guards every field of the type, over
+// the Groovy models of this suite.
 class TypeGuardSpec extends Specification {
 
     @Shared ApplicationContext context
@@ -60,9 +62,19 @@ class TypeGuardSpec extends Specification {
         introspection.beanProperties.every { it.annotationMetadata.stringValues(Secured).length == 0 }
     }
 
-    def 'an anonymous request still reaches the fields of the guarded type'() {
+    def 'an anonymous request for a field of the guarded type is denied'() {
         when:
         def result = graphQL.execute(ExecutionInput.newExecutionInput('{ typed { id secret } }').build())
+
+        then:
+        result.errors*.extensions*.code == ['UNAUTHENTICATED', 'UNAUTHENTICATED']
+    }
+
+    def 'a caller with the role reads the fields of the guarded type'() {
+        when:
+        def result = graphQL.execute(ExecutionInput.newExecutionInput('{ typed { id secret } }')
+                .graphQLContext([(GraphQLSecurity.AUTHENTICATION_KEY): Authentication.build('root', ['ADMIN'])])
+                .build())
 
         then:
         result.errors.isEmpty()

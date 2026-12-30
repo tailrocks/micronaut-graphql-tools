@@ -20,6 +20,8 @@ import graphql.schema.FieldCoordinates
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Order
 import io.micronaut.graphql.tools.AbstractSpec
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.annotation.GraphQLField
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLType
 import io.micronaut.graphql.tools.internal.execution.AsyncBoundaryDataFetcher
@@ -59,6 +61,8 @@ type Query {
 
 type Box {
   label: String
+  upper: String
+  size: Int
 }
 """
 
@@ -87,7 +91,7 @@ type Box {
         getGraphQLBean()
 
         expect:
-        EVERYTHING_OFFERS.collect { it.coordinates().toString() }.toSet() == ['Query.echo', 'Query.plain', 'Query.hopped', 'Query.box', 'Box.label'].toSet()
+        EVERYTHING_OFFERS.collect { it.coordinates().toString() }.toSet() == ['Query.echo', 'Query.plain', 'Query.hopped', 'Query.box', 'Box.label', 'Box.upper', 'Box.size'].toSet()
         EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'label' }.kind() == FieldExecutionKind.TRIVIAL
         EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'plain' }.kind() == FieldExecutionKind.SYNCHRONOUS
         !EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'plain' }.hasArguments()
@@ -95,6 +99,22 @@ type Box {
         EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'echo' }.annotationMetadata() != null
         EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'plain' }.resolver().endsWith(' plain()')
         EVERYTHING_OFFERS.find { it.coordinates().fieldName == 'label' }.resolver().endsWith(' getLabel()')
+    }
+
+    void "the descriptor carries the bound class of the field, apart from the metadata of the member"() {
+        given:
+        startContext(SCHEMA, SPEC_NAME, EXECUTORS)
+        getGraphQLBean()
+        def offer = { String name -> EVERYTHING_OFFERS.find { it.coordinates().fieldName == name } }
+
+        expect:
+        ['label', 'upper', 'size'].every { offer(it).model().introspection().beanType == Box }
+        offer('label').model().member().name == 'label'
+        offer('upper').model().member().name == 'upper'
+        offer('size').model().member() == null
+        ['echo', 'plain', 'box', 'hopped'].every { offer(it).model() == null }
+        offer('label').model().introspection().annotationMetadata.hasAnnotation(Deprecated)
+        !offer('label').annotationMetadata().hasAnnotation(Deprecated)
     }
 
     void "the descriptor carries the execution kind and the field executor"() {
@@ -147,7 +167,7 @@ type Box {
         5.times { executeQuery('{ echo(text: "a") plain box { label } }') }
 
         then:
-        atStartup == 7
+        atStartup == 9
         DECISIONS.get() == atStartup
     }
 
@@ -203,9 +223,24 @@ type Box {
     }
 
     @GraphQLType
+    @Deprecated
     static class Box {
         String getLabel() {
             'label'
+        }
+
+        @GraphQLField
+        String upper() {
+            'UPPER'
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Singleton
+    @GraphQLTypeResolver(Box)
+    static class BoxFields {
+        Integer size(Box source) {
+            source.label.length()
         }
     }
 

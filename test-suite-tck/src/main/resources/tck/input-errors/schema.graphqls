@@ -1,6 +1,8 @@
 # Extends the Query (and Mutation) of the example schema that every suite serves; the types below must not clash with its names.
 scalar Ticket
 scalar Blob
+# refuses every value, on input and on output, with a CoercingParseValueException
+scalar Docket
 
 input Basket {
   lines: [BasketLine!]!
@@ -22,4 +24,6 @@ extend type Query {
   blob(data: Blob!): String
   basket(basket: Basket!): String
   guarded(guarded: Guarded!): String
+  docket: Docket
+  docketed(at: Docket!): String
 }
