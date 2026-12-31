@@ -749,10 +749,10 @@ public final class WebSocketTck {
             socket.init(TOKEN);
             for (String id : List.of("1", "2")) {
                 socket.subscribe(id, "subscription { endless { number } }");
-                expect("next", socket.next().get("type"), "the first event of " + id);
+                expect("next", answerFor(socket, id).get("type"), "the first event of " + id);
             }
             socket.subscribe("3", "{ __typename }");
-            Map<String, Object> error = socket.next();
+            Map<String, Object> error = answerFor(socket, "3");
             expect("error", error.get("type"), error);
             expect("3", error.get("id"), error);
             expect("This connection already runs 2 operations, the most it may.", firstError(error).get("message"), error);
@@ -760,11 +760,7 @@ public final class WebSocketTck {
             socket.send(Map.of("id", "1", "type", "complete"));
             awaitCancelled(env, 1);
             socket.subscribe("3", "{ __typename }");
-            // an event of the stream that still runs may come first
-            Map<String, Object> next = socket.next();
-            while ("2".equals(next.get("id"))) {
-                next = socket.next();
-            }
+            Map<String, Object> next = answerFor(socket, "3");
             expect("next", next.get("type"), next);
             expect("Query", path(next, "payload", "data", "__typename"), next);
         }
@@ -775,18 +771,23 @@ public final class WebSocketTck {
             socket.init(TOKEN);
             for (String id : List.of("1", "2")) {
                 socket.start(id, "subscription { endless { number } }");
-                expect("data", socket.next().get("type"), "the first event of " + id);
+                expect("data", answerFor(socket, id).get("type"), "the first event of " + id);
             }
             socket.start("3", "{ __typename }");
-            Map<String, Object> error = socket.next();
-            // an event of a stream that runs may come first
-            while (!"3".equals(error.get("id"))) {
-                error = socket.next();
-            }
+            Map<String, Object> error = answerFor(socket, "3");
             expect("error", error.get("type"), error);
             expect(true, error.toString().contains("This connection already runs 2 operations, the most it may.")
                     && error.toString().contains("TOO_MANY_OPERATIONS"), error);
         }
+    }
+
+    // The next message of one operation: the events of the streams that run come between.
+    private static Map<String, Object> answerFor(Socket socket, String id) throws Exception {
+        Map<String, Object> message = socket.next();
+        while (!id.equals(message.get("id"))) {
+            message = socket.next();
+        }
+        return message;
     }
 
     // A client that never reads is closed: its stream is cancelled, and no later message of it is handled meanwhile.
