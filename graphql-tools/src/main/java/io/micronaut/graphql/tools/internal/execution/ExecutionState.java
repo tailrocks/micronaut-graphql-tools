@@ -397,7 +397,9 @@ public final class ExecutionState implements GraphQLExecutionRequest {
         this.customizing = waiting;
     }
 
-    /** Whether the execution has an input of its own yet: none, or only the one that the customizer was asked about. */
+    /**
+     * @return whether the execution has no input of its own yet: none, or only the one that the customizer was asked about
+     */
     boolean lacksExecutionInput() {
         return executionInput == null || customizing;
     }
