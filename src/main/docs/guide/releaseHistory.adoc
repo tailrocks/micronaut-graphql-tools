@@ -4,11 +4,29 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 The 2.0 line, on `2.0.x`, builds on Micronaut 5. 2.0.0-RC1 is the first 2.x pre-release. <<from1to2,Migrating from 1.x to 2.x>> gives what to do for each change.
 
-Changes since 2.0.0-RC5.
+Changes since 2.0.0-RC6.
 
 === What this release changes
 
 include::{unreleased-notes}[]
+
+== 2.0.0-RC6
+
+The sixth release candidate of the 2.0 line, on Micronaut 5. It gives a WebSocket connection, of either protocol, limits with a default each: `micronaut.graphql.tools.graphql-ws.max-operations` (`100` running operations), `graphql-ws.max-unsent-characters` (`4194304` characters that the client has not read) and `graphql-ws.unsent-timeout` (`30s`). The final `2.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).
+
+=== Breaking changes
+
+* A WebSocket connection now runs at most 100 operations at once: one beyond it is answered with an `error` message and the code `TOO_MANY_OPERATIONS`. Set `micronaut.graphql.tools.graphql-ws.max-operations` to raise the limit, or to `0` for none.
+* A WebSocket client that does not read its answers is closed with `1008`. Set `micronaut.graphql.tools.graphql-ws.max-unsent-characters` to raise the bound, or to `0` for none.
+
+=== What this release changes
+
+* A WebSocket connection is bounded (#2051). By default it runs at most 100 operations at once, on both protocols (`graphql-ws.max-operations` was off, and the Apollo protocol had no limit), and above 4194304 unwritten characters of answers (`graphql-ws.max-unsent-characters`) the server stops reading from it and closes it with `1008` after `graphql-ws.unsent-timeout` of `30s`, or at once above four times that bound; `0` turns a limit off. The handlers no longer log the operation id or message type that a client sent, and log a failure by its class only.
+* An operation that a WebSocket client stops counts against `graphql-ws.max-operations` while graphql-java still runs it: a synchronous resolver that already started holds its place. The work behind an asynchronous result (a future, a publisher, a coroutine, an `@ExecuteOn` method) is not counted then.
+
+=== Known limitations
+* The library needs the default context propagation of Micronaut, `micronaut.propagation=thread-local`. With `scoped-value`, asynchronous fields fail, or a request gets no answer.
+* Closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient` (verified on Micronaut 5.3.1): a JDK client that an application creates and passes to `Builder#httpClient(...)` is not shut down at `close()`.
 
 == 2.0.0-RC5
 

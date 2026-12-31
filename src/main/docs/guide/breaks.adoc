@@ -83,6 +83,10 @@ Released as 1.0.0-M7. The changes below follow the previous tagged milestone, 1.
 
 Not numbered: the canonical constructor of the code generator `Options` has new components, so code that builds `Options` with the positional constructor of 1.0.0-M6 no longer compiles. Use `Options.builder()`. See the migration page, entries for 1.0.0-M7.
 
+== 2.0.0-RC6
+
+The changes from 1.x are in <<from1to2,Migrating from 1.x to 2.x>>. No public type or member is removed after 2.0.0-RC5. A WebSocket connection now runs at most 100 operations at once and is closed when its client does not read the answers, so an application whose clients do more sets `micronaut.graphql.tools.graphql-ws.max-operations` or `max-unsent-characters`; the <<releaseHistory,Release History>> of 2.0.0-RC6 has the details.
+
 == 2.0.0-RC5
 
 The changes from 1.x are in <<from1to2,Migrating from 1.x to 2.x>>. No breaking change of the public API follows 2.0.0-RC4. The transport that `GraphQLHttpClient.builder()` creates has `exceptionOnErrorStatus` off; the <<releaseHistory,Release History>> of 2.0.0-RC5 has the details.
