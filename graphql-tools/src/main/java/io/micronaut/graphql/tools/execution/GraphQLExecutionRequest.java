@@ -20,7 +20,6 @@ import graphql.GraphQLContext;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.propagation.PropagatedContextElement;
-import io.micronaut.graphql.tools.internal.execution.ExecutionState;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import org.jspecify.annotations.Nullable;
@@ -43,7 +42,7 @@ public interface GraphQLExecutionRequest {
      * @return the execution, or empty when the context is not one of the library's invocation
      */
     static Optional<GraphQLExecutionRequest> of(GraphQLContext context) {
-        return Optional.ofNullable(ExecutionState.of(context));
+        return Optional.ofNullable(context.get(GraphQLExecutionRequest.class));
     }
 
     /**
