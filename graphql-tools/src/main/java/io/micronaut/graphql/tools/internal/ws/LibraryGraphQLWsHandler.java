@@ -49,6 +49,7 @@ import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
 import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+import java.util.concurrent.CompletableFuture;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,6 +67,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import reactor.util.context.Context;
 
 /**
  * The library's {@code graphql-transport-ws} handler. It replaces the one of {@code micronaut-graphql}, which on core
@@ -246,7 +248,13 @@ public class LibraryGraphQLWsHandler {
         }
         AtomicBoolean failed = new AtomicBoolean();
         AtomicReference<Throwable> endedBy = new AtomicReference<>();
+        CompletableFuture<Void> ended = new CompletableFuture<>();
+        if (invocation instanceof LibraryGraphQLInvocation) {
+            // an operation that is stopped while a resolver runs counts against the limit until the resolver returns
+            state.runsUntil(handle, ended);
+        }
         Mono<Void> operation = Flux.from(execute(data, state))
+                .contextWrite(Context.of(LibraryGraphQLInvocation.ENDS, ended))
                 .flatMap(result -> result.getData() instanceof Publisher<?> events ? customizeEvents(asResults(events, endedBy)) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
                 .then(Mono.defer(() -> failed.get() ? Mono.empty() : endOf(endedBy, () -> finish(state, id, handle, () -> send(session, Map.of("id", id, "type", "complete"))))));

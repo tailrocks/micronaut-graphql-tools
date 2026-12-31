@@ -193,6 +193,12 @@ public final class WebSocketScenario {
             this.cancelled = cancelled;
         }
 
+        public boolean held() throws InterruptedException {
+            cancelled.operations.add("held");
+            TimeUnit.SECONDS.sleep(5);
+            return true;
+        }
+
         public boolean onEventLoop() throws InterruptedException {
             TimeUnit.MILLISECONDS.sleep(50);
             return Thread.currentThread() instanceof NonBlocking;

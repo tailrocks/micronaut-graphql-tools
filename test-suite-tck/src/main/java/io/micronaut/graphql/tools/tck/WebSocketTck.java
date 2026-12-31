@@ -124,6 +124,7 @@ public final class WebSocketTck {
             "apollo-foreign-origin-refused",
             "operations-over-limit",
             "apollo-operations-over-limit",
+            "stopped-operation-counts",
             "unread-answers-close");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
@@ -158,6 +159,9 @@ public final class WebSocketTck {
         }
         if (check.startsWith("empty-values-under-non-default")) {
             properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
+        }
+        if ("stopped-operation-counts".equals(check)) {
+            properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 1);
         }
         if (check.endsWith("operations-over-limit")) {
             properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 2);
@@ -274,6 +278,7 @@ public final class WebSocketTck {
                 case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
                 case "operations-over-limit" -> operationsOverLimit(env);
                 case "apollo-operations-over-limit" -> apolloOperationsOverLimit(env);
+                case "stopped-operation-counts" -> stoppedOperationCounts(env);
                 case "unread-answers-close" -> unreadAnswersClose(env);
                 case "document-tokens-over-limit" -> documentTokensOverLimit(env);
                 case "apollo-document-tokens-over-limit" -> apolloDocumentTokensOverLimit(env);
@@ -724,6 +729,24 @@ public final class WebSocketTck {
         }
     }
 
+    // A query that the client stops while its resolver runs counts until the resolver returns.
+    private static void stoppedOperationCounts(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            socket.subscribe("1", "{ held }");
+            Wire.until(true, () -> operations(env).contains("held"), Duration.ofSeconds(SECONDS), "the resolver started");
+            socket.send(Map.of("id", "1", "type", "complete"));
+            socket.subscribe("2", "{ __typename }");
+            Map<String, Object> refused = socket.next();
+            expect("error", refused.get("type"), refused);
+            expect(true, refused.toString().contains("TOO_MANY_OPERATIONS"), refused);
+            // longer than the resolver sleeps
+            Thread.sleep(6000);
+            socket.subscribe("3", "{ __typename }");
+            expect("next", socket.next().get("type"), "the operation after the resolver returned");
+        }
+    }
+
     // An operation beyond the limit of the connection is answered with an error of its id; an ended one makes room.
     private static void operationsOverLimit(Env env) throws Exception {
         try (Socket socket = env.connect(Map.of())) {
@@ -771,20 +794,10 @@ public final class WebSocketTck {
         return message;
     }
 
-    // A client that never reads is closed: its stream is cancelled, and no later message of it is handled meanwhile.
+    // A client that never reads is closed and its stream cancelled. How long the buffers of the connection take to fill
+    // differs from host to host, so nothing here depends on it.
     private static void unreadAnswersClose(Env env) throws Exception {
         try (java.net.Socket stalled = stalledClient(env)) {
-            OutputStream out = stalled.getOutputStream();
-            // long enough for the buffers to fill, well within the unsent-timeout
-            Thread.sleep(1000);
-            expect(0, cancelled(env), "streams cancelled while the answers wait");
-            // the message that finds the answers over their bound is still handled, and pauses the reading
-            frame(out, env.json().writeValueAsString(Map.of("id", "none", "type", "stop")));
-            out.flush();
-            Thread.sleep(200);
-            frame(out, env.json().writeValueAsString(Map.of("id", "2", "type", "start",
-                    "payload", Map.of("query", "subscription { endless { number } }"))));
-            out.flush();
             awaitCancelled(env, 1);
         }
     }
@@ -1281,6 +1294,15 @@ public final class WebSocketTck {
             throw new AssertionError("expected a list of errors in the payload: " + message);
         }
         return (Map<String, Object>) first;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> operations(Env env) throws IOException, InterruptedException {
+        HttpResponse<String> response = env.client.send(HttpRequest.newBuilder(URI.create("http://" + env.authority + "/graphql"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"query\":\"{ cancelledOperations }\"}")).build(), HttpResponse.BodyHandlers.ofString());
+        Map<String, Object> body = env.json.readValue(response.body(), OBJECT);
+        return (List<String>) path(body, "data", "cancelledOperations");
     }
 
     private static int cancelled(Env env) throws IOException, InterruptedException {

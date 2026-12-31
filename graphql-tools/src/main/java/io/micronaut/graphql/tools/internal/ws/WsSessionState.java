@@ -63,6 +63,10 @@ final class WsSessionState {
 
     private final HttpRequest<?> upgradeRequest;
     private final AtomicBoolean initReceived = new AtomicBoolean();
+    /** Of each operation in {@link #operations}, what completes once nothing of it runs any more. */
+    private final ConcurrentHashMap<Disposable, CompletableFuture<Void>> ends = new ConcurrentHashMap<>();
+    /** The operations that have left {@link #operations} and still run: they count against the limit. */
+    private final AtomicInteger leftRunning = new AtomicInteger();
     private final ConcurrentHashMap<String, Disposable> operations = new ConcurrentHashMap<>();
     private volatile boolean acknowledged;
     private volatile boolean closed;
@@ -220,7 +224,7 @@ final class WsSessionState {
      */
     boolean full(String id) {
         int most = limits.getMaxOperations();
-        return most > 0 && operations.size() >= most && !operations.containsKey(id);
+        return most > 0 && operations.size() + leftRunning.get() >= most && !operations.containsKey(id);
     }
 
     HttpRequest<?> upgradeRequest() {
@@ -352,7 +356,28 @@ final class WsSessionState {
      * @param handle the handle that was registered
      */
     void finished(String id, Disposable handle) {
-        operations.remove(id, handle);
+        if (operations.remove(id, handle)) {
+            left(handle);
+        }
+    }
+
+    /**
+     * Says when the execution of an operation really ends, which can be after the client stopped it or after its answer: a
+     * resolver that runs is not interrupted.
+     *
+     * @param handle the handle of the operation
+     * @param ended  completes once nothing of the execution runs
+     */
+    void runsUntil(Disposable handle, CompletableFuture<Void> ended) {
+        ends.put(handle, ended);
+    }
+
+    private void left(Disposable handle) {
+        CompletableFuture<Void> ended = ends.remove(handle);
+        if (ended != null && !ended.isDone()) {
+            leftRunning.incrementAndGet();
+            ended.whenComplete((done, failure) -> leftRunning.decrementAndGet());
+        }
     }
 
     /**
@@ -365,6 +390,7 @@ final class WsSessionState {
         Disposable handle = operations.remove(id);
         if (handle != null) {
             handle.dispose();
+            left(handle);
             return true;
         }
         return false;
