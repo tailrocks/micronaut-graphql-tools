@@ -15,7 +15,10 @@
  */
 package io.micronaut.graphql.tools.internal.ws
 
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.http.HttpRequest
+import io.micronaut.scheduling.TaskScheduler
+import io.micronaut.websocket.WebSocketSession
 import spock.lang.Specification
 
 import java.time.Duration
@@ -30,7 +33,8 @@ class WsSessionStateSpec extends Specification {
     private static final long MS = Duration.ofMillis(1).toNanos()
     private static final long TIMEOUT = 100 * MS
 
-    WsSessionState state = new WsSessionState(Mock(HttpRequest))
+    WsSessionState state = new WsSessionState(Mock(HttpRequest), Mock(WebSocketSession), Mock(TaskScheduler),
+            new GraphQLToolsConfiguration.WsConfiguration())
 
     def "the first tick records its ping and the connection is dead only a timeout after it"() {
         expect:

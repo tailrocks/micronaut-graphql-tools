@@ -116,11 +116,13 @@ final class WsSessionState {
         if (state == null || state.limits.getMaxUnsentCharacters() == 0) {
             return Mono.from(session.send(text)).then();
         }
+        // asked for now, so that a session that throws does it to the caller; nothing is sent before the subscription
+        Publisher<String> sending = session.send(text);
         return Mono.defer(() -> {
             state.queued(text.length());
             CompletableFuture<Void> written;
             try {
-                written = Mono.from(session.send(text)).then().toFuture();
+                written = Mono.from(sending).then().toFuture();
             } catch (RuntimeException e) {
                 state.written(text.length());
                 return Mono.error(e);
