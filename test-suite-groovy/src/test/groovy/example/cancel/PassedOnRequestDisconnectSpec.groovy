@@ -112,7 +112,7 @@ class PassedOnRequestDisconnectSpec extends Specification {
         context?.close()
 
         where:
-        kind << ['unchanged', 'mutated', 'wrapped']
+        kind << ['unchanged', 'mutated', 'replaced-body'] + WRAPPED
     }
 
     void "what a client gets behind a filter that passes on a wrapper of the request"() {
