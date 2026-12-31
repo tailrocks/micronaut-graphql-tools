@@ -195,7 +195,8 @@ public final class WebSocketScenario {
         }
 
         public boolean held() throws InterruptedException {
-            TimeUnit.SECONDS.sleep(2);
+            cancelled.operations.add("held");
+            TimeUnit.SECONDS.sleep(5);
             return true;
         }
 

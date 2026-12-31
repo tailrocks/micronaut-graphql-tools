@@ -147,7 +147,8 @@ class Tick(val number: Int, val sourceNonBlocking: Boolean)
 class WebSocketQueries(private val cancelled: CancelledStreams) {
 
     fun held(): Boolean {
-        TimeUnit.SECONDS.sleep(2)
+        cancelled.operations.add("held")
+        TimeUnit.SECONDS.sleep(5)
         return true
     }
 

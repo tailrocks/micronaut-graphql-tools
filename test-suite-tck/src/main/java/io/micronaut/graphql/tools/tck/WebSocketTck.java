@@ -753,14 +753,14 @@ public final class WebSocketTck {
         try (Socket socket = env.connect(Map.of())) {
             socket.init(TOKEN);
             socket.subscribe("1", "{ held }");
-            // long enough for the resolver to have started, well within the time it sleeps
-            Thread.sleep(500);
+            Wire.until(true, () -> operations(env).contains("held"), Duration.ofSeconds(SECONDS), "the resolver started");
             socket.send(Map.of("id", "1", "type", "complete"));
             socket.subscribe("2", "{ __typename }");
             Map<String, Object> refused = socket.next();
             expect("error", refused.get("type"), refused);
             expect(true, refused.toString().contains("TOO_MANY_OPERATIONS"), refused);
-            Thread.sleep(3000);
+            // longer than the resolver sleeps
+            Thread.sleep(6000);
             socket.subscribe("3", "{ __typename }");
             expect("next", socket.next().get("type"), "the operation after the resolver returned");
         }
@@ -1424,6 +1424,15 @@ public final class WebSocketTck {
             throw new AssertionError("expected a list of errors in the payload: " + message);
         }
         return (Map<String, Object>) first;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> operations(Env env) throws IOException, InterruptedException {
+        HttpResponse<String> response = env.client.send(HttpRequest.newBuilder(URI.create("http://" + env.authority + "/graphql"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"query\":\"{ cancelledOperations }\"}")).build(), HttpResponse.BodyHandlers.ofString());
+        Map<String, Object> body = env.json.readValue(response.body(), OBJECT);
+        return (List<String>) path(body, "data", "cancelledOperations");
     }
 
     private static int cancelled(Env env) throws IOException, InterruptedException {
