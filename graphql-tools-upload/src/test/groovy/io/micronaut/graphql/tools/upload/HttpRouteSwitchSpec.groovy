@@ -24,6 +24,8 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.internal.http.LibraryGraphQLController
 import io.micronaut.graphql.tools.upload.internal.GraphQLMultipartController
+import io.micronaut.http.annotation.RequestFilter
+import io.micronaut.http.annotation.ServerFilter
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
 import io.micronaut.http.MediaType
@@ -32,11 +34,14 @@ import io.micronaut.http.annotation.Post
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.multipart.MultipartBody
 import io.micronaut.runtime.server.EmbeddedServer
+import io.micronaut.web.router.RouteAttributes
 import io.micronaut.web.router.Router
 import jakarta.inject.Singleton
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Mono
 import spock.lang.Specification
+
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * {@code micronaut.graphql.tools.http.enabled=false} with the upload module on the classpath: the library registers neither
@@ -106,8 +111,43 @@ class HttpRouteSwitchSpec extends Specification {
         context?.close()
     }
 
+    void "a server filter tells the multipart route from the other routes by its annotation"() {
+        given:
+        def context = start(true)
+        def server = context.getBean(EmbeddedServer).start()
+        def client = context.createBean(HttpClient, server.URL)
+        def marks = context.getBean(UploadMarks)
+
+        when:
+        def body = MultipartBody.builder().addPart('operations', '{"query":"{ ping }"}').addPart('map', '{}').build()
+        client.toBlocking().retrieve(HttpRequest.POST('/graphql', body).contentType(MediaType.MULTIPART_FORM_DATA_TYPE), String)
+        client.toBlocking().retrieve(HttpRequest.POST('/graphql', '{"query":"{ ping }"}'), String)
+
+        then:
+        marks.seen == [true, false]
+
+        cleanup:
+        client?.close()
+        context?.close()
+    }
+
+    @ServerFilter('/graphql')
+    @Requires(property = 'spec.name', value = SPEC_NAME)
+    static class UploadMarks {
+
+        final List<Boolean> seen = new CopyOnWriteArrayList<>()
+
+        @RequestFilter
+        void mark(HttpRequest<?> request) {
+            seen << RouteAttributes.getRouteMatch(request)
+                    .map { it.annotationMetadata.hasAnnotation(GraphQLUploadRoute) }
+                    .orElse(false)
+        }
+    }
+
     @Controller('/graphql')
     @Requires(property = 'spec.name', value = SPEC_NAME)
+    @Requires(property = 'micronaut.graphql.tools.http.enabled', value = 'false')
     static class ApplicationRoute {
 
         private final GraphQLInvocation invocation

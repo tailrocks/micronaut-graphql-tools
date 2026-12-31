@@ -83,6 +83,23 @@ class NoFieldAfterDisconnectSpec extends Specification {
                   '{ cancelStays hopParent { syncChild asyncChild hopChild } }']
     }
 
+    void "with cancel-on-disconnect off the fields after a disconnect still run"() {
+        given:
+        start('micronaut.graphql.tools.http.cancel-on-disconnect': false)
+        ExecutorService hop = pool('cancel-hop')
+
+        when:
+        Socket socket = send('{ hopParent { syncChild asyncChild hopChild } }')
+        assert NoFieldAfterDisconnectFixtures.called.await(10, TimeUnit.SECONDS)
+        socket.close()
+        NoFieldAfterDisconnectFixtures.gate.countDown()
+
+        then:
+        new PollingConditions(timeout: 10).eventually {
+            assert NoFieldAfterDisconnectFixtures.calls.toSorted() == ['asyncChild', 'hopChild', 'hopParent', 'syncChild']
+        }
+    }
+
     void "a connected client gets the fields after an @ExecuteOn field"() {
         given:
         start()

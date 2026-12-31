@@ -71,3 +71,14 @@ A mutation that takes an `Upload` changes state, so treat the route as you treat
 The route exists only for `multipart/form-data`: a request of another content type does not touch the module, and the module adds no instrumentation, filter or per-field work. A multipart request pays for reading two small JSON parts and one pass over the map.
 
 The module does not buffer the request itself. Micronaut completes each part as it arrives, under `micronaut.server.multipart.*`: with the defaults a part is kept in memory up to the limit `micronaut.server.multipart.max-file-size`; set `micronaut.server.multipart.mixed` to `true` to keep a part in memory up to `micronaut.server.multipart.threshold` and write the rest to disk, or `micronaut.server.multipart.disk` to `true` to write every part to disk. Use `micronaut.server.max-request-size` to limit the whole request. The parts are held until the operation has run, because the resolver reads them.
+
+== Telling the upload route apart
+
+A browser sends a `multipart/form-data` request of another site without asking first, so an application that authenticates with cookies checks the origin of those requests. The route of the module carries the annotation api:io.micronaut.graphql.tools.upload.GraphQLUploadRoute[], which a server filter reads from the matched route:
+
+[source,java]
+----
+boolean upload = RouteAttributes.getRouteMatch(request)
+        .map(route -> route.getAnnotationMetadata().hasAnnotation(GraphQLUploadRoute.class))
+        .orElse(false);
+----

@@ -43,12 +43,7 @@ import java.util.concurrent.Executor;
 @Internal
 public final class ExecutionState implements GraphQLExecutionRequest {
 
-    private static final Object KEY = new Object() {
-        @Override
-        public String toString() {
-            return "micronaut-graphql-tools.execution-state";
-        }
-    };
+    private static final Object KEY = GraphQLExecutionRequest.class;
 
     private static final byte RUNNING = 0;
     private static final byte CLIENT_GONE = 1;
@@ -164,6 +159,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @param element what the continuations of the execution run with, for example the current span of a request
      * @return the propagated context of the execution, with the element in it
      */
+    @Override
     public PropagatedContext addToPropagatedContext(PropagatedContextElement element) {
         PropagatedContext extended = propagatedContext.plus(element);
         propagatedContext = extended;

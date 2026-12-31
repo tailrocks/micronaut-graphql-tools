@@ -170,7 +170,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                              List<GraphQLErrorsCustomizer> errorsCustomizers, @Nullable DisconnectWatcher disconnectWatcher,
                              @Nullable ObserverInstrumentation observers) {
         this.observers = observers;
-        this.disconnectWatcher = disconnectWatcher;
+        this.disconnectWatcher = configuration.getHttp().isCancelOnDisconnect() ? disconnectWatcher : null;
         this.errorsCustomizers = errorsCustomizers.isEmpty() ? null : errorsCustomizers.toArray(new GraphQLErrorsCustomizer[0]);
         this.graphQL = graphQL.getPreparsedDocumentProvider() instanceof GetMutationGuard ? graphQL
                 : graphQL.transform(guarded -> guarded.preparsedDocumentProvider(new GetMutationGuard(graphQL.getPreparsedDocumentProvider())));
@@ -741,6 +741,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         void startCustomized(ContextView context) {
             try {
                 ExecutionInput input = baseInput();
+                state.executionInput(input);
                 Disposable subscription = Mono.from(customizer.customize(input, state.getHttpRequest(), (MutableHttpResponse<String>) state.response()))
                         .switchIfEmpty(Mono.error(() -> new IllegalStateException("The GraphQLExecutionInputCustomizer "
                                 + customizer.getClass().getName() + " published no ExecutionInput")))
@@ -797,6 +798,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeAsync(ExecutionInput input) {
+            PropagatedContext captured = state.propagatedContext();
             state.executionInput(input);
             if (contribute(input.getGraphQLContext())) {
                 if (state.isCancelled()) {
@@ -810,10 +812,19 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 if (fallbackDelayNanos != 0 && hasLoaders(input)) {
                     scheduleDispatchFallback(input.getDataLoaderRegistry());
                 }
-                CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
-                fetching();
-                execution.whenComplete(this);
+                if (state.propagatedContext() == captured) {
+                    fetch(input);
+                } else {
+                    // a contributor added an element: the resolvers start in the context that has it
+                    inContext(() -> fetch(input));
+                }
             }
+        }
+
+        private void fetch(ExecutionInput input) {
+            CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
+            fetching();
+            execution.whenComplete(this);
         }
 
         /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */

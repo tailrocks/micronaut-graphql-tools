@@ -26,8 +26,17 @@ import io.micronaut.core.propagation.PropagatedContextElement
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.http.HttpRequest
+import graphql.ExecutionInput
+import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer
+import io.micronaut.core.async.publisher.Publishers
+import io.micronaut.http.MutableHttpResponse
+import org.reactivestreams.Publisher
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.TimeUnit
 
 /** The per-execution context contributors: order, thread, context, the request view and the failure rules. */
 class ContextContributorSpec extends AbstractSpec {
@@ -153,7 +162,77 @@ type Query {
         result.data == [a: 'none', b: 'none']
     }
 
+    void "an element that a contributor adds is in the propagated context of the resolvers, also after an asynchronous one"() {
+        given:
+        startContext(SCHEMA, SPEC + '.element')
+
+        when:
+        def result = run('{ a: value(key: "now") b: value(key: "later") }')
+
+        then:
+        result.errors.isEmpty()
+        result.data == [a: 'user-1', b: 'user-1']
+    }
+
+    void "the execution of a context is found, and no execution for another context"() {
+        given:
+        startContext(SCHEMA, SPEC)
+
+        when:
+        run()
+
+        then:
+        RESOLVED.size() == 2
+        SEEN.findAll { it instanceof Boolean } == [true, true]
+        !GraphQLExecutionRequest.of(GraphQLContext.newContext().build()).isPresent()
+    }
+
+    void "a GraphQLExecutionInputCustomizer finds the execution of the context it is given"() {
+        given:
+        startContext(SCHEMA, SPEC, ['spec.customizer': 'reading'])
+
+        when:
+        def result = run('{ a: value(key: "first") }', HttpRequest.POST('/graphql', ''))
+
+        then:
+        result.errors.isEmpty()
+        SEEN.findAll { it instanceof List } == [[GraphQLTransport.HTTP, true]]
+    }
+
+    @Requires(property = 'spec.customizer', value = 'reading')
+    @Singleton
+    static class ReadingCustomizer implements GraphQLExecutionInputCustomizer {
+        @Override
+        Publisher<ExecutionInput> customize(ExecutionInput input, HttpRequest httpRequest, MutableHttpResponse<String> response) {
+            def request = GraphQLExecutionRequest.of(input.graphQLContext).orElseThrow()
+            SEEN << [request.transport, request.executionInput.is(input)]
+            Publishers.just(input)
+        }
+    }
+
     record Marker(String id) implements PropagatedContextElement {
+    }
+
+    @Requires(property = 'spec.name', value = SPEC + '.element')
+    @Singleton
+    static class ElementContributor implements GraphQLContextContributor {
+        @Override
+        void contribute(GraphQLContext context, GraphQLExecutionRequest request) {
+            request.addToPropagatedContext(new Marker('user-1'))
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC + '.element')
+    @Singleton
+    @GraphQLRootResolver
+    static class ElementQuery {
+        CompletionStage<String> value(String key) {
+            String now = PropagatedContext.getOrEmpty().find(Marker).map { it.id() }.orElse('none')
+            if (key == 'now') {
+                return CompletableFuture.completedFuture(now)
+            }
+            CompletableFuture.supplyAsync({ now }, CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS))
+        }
     }
 
     @Requires(property = 'spec.name', value = SPEC)
@@ -207,6 +286,7 @@ type Query {
     static class Query {
         String value(String key, DataFetchingEnvironment environment) {
             RESOLVED << key
+            SEEN << GraphQLExecutionRequest.of(environment.graphQlContext).map { it.transport == GraphQLTransport.HTTP }.orElse(false)
             environment.graphQlContext.getOrDefault(key, 'none')
         }
     }
