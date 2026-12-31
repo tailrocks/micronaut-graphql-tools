@@ -1,7 +1,6 @@
 // Keeps every Micronaut core module of a consuming Gradle application on one version (#1630). The core modules are released together, and a
-// module that is raised past its siblings fails at run time: an application on the 5.2.10 platform (core 5.2.30) that adds the library has
-// micronaut-inject at the floor (5.3.0, a direct requirement) while micronaut-http-server, -router and -http-netty stay at 5.2.30, and every GET
-// route answers 500 with a NullPointerException in RequestLifecycle.fulfillArguments.
+// module that is raised past its siblings fails at run time: an application on an older core that adds the library has micronaut-inject
+// at the floor (a direct requirement) while micronaut-http-server, -router and -http-netty stay older, and every GET route then answers 500 with a NullPointerException in RequestLifecycle.fulfillArguments.
 //
 // What this publishes is one dependency constraint for each `io.micronaut` module of the core BOM, at the floor (`micronaut-core-floor`). A
 // constraint adds no dependency and applies only to a module that is in the consumer's graph, so Gradle raises the core modules of the

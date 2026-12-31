@@ -162,6 +162,16 @@
       "allowedVersions": "< 6"
     },
     {
+      "description": "Default branch: the `micronaut` core of the catalog follows the core of micronaut-platform and is moved by hand with it (verifyMicronautCoreVersions); micronaut-core-latest is the entry that Renovate raises.",
+      "matchBaseBranches": [
+        "$default"
+      ],
+      "matchPackageNames": [
+        "io.micronaut:micronaut-core-bom"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Default branch (Micronaut 5): micronaut-micrometer stays on its major 6.",
       "matchBaseBranches": [
         "$default"

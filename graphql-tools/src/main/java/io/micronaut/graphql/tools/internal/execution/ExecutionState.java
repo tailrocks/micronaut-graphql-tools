@@ -331,9 +331,6 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     void disconnectWatcher(DisconnectWatcher watcher) {
         this.disconnectWatcher = watcher;
-        if (!watcher.answersIsGone(request)) {
-            awaitingResult();
-        }
     }
 
     /**

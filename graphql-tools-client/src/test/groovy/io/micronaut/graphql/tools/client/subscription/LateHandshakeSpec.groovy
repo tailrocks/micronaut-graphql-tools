@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.client.subscription
 
 import io.micronaut.context.ApplicationContext
+import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.GraphQLResponse
 import io.micronaut.graphql.tools.client.exceptions.GraphQLConnectionTimeoutException
@@ -55,6 +56,9 @@ class LateHandshakeSpec extends Specification {
     /** The ack timeout of the client that times out during the handshake. It never elapses: the test fires the timeout itself. */
     private static final Duration IMPATIENT = Duration.ofSeconds(30)
 
+    /** From core 5.3 a cancelled connect closes the socket. Core 5.2 ignores the cancel once the TCP connection stands. */
+    private static final boolean CANCEL_CLOSES_THE_CONNECT = VersionUtils.isAtLeastMicronautVersion('5.3.0')
+
     @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])
     @Shared @AutoCleanup ApplicationContext context = ApplicationContext.run()
 
@@ -87,7 +91,8 @@ class LateHandshakeSpec extends Specification {
         }
     }
 
-    private DefaultGraphQLWebSocketClient clientVia(int port, Duration ackTimeout, TaskScheduler scheduler = null) {
+    private DefaultGraphQLWebSocketClient clientVia(int port, Duration ackTimeout, TaskScheduler scheduler = null, ApplicationContext application = null) {
+        ApplicationContext context = application ?: this.context
         new DefaultGraphQLWebSocketClient(
                 context.getBean(WebSocketClientRegistry).resolveWebSocketClient(null, LoadBalancer.fixed(URI.create("ws://localhost:$port")), null, context),
                 context.getBean(GraphQLCodec), scheduler ?: context.getBean(TaskScheduler, Qualifiers.byName(TaskExecutors.SCHEDULED)),
@@ -190,8 +195,8 @@ class LateHandshakeSpec extends Specification {
         when:
         manual.fire()
 
-        then: "the client closes its connection to the relay: nothing stays open while the server waits"
-        proxy.clientClosed().get(5, TimeUnit.SECONDS) == null
+        then: "the client closes its connection to the relay: nothing stays open while the server waits (core 5.2 keeps it)"
+        CANCEL_CLOSES_THE_CONNECT ? proxy.clientClosed().get(5, TimeUnit.SECONDS) == null : staysOpen(proxy)
     }
 
     void "a handshake that is still pending after the grace period of a cancel is aborted"() {
@@ -214,9 +219,48 @@ class LateHandshakeSpec extends Specification {
         subscription.get(5, TimeUnit.SECONDS).cancel()
         manual.fire()
 
-        then: "the client closes its connection, and nothing is signalled"
-        proxy.clientClosed().get(5, TimeUnit.SECONDS) == null
+        then: "the client closes its connection (core 5.2 keeps it), and nothing is signalled"
+        CANCEL_CLOSES_THE_CONNECT ? proxy.clientClosed().get(5, TimeUnit.SECONDS) == null : staysOpen(proxy)
         signals.isEmpty()
+    }
+
+    void "no timeout of the HTTP client ends a pending handshake on core 5.2, and closing the application does"() {
+        given: "an application whose HTTP client has short timeouts, and a handshake that the relay holds for good"
+        def application = ApplicationContext.run(['micronaut.http.client.connect-timeout'  : '1s',
+                                                  'micronaut.http.client.read-timeout'     : '1s',
+                                                  'micronaut.http.client.read-idle-timeout': '1s'])
+        proxy = new HoldingProxy(server.port)
+        def manual = new ManualScheduler()
+        def client = clientVia(proxy.port(), IMPATIENT, manual.scheduler, application)
+        def result = Flux.from(client.subscribe(ticks(), null, labelled(label()))).collectList().toFuture()
+
+        when: "the timeout ends the subscription, and the grace period ends"
+        proxy.started().get(5, TimeUnit.SECONDS)
+        manual.fire()
+        result.get(10, TimeUnit.SECONDS)
+
+        then:
+        thrown(ExecutionException)
+
+        when:
+        manual.fire()
+
+        then: "three times the longest of those timeouts later the connection is open on core 5.2"
+        CANCEL_CLOSES_THE_CONNECT ? proxy.clientClosed().get(5, TimeUnit.SECONDS) == null : staysOpen(proxy)
+
+        when:
+        application.close()
+
+        then:
+        proxy.clientClosed().get(30, TimeUnit.SECONDS) == null
+
+        cleanup:
+        application?.close()
+    }
+
+    private static boolean staysOpen(HoldingProxy proxy) {
+        Thread.sleep(3000)
+        !proxy.clientClosed().isDone()
     }
 
     void "a handshake that completes while the timeout error is delivered closes the socket with 4408"() {

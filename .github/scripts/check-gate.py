@@ -21,7 +21,7 @@ Reads .github/workflows/*.yml as text (no YAML library: the files keep the layou
      (alone or before `&& ...`): the step would run on a pull request that changes nothing it reads.
  10. the default leg of `build` leaves the Test tasks of the library modules to `check-library` (`LIBRARY_TESTS_OF_CHECK_LIBRARY`, a list of `-x` options in the env of its
      `Build with Gradle` step, applied on the default leg only), and that list is not exactly `:<module>:test` for every module of the `check` command of `check-library`
-     plus the `testOnCoreFloor` task of the client; or `check-library` stops running those tests (an `-x` of a test task in its command, or a leg other than the default):
+     plus the `testOnCoreFloor` and `testOnCoreLatest` tasks of `graphql-tools` and of the client; or `check-library` stops running those tests (an `-x` of a test task in its command, or a leg other than the default):
      a test would then run in no job, or a module added to one list would be tested in none.
  11. the matrix of the `native` job (one `include:` entry per runner: `graalvm`, `graphql-java`, `shard`, `tasks`) names two entries with the same
      `graphql-java` and `shard` (two jobs of one name, and one artifact name), builds a task on two shards of one leg (a native image built twice), or
@@ -314,7 +314,7 @@ for name, cls in CLASS_GATED.items():
 # The default leg of `build` does not run the Test tasks that `check-library` runs on the same JDK and leg. The classes agree by construction (the class of `check-library`
 # contains the class of `build`: test-classify-changes.py), and this rule keeps the two module lists equal.
 LIBRARY_TESTS_VAR = "LIBRARY_TESTS_OF_CHECK_LIBRARY"
-EXTRA_TEST_TASKS = {":micronaut-graphql-tools-client:testOnCoreFloor"}  # Test tasks other than `test` that the `check` of a library module runs
+EXTRA_TEST_TASKS = {f":micronaut-graphql-tools{module}:testOnCore{line}" for module in ("", "-client") for line in ("Floor", "Latest")}  # Test tasks other than `test` that the `check` of a library module runs
 check_body, build_body = jobs.get("check-library"), jobs.get("build")
 if check_body is not None and build_body is not None:
     check_run = next((l for l in check_body if re.match(r"^        run: .*\./gradlew ", l)), "")
@@ -342,7 +342,7 @@ if check_body is not None and build_body is not None:
         before, _, after = run_line.partition("' || '")
         if f"${LIBRARY_TESTS_VAR}" in before or f"${LIBRARY_TESTS_VAR}" not in after:
             problems.append(f"the `./gradlew build` command must pass `${LIBRARY_TESTS_VAR}` on the default leg only (the part after `' || '` of its graphql-java condition): the floor and ceiling legs run the library tests")
-    if re.search(r"-x\s+\S*:(test|testOnCoreFloor)\b", check_run):
+    if re.search(r"-x\s+\S*:(test|testOnCoreFloor|testOnCoreLatest)\b", check_run):
         problems.append("the Gradle command of `check-library` excludes a test task: `build` leaves those tests to it")
     if not any(re.match(r"^        graphql-java:\s*\[default\]\s*$", l) for l in check_body):
         problems.append("`check-library` must run the default graphql-java leg only (`graphql-java: [default]`): `build` leaves the library tests of its default leg to it")

@@ -41,7 +41,12 @@ plugin_pin() { grep -rhoE "id\(\"$1\"\) version \"[^\"]+\"" --include=*.kts . | 
 newest() { versions_of "$1" "$2" "$3" | newest_of "$4"; }
 
 # Micronaut 5 lines only (this is the 2.0 line); the 1.0 line audits itself on its own branch.
-compare "micronaut (core BOM)" "$(catalog micronaut)" "$(newest $CENTRAL io.micronaut micronaut-core-bom '^5\.[0-9.]+$')" "5.x"
+# The compile core follows the core of the pinned platform, not the newest release (verifyMicronautCoreVersions fails a newer one).
+platform=$(catalog micronaut-platform)
+platform_core=$(curl -fsSL --retry 3 "$CENTRAL/io/micronaut/platform/micronaut-platform/$platform/micronaut-platform-$platform.pom" |
+  sed -n 's:.*<micronaut.core.version>\(.*\)</micronaut.core.version>.*:\1:p')
+compare "micronaut (core BOM)" "$(catalog micronaut)" "$platform_core" "the core of micronaut-platform $platform"
+compare "micronaut-core-latest (tested only)" "$(catalog micronaut-core-latest)" "$(newest $CENTRAL io.micronaut micronaut-core-bom '^5\.[0-9.]+$')" "5.x"
 compare "micronaut-platform" "$(catalog micronaut-platform)" "$(newest $CENTRAL io.micronaut.platform micronaut-platform '^5\.[0-9.]+$')" "5.x"
 compare "micronaut-test" "$(catalog micronaut-test)" "$(newest $CENTRAL io.micronaut.test micronaut-test-bom '^5\.[0-9.]+$')" "5.x"
 compare "micronaut-graphql" "$(catalog micronaut-graphql)" "$(newest $CENTRAL io.micronaut.graphql micronaut-graphql-bom '^5\.[0-9.]+$')" "5.x"

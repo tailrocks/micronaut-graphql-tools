@@ -18,6 +18,7 @@ package io.micronaut.graphql.tools.client.internal
 import com.sun.net.httpserver.HttpServer
 import io.micronaut.context.ApplicationContext
 import io.micronaut.core.annotation.AnnotationMetadata
+import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
@@ -33,12 +34,14 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins that the JDK transport with the default settings of Micronaut hands a status outside the {@code HttpStatus} enum over as a value
- * instead of rejecting it, so a transport that starts rejecting such a status fails this spec.
+ * Pins what a caller gets for a status outside the {@code HttpStatus} enum on a JDK transport of its own with the default settings of
+ * Micronaut. From core 5.3 the transport hands the answer over as a value. Core 5.2 rejects the status, and the client can only keep the
+ * status code: the call fails without headers and body. It never succeeds and never hangs.
  */
 class JdkOutOfEnumStatusSpec extends Specification {
 
     static final int WAIT_SECONDS = 15
+    static final boolean REJECTED_BY_THE_TRANSPORT = !VersionUtils.isAtLeastMicronautVersion('5.3.0')
 
     @Shared HttpServer server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
     @Shared volatile int status = 200
@@ -79,6 +82,15 @@ class JdkOutOfEnumStatusSpec extends Specification {
                 .httpClient(transport)
     }
 
+    private static boolean rejected(Object result, int answer) {
+        assert result instanceof GraphQLTransportException
+        assert result.status == answer
+        assert result.message.contains("Invalid HTTP status code: $answer")
+        assert result.headers.asMap().isEmpty()
+        assert !result.body
+        true
+    }
+
     private Object outcome(GraphQLHttpClient client, int answer, String body) {
         status = answer
         answerBody = body
@@ -94,9 +106,13 @@ class JdkOutOfEnumStatusSpec extends Specification {
         def result = outcome(lenient, answer, '{"data":{"a":1}}')
 
         then:
-        result.httpResponse().code() == answer
-        result.httpResponse().headers.get('Retry-After') == '7'
-        result.data().a == 1
+        if (REJECTED_BY_THE_TRANSPORT) {
+            assert rejected(result, answer)
+        } else {
+            assert result.httpResponse().code() == answer
+            assert result.httpResponse().headers.get('Retry-After') == '7'
+            assert result.data().a == 1
+        }
 
         where:
         answer << [419, 499, 520, 523, 527, 599]
@@ -109,7 +125,7 @@ class JdkOutOfEnumStatusSpec extends Specification {
         then:
         result instanceof GraphQLTransportException
         result.status == answer
-        result.headers.get('Retry-After') == '7'
+        REJECTED_BY_THE_TRANSPORT ? rejected(result, answer) : result.headers.get('Retry-After') == '7'
 
         where:
         answer << [419, 499, 520, 523, 527, 599]
@@ -122,8 +138,12 @@ class JdkOutOfEnumStatusSpec extends Specification {
         then:
         result instanceof GraphQLTransportException
         result.status == answer
-        result.headers.get('Retry-After') == '7'
-        result.body == 'Bad Gateway'
+        if (REJECTED_BY_THE_TRANSPORT) {
+            assert rejected(result, answer)
+        } else {
+            assert result.headers.get('Retry-After') == '7'
+            assert result.body == 'Bad Gateway'
+        }
 
         where:
         answer << [419, 499, 520, 523, 527, 599]

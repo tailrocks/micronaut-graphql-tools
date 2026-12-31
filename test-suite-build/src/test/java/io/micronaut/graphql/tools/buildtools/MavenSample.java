@@ -65,7 +65,6 @@ final class MavenSample {
         Path pom = project.resolve("pom.xml");
         Files.write(pom, Files.read(pom)
                 .replace("@micronaut.platform@", Environment.MICRONAUT_PLATFORM)
-                .replace("@micronaut.core@", Environment.MICRONAUT_CORE)
                 .replace("@kotlin@", Environment.KOTLIN)
                 .replace("@groovy@", Environment.GROOVY));
         return new MavenSample(project);

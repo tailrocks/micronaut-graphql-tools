@@ -1,6 +1,6 @@
 The library's bytecode, the annotation processor included, targets Java 25, the level that Micronaut 5 itself is built for, so an application needs JDK 25 or later. The library is tested on JDK 25, with the graphql-java floor, default and ceiling legs, and natively on Oracle GraalVM 25.
 
-The published modules require Micronaut core 5.3.0, the oldest release that the tests of the client run on, and the client requires Micronaut Serialization 3.2.6. The other modules are tested on the newer core line that the build uses, and the client on both. The modules carry no Micronaut BOM: an application on Micronaut core 5.3.0 or newer keeps its own core versions when it adds a module, also those of core modules that the library does not use. An application on an older core gets the core modules that the library uses raised to 5.3.0.
+The published modules require Micronaut core 5.2.23, and the client requires Micronaut Serialization 3.2.6. The build compiles and tests with the core of the Micronaut platform 5.2.11 (5.2.30). The tests of `micronaut-graphql-tools` and of the client also run on 5.2.23 and on 5.3.3. The modules carry no Micronaut BOM: an application on Micronaut core 5.2.23 or newer keeps its own core versions when it adds a module, also those of core modules that the library does not use. An application on an older core gets the core modules that the library uses raised to 5.2.23.
 
 The Kotlin and Groovy test suites are built with Kotlin 2.3.21 and Groovy 5.1.3.
 
@@ -8,6 +8,15 @@ Required versus canary:
 
 * Required (blocks merges): JDK 25, the graphql-java floor, default and ceiling legs.
 * Canary (never blocks a merge, runs on `2.0.x`, daily and on demand): JDK 27, the newest graphql-java, the newest Kotlin and native on the newest graphql-java.
+
+[[micronautCore52]]
+== On Micronaut core 5.2
+
+Micronaut core 5.2 differs from 5.3 in three points that the library cannot change. An application that needs one of them uses core 5.3, which the library also runs on: add `io.micronaut:micronaut-core-bom` of 5.3 in Gradle, or set `micronaut.core.version` in Maven.
+
+* A client with a JDK HTTP transport of its own that has `exception-on-error-status` on (the default of Micronaut), and an answer with a status outside the `HttpStatus` enum (520, for example): the call fails with a `GraphQLTransportException` that has the status, but no headers and no body. The transport that `GraphQLHttpClient.builder()` creates by default is not affected.
+* A WebSocket handshake that the server or a proxy never answers: the subscription ends with its timeout, but the client cannot close the connection when the grace period ends. No timeout of the HTTP client closes it. It stays open until the other side closes it or the application stops.
+* A server filter that passes on an `HttpRequestWrapper`: the request body is lost, so the GraphQL endpoint answers a POST with 400. Pass on `request.mutate()` instead.
 
 [[graphqlJavaFloor]]
 == The graphql-java floor

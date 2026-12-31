@@ -27,11 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * An application on a Micronaut platform that manages an older core than the library requires (#1630). The platform of the sample is
- * {@code micronaut-platform} 5.2.10, which manages core 5.2.30, and the library requires core 5.3.0 or newer. The library raises
+ * An application on a Micronaut platform that adds the library (#1630). The core modules of the application resolve to one version, at
+ * the floor that the library requires or newer: the core of the platform when that is newer, and otherwise the library raises
  * {@code micronaut-inject} and {@code micronaut-websocket} by what it requires, and the published constraints raise the other core
- * modules with them. Without the constraints Gradle leaves {@code micronaut-http-server}, {@code micronaut-router} and the others
- * at 5.2.30, and every GET route answers 500 with a NullPointerException in {@code RequestLifecycle.fulfillArguments}.
+ * modules with them. Core modules of mixed versions make every GET route answer 500 with a NullPointerException in
+ * {@code RequestLifecycle.fulfillArguments}.
  */
 class CoreAlignmentApplicationTest {
 
@@ -77,7 +77,7 @@ class CoreAlignmentApplicationTest {
         Report.record("an application on the " + Environment.MICRONAUT_PLATFORM + " platform with the library starts and answers a GET route");
     }
 
-    /** Compares dotted numeric versions, for example 5.3.1 and 5.3.0. */
+    /** Compares dotted numeric versions, for example 5.2.30 and 5.2.23. */
     private static int compare(String left, String right) {
         String[] a = left.split("\\.");
         String[] b = right.split("\\.");

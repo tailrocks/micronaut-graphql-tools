@@ -13,7 +13,7 @@ application {
     mainClass.set("example.Application")
 }
 
-// The platform of the application manages core 5.2.x, which is older than the core that the library requires.
+// The platform of the application manages the core modules; the library must leave them on one version.
 micronaut {
     version.set(providers.gradleProperty("micronautPlatformVersion"))
     runtime("netty")

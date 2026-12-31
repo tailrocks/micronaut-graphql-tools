@@ -2,7 +2,9 @@ import io.micronaut.build.docs.PublishGuideTask
 import io.micronaut.graphql.tools.pomcheck.OwnArtifactFreePom
 import io.micronaut.graphql.tools.releasenotes.AssembleReleaseNotes
 import io.micronaut.graphql.tools.releasenotes.GenerateUnreleasedNotes
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.publish.maven.tasks.GenerateMavenPom
+import org.gradle.util.GradleVersion
 
 plugins {
     id("io.micronaut.build.internal.parent")
@@ -378,6 +380,38 @@ val buildSrcTest by tasks.registering(Exec::class) {
     doLast { marker.get().asFile.apply { parentFile.mkdirs() }.writeText("ok\n") }
 }
 tasks.matching { it.name == "check" }.configureEach { dependsOn(buildSrcTest) }
+
+// The core that the modules are compiled with and the floor that they publish never go above the core of `micronaut-platform`: a
+// consumer on the newest platform would otherwise get a newer core forced on it by the published metadata.
+val platformCoreClasspath = configurations.detachedConfiguration(
+    dependencies.platform(libs.micronaut.platform.get()),
+    dependencies.create("io.micronaut:micronaut-core"),
+)
+val verifyMicronautCoreVersions by tasks.registering {
+    group = "verification"
+    description = "Fails when the compile core or the published core floor is newer than the core of micronaut-platform."
+    val platform = libs.versions.micronaut.platform.get()
+    val pins = mapOf(
+        "micronaut" to libs.versions.micronaut.asProvider().get(),
+        "micronaut-core-floor" to libs.versions.micronaut.core.floor.get(),
+    )
+    val platformCore = platformCoreClasspath.incoming.resolutionResult.rootComponent.map { root ->
+        root.dependencies.filterIsInstance<ResolvedDependencyResult>()
+            .single { it.selected.moduleVersion?.name == "micronaut-core" }.selected.moduleVersion!!.version
+    }
+    inputs.property("platformCore", platformCore)
+    inputs.property("pins", pins)
+    doLast {
+        val core = platformCore.get()
+        val above = pins.filterValues { GradleVersion.version(it) > GradleVersion.version(core) }
+        if (above.isNotEmpty()) {
+            throw GradleException("micronaut-platform $platform manages Micronaut core $core, and gradle/libs.versions.toml has a newer " +
+                "core: " + above.entries.joinToString { "${it.key} = ${it.value}" } + ". Lower it, or move micronaut-platform first.")
+        }
+        logger.lifecycle("verified Micronaut core {} of micronaut-platform {} is not exceeded: {}", core, platform, pins)
+    }
+}
+tasks.matching { it.name == "check" }.configureEach { dependsOn(verifyMicronautCoreVersions) }
 
 // The annotation processors of the test suites run inside the compile tasks, and Micronaut copies the options of a compilation into the
 // system properties of the JVM and lets those override the options of the next compilation (JavaVisitorContext#getOptions merges the

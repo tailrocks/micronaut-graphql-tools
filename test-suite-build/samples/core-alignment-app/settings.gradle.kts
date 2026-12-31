@@ -1,6 +1,5 @@
-// An application on the Micronaut platform that the library does not require (#1630): the platform manages an older core than the one
-// the library asks for. The library comes from the repository of the build, the rest from Maven Central. The test passes the values as
-// Gradle properties.
+// An application on a Micronaut platform that adds the library (#1630). The library comes from the repository of the build, the rest from
+// Maven Central. The test passes the values as Gradle properties.
 pluginManagement {
     repositories {
         gradlePluginPortal()

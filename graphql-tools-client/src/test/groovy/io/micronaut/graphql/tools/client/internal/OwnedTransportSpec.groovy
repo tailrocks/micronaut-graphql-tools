@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.client.internal
 
 import com.sun.net.httpserver.HttpServer
+import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.client.GraphQLHttpClient
 import io.micronaut.graphql.tools.client.GraphQLRequest
 import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException
@@ -439,6 +440,15 @@ class OwnedTransportSpec extends Specification {
         def failure = outcome(client, status, 'plain')
 
         then:
+        if (transport == 'jdk' && status > 511 && !VersionUtils.isAtLeastMicronautVersion('5.3.0')) {
+            // core 5.2 rejects a status outside its enum on the JDK transport: the status is all that the client can keep
+            [value, failure].each {
+                assert it instanceof GraphQLTransportException
+                assert it.status == status
+                assert !it.body
+            }
+            return
+        }
         (value instanceof GraphQLTransportException) == !graphqlBodyIsValue
         graphqlBodyIsValue ? value.httpResponse().code() == status && value.errors()*.message() == ['overloaded'] : value.status == status
         failure instanceof GraphQLTransportException

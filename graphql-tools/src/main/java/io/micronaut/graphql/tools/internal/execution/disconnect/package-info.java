@@ -17,7 +17,7 @@
  * Notice of a client that goes away: the watcher that tells an execution its HTTP connection closed, and the Netty
  * implementation that exists only when the Netty server classes are on the classpath.
  *
- * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: DisconnectWatcher, NettyDisconnectWatcher.</p>
+ * <p><b>Audience.</b> Internal. Not part of the API; do not import it. Key types: DisconnectWatcher, NettyDisconnectWatcher, ReceivedRequestFilter.</p>
  */
 @Internal
 package io.micronaut.graphql.tools.internal.execution.disconnect;

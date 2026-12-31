@@ -19,6 +19,7 @@ import example.tck.DisconnectCounters
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
+import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.tck.Tck
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpRequestWrapper
@@ -44,6 +45,11 @@ import java.util.concurrent.TimeUnit
 class PassedOnRequestDisconnectSpec extends Specification {
 
     static final String PASSED_ON = 'request.passed-on'
+
+    /** Core 5.2 does not give the body of a request to a route behind a filter that passes on a wrapper; core 5.3 does. */
+    static final boolean WRAPPER_KEEPS_THE_BODY = VersionUtils.isAtLeastMicronautVersion('5.3.0')
+
+    static final List<String> WRAPPED = WRAPPER_KEEPS_THE_BODY ? ['wrapped'] : []
 
     /** Turns on an executor of one thread, so that an operation waits in its queue while that thread is busy. */
     static final String ONE_THREAD = 'executor.one-thread'
@@ -78,7 +84,7 @@ class PassedOnRequestDisconnectSpec extends Specification {
         context?.close()
 
         where:
-        kind << ['unchanged', 'mutated', 'wrapped']
+        kind << ['unchanged', 'mutated', 'replaced-body'] + WRAPPED
     }
 
     void "a client that waits for an operation in the queue of the executor gets its answer: #kind request"() {
@@ -107,6 +113,32 @@ class PassedOnRequestDisconnectSpec extends Specification {
 
         where:
         kind << ['unchanged', 'mutated', 'wrapped']
+    }
+
+    void "what a client gets behind a filter that passes on a wrapper of the request"() {
+        given:
+        ApplicationContext context = ApplicationContext.builder()
+                .properties(Tck.applicationProperties('disconnect') + [(PASSED_ON): 'wrapped'])
+                .start()
+        EmbeddedServer server = context.getBean(EmbeddedServer).start()
+
+        when:
+        String response = new Socket(server.host, server.port).withCloseable { Socket socket ->
+            socket.soTimeout = 10_000
+            send(socket, server)
+            socket.inputStream.getText('UTF-8')
+        }
+
+        then:
+        if (WRAPPER_KEEPS_THE_BODY) {
+            assert response.contains('{"data":{"slowParent":{"child":"ran"}}}')
+        } else {
+            assert response.startsWith('HTTP/1.1 400')
+            assert context.getBean(DisconnectCounters).starts.get() == 0
+        }
+
+        cleanup:
+        context?.close()
     }
 
     private static ApplicationContext queueing(String kind) {
@@ -152,7 +184,7 @@ class PassedOnRequestDisconnectSpec extends Specification {
         context?.close()
 
         where:
-        kind << ['mutated', 'wrapped']
+        kind << ['mutated', 'replaced-body'] + WRAPPED
     }
 }
 
@@ -177,6 +209,14 @@ class PassedOn implements HttpServerFilter {
 class MutatingRequestFilter extends PassedOn {
     MutatingRequestFilter() {
         super({ HttpRequest<?> request -> request.mutate().header('X-Id', '1') })
+    }
+}
+
+@Filter('/graphql')
+@Requires(property = PassedOnRequestDisconnectSpec.PASSED_ON, value = 'replaced-body')
+class ReplacingBodyFilter extends PassedOn {
+    ReplacingBodyFilter() {
+        super({ HttpRequest<?> request -> request.mutate().body('{"query":"{ slowParent { child } }"}') })
     }
 }
 

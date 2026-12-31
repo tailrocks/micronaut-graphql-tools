@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 final class ResponseClassifier {
 
     private static final int MAX_CAUSES = 8;
+    private static final String REFUSED_STATUS = "Invalid HTTP status code: ";
 
     private ResponseClassifier() {
     }
@@ -75,7 +76,23 @@ final class ResponseClassifier {
         }
         String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         return new GraphQLTransportException((timeout ? "The call timed out: " : "The call failed: ") + message,
-                GraphQLTransportException.NO_STATUS, null, timeout, failure);
+                timeout ? GraphQLTransportException.NO_STATUS : refusedStatus(failure), null, timeout, failure);
+    }
+
+    /**
+     * Micronaut core 5.2: the JDK transport with {@code exception-on-error-status} on cannot build its exception for a status outside the
+     * {@code HttpStatus} enum (520, for example), and fails with an {@link IllegalArgumentException} that only names the status.
+     */
+    private static int refusedStatus(Throwable failure) {
+        String message = failure instanceof IllegalArgumentException ? failure.getMessage() : null;
+        if (message == null || !message.startsWith(REFUSED_STATUS)) {
+            return GraphQLTransportException.NO_STATUS;
+        }
+        try {
+            return Integer.parseInt(message.substring(REFUSED_STATUS.length()));
+        } catch (NumberFormatException e) {
+            return GraphQLTransportException.NO_STATUS;
+        }
     }
 
     private static GraphQLTransportException notGraphQL(HttpResponse<?> http, byte @Nullable [] body, String reason, @Nullable Throwable cause) {

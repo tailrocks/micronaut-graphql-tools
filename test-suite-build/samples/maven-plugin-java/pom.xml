@@ -17,8 +17,6 @@
   <properties>
     <jdk.version>25</jdk.version>
     <release.version>25</release.version>
-    <!-- the library needs Micronaut core 5.3 or newer, while the platform parent manages an older core -->
-    <micronaut.core.version>@micronaut.core@</micronaut.core.version>
     <micronaut.graphql.tools.version>1.0.0-SNAPSHOT</micronaut.graphql.tools.version>
   </properties>
 
@@ -106,9 +104,9 @@
                 <bannedDependencies>
                   <!-- io.micronaut matches the core group only; io.micronaut.serde and the other groups are not checked -->
                   <excludes>
-                    <exclude>io.micronaut:*:[,5.3.0)</exclude>
+                    <exclude>io.micronaut:*:[,5.2.23)</exclude>
                   </excludes>
-                  <message>micronaut-graphql-tools 2.x needs Micronaut core 5.3.0 or newer: set the micronaut.core.version property</message>
+                  <message>micronaut-graphql-tools 2.x needs Micronaut core 5.2.23 or newer: set the micronaut.core.version property</message>
                 </bannedDependencies>
               </rules>
             </configuration>

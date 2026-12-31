@@ -8,6 +8,7 @@ import org.gradle.api.attributes.Usage
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
     id("io.micronaut.build.internal.graphql-tools-core-alignment")
+    id("io.micronaut.build.internal.graphql-tools-core-lines")
 }
 
 // The GraphQL client (#683, #684): a runtime library for applications that call a GraphQL server. It is pure Java and compiles with
@@ -126,36 +127,7 @@ tasks.named("check") {
     dependsOn(testWithoutNetty)
 }
 
-// The published modules require the floor of the Micronaut core line (`micronaut-core-floor`), and a consumer on the floor runs this client
-// on that core. The same test classes run on a class path whose io.micronaut modules are at the floor, which proves the floor
-// (a floor below the release that the build's annotation processor needs fails these tests with a NoSuchMethodError).
-val coreFloorTestRuntimeClasspath by configurations.registering {
-    description = "The test runtime class path with the io.micronaut modules at the floor of the core line."
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    extendsFrom(configurations.testRuntimeClasspath.get())
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
-        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
-    }
-    resolutionStrategy.eachDependency {
-        if (requested.group == "io.micronaut") {
-            useVersion(libs.versions.micronaut.core.floor.get())
-            because("a consumer on the floor of the core line runs the client on that core")
-        }
-    }
-}
-val testOnCoreFloor by tasks.registering(Test::class) {
-    description = "Runs the tests of this module on the floor of the Micronaut core line."
-    group = "verification"
-    val test = sourceSets.test.get()
-    testClassesDirs = test.output.classesDirs
-    classpath = files(test.output, sourceSets.main.get().output, coreFloorTestRuntimeClasspath)
-    exclude(nettyFreeSpec)
-    shouldRunAfter(tasks.test)
-}
-tasks.named("check") {
-    dependsOn(testOnCoreFloor)
+// `testOnCoreFloor` and `testOnCoreLatest` (the core-lines plugin) leave it out too: they run with Netty.
+listOf("testOnCoreFloor", "testOnCoreLatest").forEach { name ->
+    tasks.named<Test>(name) { exclude(nettyFreeSpec) }
 }

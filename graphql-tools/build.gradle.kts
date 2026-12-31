@@ -1,6 +1,7 @@
 plugins {
     id("io.micronaut.build.internal.graphql-tools-module")
     id("io.micronaut.build.internal.graphql-tools-core-alignment")
+    id("io.micronaut.build.internal.graphql-tools-core-lines")
 }
 
 dependencies {
@@ -117,6 +118,15 @@ val publishedModulePaths = rootProject.subprojects.map { it.path }.filter { path
     val name = path.removePrefix(":").removePrefix("micronaut-")
     !name.startsWith("test-suite-") && !name.startsWith("docs-examples-") && name != "graphql-tools-bom"
 }.sorted()
+
+// These specs read the repository, the guide, the class files or the graphql-java jar as the `test` task describes them to them. Their
+// verdict does not depend on the Micronaut core, so `testOnCoreFloor` and `testOnCoreLatest` (the core-lines plugin) leave them out.
+listOf("testOnCoreFloor", "testOnCoreLatest").forEach { name ->
+    tasks.named<Test>(name) {
+        listOf("ArchitectureRules", "CheckstyleRules", "DocsCoverage", "ErrorReference", "GraphQLJavaFloorCheck", "GraphQLJavaVersion",
+            "ModuleReadmes", "PackageDocumentation").forEach { exclude("**/${it}Spec*") }
+    }
+}
 
 tasks.named<Test>("test") {
     val repositoryRoot = rootProject.layout.projectDirectory

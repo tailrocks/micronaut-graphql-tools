@@ -364,7 +364,7 @@ jobs:
       # and the same leg, in parallel, whenever this step runs (its class `librarydocs` contains the class `library` of this job). Everything
       # else of those modules stays here: compile, test compile, javadoc, checkstyle, spotless, apiCheck. The floor and ceiling legs run
       # the tests, because the graphql-java version under test is not the one `check library` runs. `check-gate.py` (rule 10) fails a list that is not the module
-      # list of the `check` command of `check-library` (plus the `testOnCoreFloor` task of the client).
+      # list of the `check` command of `check-library` (plus the `testOnCoreFloor` and `testOnCoreLatest` tasks of `graphql-tools` and of the client).
       # `allocationTest` is left out of every leg (`-x :test-suite-benchmarks:allocationTest`): it runs in the `allocation` job below, on the same legs (one after the other), on a
       # runner of its own. It is a serial tail (one fork, 40 JVMs, after every other Test task of the build), so in this job it ran alone for 3 to 9 minutes at the
       # end. `check-gate.py` (rule 12) fails a `build` that runs it or an `allocation` job that does not.
@@ -388,7 +388,10 @@ jobs:
             -x :micronaut-graphql-tools-codegen:test
             -x :micronaut-graphql-tools-maven-plugin:test
             -x :micronaut-graphql-tools-gradle-plugin:test
+            -x :micronaut-graphql-tools:testOnCoreFloor
+            -x :micronaut-graphql-tools:testOnCoreLatest
             -x :micronaut-graphql-tools-client:testOnCoreFloor
+            -x :micronaut-graphql-tools-client:testOnCoreLatest
       - name: Compare generated Kotlin bindings under KSP2 and kapt
         if: (github.event.action != 'edited' || github.event.changes.base != null) && steps.gate.outputs.library == 'true' && (matrix.graphql-java == 'default')
         shell: bash
