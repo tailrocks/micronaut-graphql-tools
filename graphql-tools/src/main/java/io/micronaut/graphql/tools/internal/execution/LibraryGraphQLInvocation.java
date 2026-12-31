@@ -115,6 +115,13 @@ import java.util.function.BiConsumer;
 @Requires(condition = LibraryBeanSelection.NoApplicationDefaultInvocation.class)
 public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
+    /**
+     * Key of the subscriber context of a WebSocket operation, under which its handler puts a {@code CompletableFuture<Void>}
+     * that completes once nothing of the execution runs any more: it outlives an operation that was cancelled or timed out
+     * while a resolver runs.
+     */
+    public static final String ENDS = "io.micronaut.graphql.tools.ends";
+
     private static final Logger LOG = LoggerFactory.getLogger(LibraryGraphQLInvocation.class);
     private static final String EXECUTOR_KEY = GraphQLToolsConfiguration.EXECUTION_EXECUTOR;
 
@@ -272,7 +279,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         if (disconnectWatcher != null && state.getHttpRequest() != null && state.getTransport() == GraphQLTransport.HTTP) {
             state.disconnectWatcher(disconnectWatcher);
         }
-        Execution execution = new Execution(data, state, timeout == null ? null : new TimeoutClaim());
+        CompletableFuture<Void> ended = state.getTransport() == GraphQLTransport.WEBSOCKET ? context.getOrDefault(ENDS, null) : null;
+        Execution execution = new Execution(data, state, timeout == null ? null : new TimeoutClaim(), ended);
         if (timeout != null) {
             ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
             execution.whenComplete((r, failure) -> timer.cancel(false));
@@ -510,10 +518,28 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         private final GraphQLInvocationData data;
         private final ExecutionState state;
         private volatile Disposable customizerSubscription;
+        private volatile boolean fetching;
         @Nullable
         private final TimeoutClaim claim;
 
-        Execution(GraphQLInvocationData data, ExecutionState state, @Nullable TimeoutClaim claim) {
+        /**
+         * True while a thread has the operation or will have it, and from the start of graphql-java until its result: the
+         * future of the operation can be done before that, because it was cancelled or timed out.
+         */
+        private volatile boolean occupied;
+        @Nullable
+        private final CompletableFuture<Void> ended;
+
+        Execution(GraphQLInvocationData data, ExecutionState state, @Nullable TimeoutClaim claim,
+                  @Nullable CompletableFuture<Void> ended) {
+            this.ended = ended;
+            if (ended != null) {
+                whenComplete((result, failure) -> {
+                    if (!occupied) {
+                        ended.complete(null);
+                    }
+                });
+            }
             this.data = data;
             this.state = state;
             this.claim = claim;
@@ -657,11 +683,32 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void run() {
-            if (state.cancelledBeforeStart()) {
-                complete(cancelled());
-                return;
+            occupied = true;
+            try {
+                if (state.cancelledBeforeStart()) {
+                    complete(cancelled());
+                    return;
+                }
+                inContext(this::start);
+            } finally {
+                release();
             }
-            inContext(this::start);
+        }
+
+        /** Ends the operation where the thread that had it leaves without graphql-java running. */
+        private void release() {
+            if (!fetching) {
+                occupied = false;
+                if (isDone()) {
+                    end();
+                }
+            }
+        }
+
+        private void end() {
+            if (ended != null) {
+                ended.complete(null);
+            }
         }
 
         private void inContext(Runnable body) {
@@ -725,13 +772,16 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void customized(ExecutionInput customized) {
+            occupied = true;
             if (executor != null) {
                 try {
                     executor.execute(() -> inContext(() -> executeCustomized(customized)));
                 } catch (RejectedExecutionException e) {
                     reject(e, customized);
+                    release();
                 } catch (RuntimeException e) {
                     completeExceptionally(e);
+                    release();
                 }
             } else {
                 inContext(() -> executeCustomized(customized));
@@ -739,6 +789,15 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeCustomized(ExecutionInput customized) {
+            occupied = true;
+            try {
+                runCustomized(customized);
+            } finally {
+                release();
+            }
+        }
+
+        private void runCustomized(ExecutionInput customized) {
             if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
@@ -767,7 +826,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 if (fallbackDelayNanos != 0 && hasLoaders(input)) {
                     scheduleDispatchFallback(input.getDataLoaderRegistry());
                 }
-                graphQL.executeAsync(input).whenComplete(this);
+                CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
+                fetching = true;
+                execution.whenComplete(this);
             }
         }
 
@@ -808,6 +869,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void accept(ExecutionResult executionResult, Throwable failure) {
+            // before the answer: whoever receives it sees that nothing runs any more
+            end();
             try {
                 answer(executionResult, failure);
             } catch (Throwable e) {

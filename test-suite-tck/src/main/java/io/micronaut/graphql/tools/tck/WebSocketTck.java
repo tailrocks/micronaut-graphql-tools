@@ -124,6 +124,7 @@ public final class WebSocketTck {
             "apollo-foreign-origin-refused",
             "operations-over-limit",
             "apollo-operations-over-limit",
+            "stopped-operation-counts",
             "unread-answers-close");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
@@ -158,6 +159,9 @@ public final class WebSocketTck {
         }
         if (check.startsWith("empty-values-under-non-default")) {
             properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
+        }
+        if ("stopped-operation-counts".equals(check)) {
+            properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 1);
         }
         if (check.endsWith("operations-over-limit")) {
             properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 2);
@@ -274,6 +278,7 @@ public final class WebSocketTck {
                 case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
                 case "operations-over-limit" -> operationsOverLimit(env);
                 case "apollo-operations-over-limit" -> apolloOperationsOverLimit(env);
+                case "stopped-operation-counts" -> stoppedOperationCounts(env);
                 case "unread-answers-close" -> unreadAnswersClose(env);
                 case "document-tokens-over-limit" -> documentTokensOverLimit(env);
                 case "apollo-document-tokens-over-limit" -> apolloDocumentTokensOverLimit(env);
@@ -721,6 +726,24 @@ public final class WebSocketTck {
             String error = socket.nextRaw();
             expect(true, error.startsWith("{\"type\":\"error\",\"id\":\"1\"")
                     && error.contains("maximum number of fragment definitions exceeded 2 > 1"), error);
+        }
+    }
+
+    // A query that the client stops while its resolver runs counts until the resolver returns.
+    private static void stoppedOperationCounts(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            socket.subscribe("1", "{ held }");
+            // long enough for the resolver to have started, well within the time it sleeps
+            Thread.sleep(500);
+            socket.send(Map.of("id", "1", "type", "complete"));
+            socket.subscribe("2", "{ __typename }");
+            Map<String, Object> refused = socket.next();
+            expect("error", refused.get("type"), refused);
+            expect(true, refused.toString().contains("TOO_MANY_OPERATIONS"), refused);
+            Thread.sleep(3000);
+            socket.subscribe("3", "{ __typename }");
+            expect("next", socket.next().get("type"), "the operation after the resolver returned");
         }
     }
 

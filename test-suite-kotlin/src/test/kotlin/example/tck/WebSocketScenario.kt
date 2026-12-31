@@ -156,6 +156,11 @@ class Tick(val number: Int, val sourceNonBlocking: Boolean)
 @Requires(property = "tck.scenario", value = "websocket")
 class WebSocketQueries(private val cancelled: CancelledStreams) {
 
+    fun held(): Boolean {
+        TimeUnit.SECONDS.sleep(2)
+        return true
+    }
+
     fun onEventLoop(): Boolean {
         TimeUnit.MILLISECONDS.sleep(50)
         return Thread.currentThread() is NonBlocking

@@ -68,6 +68,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import reactor.util.context.Context;
 
 /**
  * The deprecated Apollo {@code graphql-ws} sub-protocol ({@code subscriptions-transport-ws}), served by the library in place of
@@ -341,16 +342,23 @@ public class LibraryGraphQLApolloWsHandler {
             LOG.info("An operation with the id of a new one already runs");
             return;
         }
+        CompletableFuture<Void> ended = new CompletableFuture<>();
+        if (invocation instanceof LibraryGraphQLInvocation) {
+            // an operation that is stopped while a resolver runs counts against the limit until the resolver returns
+            state.runsUntil(handle, ended);
+        }
         Publisher<ExecutionResult> results;
         try {
             results = execute(data, state);
         } catch (RuntimeException e) {
             // the id is free again for the next start
+            ended.complete(null);
             state.finished(id, handle);
             throw e;
         }
         AtomicReference<Throwable> endedBy = new AtomicReference<>();
         Mono<Void> operation = Flux.from(results)
+                .contextWrite(Context.of(LibraryGraphQLInvocation.ENDS, ended))
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
                         ? LibraryGraphQLWsHandler.asResults(events, endedBy).concatMap(event -> result(session, id, event))
                         : result(session, id, result))

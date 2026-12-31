@@ -4,6 +4,8 @@ extend type Query {
   number: Int!
   # sleeps, so a resolver that blocks the event loop would show: says whether it runs on an event loop thread
   onEventLoop: Boolean!
+  # answers after two seconds, and holds its thread meanwhile
+  held: Boolean!
   # the attribute "user" that the connection interceptor accepted the connection with
   connectionUser: String
   # always null: a data object that holds only this field
