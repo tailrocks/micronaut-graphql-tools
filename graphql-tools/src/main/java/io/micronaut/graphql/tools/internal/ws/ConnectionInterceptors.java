@@ -92,7 +92,7 @@ final class ConnectionInterceptors {
         try {
             target.execute(intercept);
         } catch (RejectedExecutionException e) {
-            LOG.warn("The executor rejected the interceptors of a connection: {}", e.toString());
+            LOG.warn("The executor rejected the interceptors of a connection: {}", e.getClass().getName());
             busy.run();
         } catch (RuntimeException e) {
             fail(failure, e);
@@ -112,7 +112,7 @@ final class ConnectionInterceptors {
     }
 
     private static void fail(Consumer<Throwable> failure, Throwable cause) {
-        LOG.warn("The interceptors of a connection could not decide: {}", cause.toString());
+        LOG.warn("The interceptors of a connection could not decide: {}", cause.getClass().getName());
         failure.accept(cause);
     }
 
@@ -127,7 +127,7 @@ final class ConnectionInterceptors {
                 attributes.putAll(result.getAttributes());
             }
         } catch (RuntimeException e) {
-            LOG.warn("A GraphQLConnectionInterceptor failed, so the connection is rejected: {}", e.toString());
+            LOG.warn("A GraphQLConnectionInterceptor failed, so the connection is rejected: {}", e.getClass().getName());
             return GraphQLConnectionResult.reject();
         }
         return GraphQLConnectionResult.accept(attributes);

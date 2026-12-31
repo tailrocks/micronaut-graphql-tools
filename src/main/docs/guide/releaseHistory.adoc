@@ -1,5 +1,16 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+=== Breaking changes
+
+* A WebSocket connection, of either protocol, now runs at most 100 operations at once: one beyond it is answered with an `error` message and the code `TOO_MANY_OPERATIONS`. Set `micronaut.graphql.tools.web-socket.max-operations` to raise the limit, or to `0` for none. See <<connectionLimits,Limits of a connection>>.
+* A WebSocket client that does not read its answers is no longer served without bound: above 4194304 unwritten characters the server stops reading from it, and it closes the connection with `1008` after `30s`, or at once above four times that bound. The settings are `micronaut.graphql.tools.web-socket.max-unsent-characters` (`0` for no bound) and `unsent-timeout`.
+
+=== What this release changes
+
+* The log lines of the WebSocket handlers no longer quote the operation id or the message type that a client sent, and name a failure by its class only, without its message and stack trace.
+
 == 1.0.0-RC8
 
 The eighth release candidate of the 1.0 line, on `1.0.x`. It carries one fix found since 1.0.0-RC7, for the GraphQL client on the JDK HTTP client without Netty. The final `1.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).

@@ -103,6 +103,7 @@ public class LibraryGraphQLWsHandler {
     private final JsonMapper json;
     private final GraphQLJsonSerializer serializer;
     private final ConnectionInterceptors interceptors;
+    private final GraphQLToolsConfiguration.WebSocketConfiguration limits;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
@@ -125,6 +126,7 @@ public class LibraryGraphQLWsHandler {
         this.scheduler = scheduler;
         this.json = json;
         this.serializer = serializer;
+        this.limits = toolsConfiguration.getWebSocket();
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -134,7 +136,7 @@ public class LibraryGraphQLWsHandler {
      */
     @OnOpen
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
-        WsSessionState state = new WsSessionState(request);
+        WsSessionState state = new WsSessionState(request, session, scheduler, limits);
         session.put(WsSessionState.KEY, state);
         state.startInitTimeout(scheduler, configuration.getConnectionInitWaitTimeout(), session);
     }
@@ -142,13 +144,15 @@ public class LibraryGraphQLWsHandler {
     /**
      * @param message the text of one message of the client
      * @param session the session
+     * @return {@code null}, or what completes once the unwritten answers are within their bound, which pauses the reading
      */
     @OnMessage
-    public void onMessage(String message, WebSocketSession session) {
+    @Nullable
+    public Publisher<Void> onMessage(String message, WebSocketSession session) {
         WsSessionState state = session.get(WsSessionState.KEY, WsSessionState.class).orElse(null);
         if (state == null) {
             session.close(CloseReason.INTERNAL_ERROR);
-            return;
+            return null;
         }
         Map<String, Object> parsed;
         String type;
@@ -157,11 +161,11 @@ public class LibraryGraphQLWsHandler {
             type = parsed.get("type") instanceof String t ? t : null;
         } catch (IOException | RuntimeException e) {
             invalid(session);
-            return;
+            return null;
         }
         if (type == null) {
             invalid(session);
-            return;
+            return null;
         }
         switch (type) {
             case "connection_init" -> connectionInit(parsed, session, state);
@@ -177,6 +181,7 @@ public class LibraryGraphQLWsHandler {
             }
             default -> invalid(session);
         }
+        return state.readGate();
     }
 
     /**
@@ -229,6 +234,11 @@ public class LibraryGraphQLWsHandler {
         GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,
                 variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
 
+        if (state.full(id)) {
+            send(session, error(id, List.of(Map.of("message", WsSessionState.TOO_MANY_OPERATIONS,
+                    "extensions", Map.of("code", WsSessionState.TOO_MANY_OPERATIONS_CODE))))).subscribe();
+            return;
+        }
         Disposable.Swap handle = Disposables.swap();
         if (!state.register(id, handle)) {
             session.close(new CloseReason(4409, "Subscriber for this operation id already exists."));
@@ -247,7 +257,8 @@ public class LibraryGraphQLWsHandler {
                     return finish(state, id, handle, () -> errors.isEmpty() ? send(session, Map.of("id", id, "type", "complete")) : send(session, error(id, errors)));
                 }))
                 .onErrorResume(failure -> {
-                    LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
+                    // neither the id, a text of the client, nor the text of the failure, which may quote one, is logged
+                    LOG.warn("An operation of a WebSocket connection failed: {}", failure.getClass().getName());
                     return finish(state, id, handle, () -> send(session, error(id, List.of(Map.of("message", GENERIC_FAILURE)))));
                 })
                 .doFinally(signal -> state.finished(id, handle))
@@ -382,7 +393,7 @@ public class LibraryGraphQLWsHandler {
         } catch (RuntimeException e) {
             return Mono.error(e);
         }
-        return Mono.from(session.send(text)).then();
+        return WsSessionState.write(session, text);
     }
 
     /**

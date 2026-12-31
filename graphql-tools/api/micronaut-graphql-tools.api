@@ -74,6 +74,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$Precedence getPrecedence();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ProtectionConfiguration getProtection();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration getSchema();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WebSocketConfiguration getWebSocket();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration();
   public java.lang.String getTypeClassConvention();
   public java.util.List<java.lang.String> getResolverDirectives();
@@ -104,6 +105,7 @@ public class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration {
   public void setSchema(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$SchemaConfiguration);
   public void setStrict(boolean);
   public void setTypeClassConvention(java.lang.String);
+  public void setWebSocket(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WebSocketConfiguration);
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$AllowConfiguration {
@@ -208,6 +210,19 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setExpectedFiles(java.util.List<java.lang.String>);
   public void setLocations(java.util.List<java.lang.String>);
   public void setMaxTokens(java.lang.Integer);
+}
+
+public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WebSocketConfiguration {
+  public int getMaxOperations();
+  public int getMaxUnsentCharacters();
+  public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WebSocketConfiguration();
+  public java.time.Duration getUnsentTimeout();
+  public static final int DEFAULT_MAX_OPERATIONS = 100;
+  public static final int DEFAULT_MAX_UNSENT_CHARACTERS = 4194304;
+  public static final java.time.Duration DEFAULT_UNSENT_TIMEOUT;
+  public void setMaxOperations(int);
+  public void setMaxUnsentCharacters(int);
+  public void setUnsentTimeout(java.time.Duration);
 }
 
 public class io.micronaut.graphql.tools.config.SharedDataLoaderConfiguration {
