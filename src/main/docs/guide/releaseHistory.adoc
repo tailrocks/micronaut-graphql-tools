@@ -11,6 +11,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * `micronaut.graphql.tools.execution.lenient-variables` set to `true` reads variables loosely: a text as a number or a flag, and a number as a text. Default `false`.
 * `micronaut.graphql.tools.http.cancel-on-disconnect` set to `false` carries an HTTP operation to its end when its client leaves. Default `true`, as before. See <<cancellation,Cancellation>>.
 * A `GraphQLExecutionRequest` is found from a `GraphQLContext` with `GraphQLExecutionRequest.of`, so a `GraphQLExecutionInputCustomizer` reads the transport and the connection attributes, and `addToPropagatedContext` lets a contributor add an element that the resolvers run with.
+* `micronaut.graphql.tools.upload.scalar.enabled` set to `false` leaves the `Upload` scalar to a mapping of the application.
 * The upload module marks its route with `@GraphQLUploadRoute`, so a server filter can tell it apart.
 
 == 1.0.0-RC9
