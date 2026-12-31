@@ -847,6 +847,8 @@ public class GraphQLToolsConfiguration {
         private Duration fieldTimeout;
         private Map<String, Duration> fieldTimeouts = Map.of();
         private boolean lenientVariables;
+        @Nullable
+        private Duration responseTimeout;
 
         /**
          * @return whether a variable of another JSON type is read as its {@code Int}, {@code Float}, {@code Boolean} or
@@ -867,6 +869,30 @@ public class GraphQLToolsConfiguration {
          */
         public void setLenientVariables(boolean lenientVariables) {
             this.lenientVariables = lenientVariables;
+        }
+
+        /**
+         * @return how long the answer may take once the root resolvers have returned, or {@code null} for no limit
+         */
+        @Nullable
+        public Duration getResponseTimeout() {
+            return responseTimeout;
+        }
+
+        /**
+         * Sets how long the client waits for the answer once the root resolvers have returned, that is for the asynchronous
+         * fields and the data loaders. After it the client gets the same {@code EXECUTION_TIMEOUT} answer as with
+         * {@link #setTimeout execution.timeout}. A query then fetches no further field; a mutation goes on, so that all it
+         * has to write is written. The time that a root resolver takes on the thread of the operation is not counted, so a
+         * slow synchronous mutation is not cut. Default: none.
+         *
+         * @param responseTimeout the time, positive, or {@code null} for no limit
+         */
+        public void setResponseTimeout(@Nullable Duration responseTimeout) {
+            if (responseTimeout != null && (responseTimeout.isZero() || responseTimeout.isNegative())) {
+                throw new IllegalArgumentException(PREFIX + ".execution.response-timeout must be positive: " + responseTimeout);
+            }
+            this.responseTimeout = responseTimeout;
         }
 
         /**

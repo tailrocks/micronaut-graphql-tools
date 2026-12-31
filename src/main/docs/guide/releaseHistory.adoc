@@ -8,6 +8,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === What this release changes
 
+* `micronaut.graphql.tools.execution.response-timeout` answers the client when the asynchronous part of an operation takes too long: a query stops fetching, a mutation goes on. Default: none.
 * `micronaut.graphql.tools.execution.lenient-variables` set to `true` reads variables loosely: a text as a number or a flag, and a number as a text. Default `false`.
 * `micronaut.graphql.tools.http.cancel-on-disconnect` set to `false` carries an HTTP operation to its end when its client leaves. Default `true`, as before. See <<cancellation,Cancellation>>.
 * A `GraphQLExecutionRequest` is found from a `GraphQLContext` with `GraphQLExecutionRequest.of`, so a `GraphQLExecutionInputCustomizer` reads the transport and the connection attributes, and `addToPropagatedContext` lets a contributor add an element that the resolvers run with.
