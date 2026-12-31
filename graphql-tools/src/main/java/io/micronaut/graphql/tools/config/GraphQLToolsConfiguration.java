@@ -94,6 +94,7 @@ public class GraphQLToolsConfiguration {
     private ExecutionConfiguration execution = new ExecutionConfiguration();
     private ErrorsConfiguration errors = new ErrorsConfiguration();
     private ProtectionConfiguration protection = new ProtectionConfiguration();
+    private WsConfiguration graphqlWs = new WsConfiguration();
 
     /**
      * @return how a field is bound when both a member of its Java type (a property or a {@code @GraphQLField} method)
@@ -352,6 +353,21 @@ public class GraphQLToolsConfiguration {
     }
 
     /**
+     * @return the limits of a WebSocket connection
+     */
+    @NonNull
+    public WsConfiguration getGraphqlWs() {
+        return graphqlWs;
+    }
+
+    /**
+     * @param graphqlWs the limits of a WebSocket connection
+     */
+    public void setGraphqlWs(@NonNull WsConfiguration graphqlWs) {
+        this.graphqlWs = graphqlWs;
+    }
+
+    /**
      * Options of the handling of the exceptions that resolvers throw, under
      * {@value GraphQLToolsConfiguration#PREFIX}{@code .errors}.
      */
@@ -399,6 +415,90 @@ public class GraphQLToolsConfiguration {
             this.stackTraces = stackTraces;
         }
 
+    }
+
+    /**
+     * The limits of one WebSocket connection, of both sub-protocols. They bound what one client can make the server do and keep.
+     */
+    @ConfigurationProperties("graphql-ws")
+    public static class WsConfiguration {
+
+        /** The default of {@link #getMaxOperations()}. */
+        public static final int DEFAULT_MAX_OPERATIONS = 100;
+        /** The default of {@link #getMaxUnsentCharacters()}. */
+        public static final int DEFAULT_MAX_UNSENT_CHARACTERS = 4 * 1024 * 1024;
+        /** The default of {@link #getUnsentTimeout()}. */
+        public static final Duration DEFAULT_UNSENT_TIMEOUT = Duration.ofSeconds(30);
+
+        private int maxOperations = DEFAULT_MAX_OPERATIONS;
+        private int maxUnsentCharacters = DEFAULT_MAX_UNSENT_CHARACTERS;
+        private Duration unsentTimeout = DEFAULT_UNSENT_TIMEOUT;
+
+        /**
+         * @return the most operations that one connection runs at once, {@code 0} for no limit
+         */
+        public int getMaxOperations() {
+            return maxOperations;
+        }
+
+        /**
+         * Sets how many operations one connection runs at once. An operation beyond it is not executed: it is answered
+         * with an {@code error} message of its id and the code {@code TOO_MANY_OPERATIONS}, and the connection stays open.
+         * An operation counts from its {@code subscribe} or {@code start} until it ends. {@code 0} removes the limit.
+         * Default: {@code 100}.
+         *
+         * @param maxOperations the maximum number of running operations
+         */
+        public void setMaxOperations(int maxOperations) {
+            if (maxOperations < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-operations must not be negative: " + maxOperations);
+            }
+            this.maxOperations = maxOperations;
+        }
+
+        /**
+         * @return how many characters of answers may wait to be written to one connection, {@code 0} for no limit
+         */
+        public int getMaxUnsentCharacters() {
+            return maxUnsentCharacters;
+        }
+
+        /**
+         * Sets how many characters of answers may wait to be written to one connection, which happens when its client does
+         * not read them. Above it no further message of the client is read. The connection is closed with {@code 1008} when
+         * the answers stay above it for {@code unsent-timeout}, or at once when more than one answer waits and together
+         * they are four times as long. One long answer alone never closes a connection at once. {@code 0} removes the limit.
+         * Default: {@code 4194304}.
+         *
+         * @param maxUnsentCharacters the bound of the unwritten answers
+         */
+        public void setMaxUnsentCharacters(int maxUnsentCharacters) {
+            if (maxUnsentCharacters < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-unsent-characters must not be negative: " + maxUnsentCharacters);
+            }
+            this.maxUnsentCharacters = maxUnsentCharacters;
+        }
+
+        /**
+         * @return how long the unwritten answers may stay above {@link #getMaxUnsentCharacters()}
+         */
+        @NonNull
+        public Duration getUnsentTimeout() {
+            return unsentTimeout;
+        }
+
+        /**
+         * Sets how long the unwritten answers of a connection may stay above {@code max-unsent-characters} before it is
+         * closed. Default: {@code 30s}.
+         *
+         * @param unsentTimeout a positive duration
+         */
+        public void setUnsentTimeout(@NonNull Duration unsentTimeout) {
+            if (unsentTimeout.isZero() || unsentTimeout.isNegative()) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.unsent-timeout must be positive: " + unsentTimeout);
+            }
+            this.unsentTimeout = unsentTimeout;
+        }
     }
 
     /**

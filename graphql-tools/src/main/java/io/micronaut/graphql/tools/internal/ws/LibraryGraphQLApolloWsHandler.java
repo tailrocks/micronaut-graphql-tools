@@ -118,6 +118,7 @@ public class LibraryGraphQLApolloWsHandler {
     private final GraphQLWsConfiguration wsConfiguration;
     private final TaskScheduler scheduler;
     private final ConnectionInterceptors interceptors;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
 
     /**
      * @param invocation         the invocation of the application
@@ -142,6 +143,7 @@ public class LibraryGraphQLApolloWsHandler {
         this.configuration = configuration;
         this.wsConfiguration = wsConfiguration;
         this.scheduler = scheduler;
+        this.limits = toolsConfiguration.getGraphqlWs();
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -151,7 +153,7 @@ public class LibraryGraphQLApolloWsHandler {
      */
     @OnOpen
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
-        WsSessionState state = new WsSessionState(request);
+        WsSessionState state = new WsSessionState(request, session, scheduler, limits);
         session.put(WsSessionState.KEY, state);
         state.startInitTimeout(scheduler, wsConfiguration.getConnectionInitWaitTimeout(), session);
     }
@@ -159,12 +161,14 @@ public class LibraryGraphQLApolloWsHandler {
     /**
      * @param message the text of one message of the client
      * @param session the session
+     * @return {@code null}, or what completes once the unwritten answers are within their bound, which pauses the reading
      */
     @OnMessage
-    public void onMessage(String message, WebSocketSession session) {
+    @Nullable
+    public Publisher<Void> onMessage(String message, WebSocketSession session) {
         WsSessionState state = session.get(WsSessionState.KEY, WsSessionState.class).orElse(null);
         if (state == null) {
-            return;
+            return null;
         }
         Map<String, Object> parsed;
         try {
@@ -172,23 +176,24 @@ public class LibraryGraphQLApolloWsHandler {
         } catch (IOException | RuntimeException e) {
             LOG.warn("Error deserializing a message of {} characters received from a client", message.length());
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if (parsed == null) {
             LOG.warn("A message of the client is the JSON value null");
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if (!(parsed.get("type") instanceof String type)) {
             LOG.warn("Type was null on operation message");
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if ("connection_init".equals(type)) {
             connectionInit(parsed, session, state);
         } else {
             boolean taken = state.afterDecision(() -> handle(type, parsed, session, state), failure -> {
-                LOG.warn("The Apollo message '{}' failed, so the connection is closed: {}", type, failure.toString());
+                // neither the type, a text of the client, nor the text of the failure is logged
+                LOG.warn("An Apollo message failed, so the connection is closed: {}", failure.getClass().getName());
                 session.close(CloseReason.INTERNAL_ERROR);
             });
             if (!taken) {
@@ -198,6 +203,7 @@ public class LibraryGraphQLApolloWsHandler {
                 session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
             }
         }
+        return state.readGate();
     }
 
     /** As the controller of {@code micronaut-graphql} did, an exception of the server while a message is handled is answered with {@code connection_error} and the connection stays open. */
@@ -208,12 +214,12 @@ public class LibraryGraphQLApolloWsHandler {
                 case "stop" -> stop(parsed, session, state);
                 case "connection_terminate" -> state.terminate();
                 default -> {
-                    LOG.warn("Could not map {} to a known client type.", type);
+                    LOG.warn("A message of the client has an unknown type");
                     connectionError(session);
                 }
             }
         } catch (RuntimeException e) {
-            LOG.warn("The Apollo message '{}' could not be handled: {}", type, e.toString());
+            LOG.warn("An Apollo message could not be handled: {}", e.getClass().getName());
             connectionError(session);
         }
     }
@@ -277,7 +283,7 @@ public class LibraryGraphQLApolloWsHandler {
             answer = answer.then(Mono.defer(() -> send(session, new GraphQLApolloWsResponse(ServerType.GQL_CONNECTION_KEEP_ALIVE))));
         }
         answer.subscribe(null, failure -> {
-            LOG.debug("The acknowledgement of a connection could not be written, so it is closed: {}", failure.toString());
+            LOG.debug("The acknowledgement of a connection could not be written, so it is closed: {}", failure.getClass().getName());
             closeAndRelease(session, state, CloseReason.INTERNAL_ERROR, decided);
         }, () -> decided.complete(true));
     }
@@ -307,7 +313,7 @@ public class LibraryGraphQLApolloWsHandler {
             return;
         }
         if (!(message.get("payload") instanceof Map<?, ?> payload) || !(payload.get("query") instanceof String query) || query.isEmpty()) {
-            LOG.info("Payload was null or query empty for operation {}", id);
+            LOG.info("Payload was null or query empty for an operation");
             send(session, new GraphQLApolloWsResponse(ServerType.GQL_ERROR, id)).subscribe();
             return;
         }
@@ -326,9 +332,13 @@ public class LibraryGraphQLApolloWsHandler {
         GraphQLInvocationData data = new GraphQLInvocationData(query, operationName instanceof String name ? name : null,
                 variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
 
+        if (state.full(id)) {
+            refuse(session, id, state.tooManyOperations(), WsSessionState.TOO_MANY_OPERATIONS_CODE).subscribe();
+            return;
+        }
         Disposable.Swap handle = Disposables.swap();
         if (!state.register(id, handle)) {
-            LOG.info("Already subscribed to operation {}", id);
+            LOG.info("An operation with the id of a new one already runs");
             return;
         }
         Publisher<ExecutionResult> results;
@@ -349,10 +359,10 @@ public class LibraryGraphQLApolloWsHandler {
                 .onErrorResume(failure -> {
                     MutationOverGetException refusal = refusalOf(failure);
                     if (refusal != null) {
-                        LOG.info("The mutation of operation {} was refused: a mutation cannot be executed over the Apollo protocol", id);
+                        LOG.info("A mutation was refused: a mutation cannot be executed over the Apollo protocol");
                         return finish(state, id, handle, () -> refuse(session, id, refusal));
                     }
-                    LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
+                    LOG.warn("An operation of a WebSocket connection failed: {}", failure.getClass().getName());
                     return finish(state, id, handle, () -> send(session, new GraphQLApolloWsResponse(ServerType.GQL_ERROR, id)));
                 })
                 .doFinally(signal -> state.finished(id, handle))
@@ -380,15 +390,19 @@ public class LibraryGraphQLApolloWsHandler {
         if (mutation == null) {
             return false;
         }
-        LOG.info("The mutation of operation {} was refused: a mutation cannot be executed over the Apollo protocol", id);
+        LOG.info("A mutation was refused: a mutation cannot be executed over the Apollo protocol");
         refuse(session, id, MutationOverGetException.overApollo(mutation.getName())).subscribe();
         return true;
     }
 
     private Mono<Void> refuse(WebSocketSession session, String id, MutationOverGetException refusal) {
+        return refuse(session, id, refusal.getMessage(), "METHOD_NOT_ALLOWED");
+    }
+
+    private Mono<Void> refuse(WebSocketSession session, String id, String message, String code) {
         Map<String, Object> error = new LinkedHashMap<>();
-        error.put("message", refusal.getMessage());
-        error.put("extensions", Map.of("code", "METHOD_NOT_ALLOWED"));
+        error.put("message", message);
+        error.put("extensions", Map.of("code", code));
         return send(session, new GraphQLApolloWsResponse(ServerType.GQL_ERROR, id, new GraphQLResponseBody(Map.of("errors", List.of(error)))));
     }
 
@@ -430,7 +444,7 @@ public class LibraryGraphQLApolloWsHandler {
         if (!session.isOpen()) {
             return Mono.empty();
         }
-        return Mono.from(session.send(serializer.serialize(response))).then();
+        return WsSessionState.write(session, serializer.serialize(response));
     }
 
     @SuppressWarnings("unchecked")
