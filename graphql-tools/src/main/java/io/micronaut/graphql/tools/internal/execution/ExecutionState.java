@@ -43,12 +43,7 @@ import java.util.concurrent.Executor;
 @Internal
 public final class ExecutionState implements GraphQLExecutionRequest {
 
-    private static final Object KEY = new Object() {
-        @Override
-        public String toString() {
-            return "micronaut-graphql-tools.execution-state";
-        }
-    };
+    private static final Object KEY = GraphQLExecutionRequest.class;
 
     private static final byte RUNNING = 0;
     private static final byte CLIENT_GONE = 1;
@@ -71,6 +66,8 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     private final @Nullable String customizer;
     // written by the execution thread, read by the timeout timer thread
     private volatile ExecutionInput executionInput;
+    // the input above is the one that the application's customizer was given and has not answered yet
+    private volatile boolean customizing;
 
     /**
      * Public for the benchmarks of this repository, which build an execution without the invocation; the library's
@@ -156,6 +153,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @param element what the continuations of the execution run with, for example the current span of a request
      * @return the propagated context of the execution, with the element in it
      */
+    @Override
     public PropagatedContext addToPropagatedContext(PropagatedContextElement element) {
         PropagatedContext extended = propagatedContext.plus(element);
         propagatedContext = extended;
@@ -393,6 +391,17 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     void executionInput(ExecutionInput input) {
         this.executionInput = input;
+    }
+
+    void customizing(boolean waiting) {
+        this.customizing = waiting;
+    }
+
+    /**
+     * @return whether the execution has no input of its own yet: none, or only the one that the customizer was asked about
+     */
+    boolean lacksExecutionInput() {
+        return executionInput == null || customizing;
     }
 
     /**

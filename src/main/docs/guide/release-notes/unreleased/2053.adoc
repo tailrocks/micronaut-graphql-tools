@@ -1,0 +1,1 @@
+* Server code can read the request behind a `GraphQLContext` (`GraphQLExecutionRequest.of`), add propagated context elements from a contributor (`addToPropagatedContext`), tell the upload route apart (`@GraphQLUploadRoute`), and let a request finish after its client left (`micronaut.graphql.tools.http.cancel-on-disconnect=false`).

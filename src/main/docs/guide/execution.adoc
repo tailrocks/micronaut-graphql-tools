@@ -154,6 +154,8 @@ An execution is cancelled when its client goes away: an HTTP client that closes 
 * The stream of a subscription is cancelled upstream.
 * A synchronous resolver that is already running finishes.
 
+An application that must finish what it has started, such as a payment that a mutation makes in two fields, sets `micronaut.graphql.tools.http.cancel-on-disconnect` to `false`: the library then does not watch the connection of an HTTP request, and the operation runs to its end. WebSocket operations are cancelled as before.
+
 The `micronaut.graphql.tools.execution.timeout` key cancels an execution the same way when it runs too long (see <<protection,Protection>>).
 
 The example has a slow async field, and a child field of its result that counts its runs. A client that closes the connection while the first field is pending leaves the count unchanged:

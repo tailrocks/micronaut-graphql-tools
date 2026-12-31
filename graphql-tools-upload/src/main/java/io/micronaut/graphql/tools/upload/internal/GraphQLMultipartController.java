@@ -29,6 +29,7 @@ import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.graphql.tools.internal.http.GraphQLHttpResponses;
 import io.micronaut.graphql.tools.upload.GraphQLUpload;
+import io.micronaut.graphql.tools.upload.GraphQLUploadRoute;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -59,6 +60,7 @@ import java.util.Map;
  * not buffered beyond what the server configuration says. The files are discarded when the response is complete.</p>
  */
 @Internal
+@GraphQLUploadRoute
 @Controller("${graphql.path:/graphql}")
 @RequiresGraphQL
 @RequiresLibraryHttp

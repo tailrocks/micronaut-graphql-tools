@@ -1392,6 +1392,7 @@ public class GraphQLToolsConfiguration {
 
         private boolean enabled = true;
         private GetConfiguration get = new GetConfiguration();
+        private boolean cancelOnDisconnect = true;
         private @Nullable Integer executionTimeoutStatus;
         private @Nullable Integer executionRejectedStatus;
 
@@ -1428,6 +1429,25 @@ public class GraphQLToolsConfiguration {
         public void setGet(GetConfiguration get) {
             ArgumentUtils.requireNonNull("get", get);
             this.get = get;
+        }
+
+        /**
+         * @return whether an HTTP operation is cancelled when its client leaves
+         */
+        public boolean isCancelOnDisconnect() {
+            return cancelOnDisconnect;
+        }
+
+        /**
+         * Sets whether an HTTP operation is cancelled when the library notices that its client closed the connection, after
+         * which no further resolver method starts. {@code false} carries every operation to its end, so that the later
+         * fields of a mutation still write; {@code execution.timeout} still applies. WebSocket operations are not affected:
+         * a client stops them with a message or by closing the connection. Default: {@code true}.
+         *
+         * @param cancelOnDisconnect whether to cancel
+         */
+        public void setCancelOnDisconnect(boolean cancelOnDisconnect) {
+            this.cancelOnDisconnect = cancelOnDisconnect;
         }
 
         /**
