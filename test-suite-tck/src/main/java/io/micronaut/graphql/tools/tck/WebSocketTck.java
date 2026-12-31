@@ -772,16 +772,20 @@ public final class WebSocketTck {
 
     private static void apolloOperationsOverLimit(Env env) throws Exception {
         try (Socket socket = env.connectApollo()) {
-            socket.sendInit(TOKEN);
-            socket.nextRaw();
+            socket.init(TOKEN);
             for (String id : List.of("1", "2")) {
                 socket.start(id, "subscription { endless { number } }");
-                expect(true, socket.nextRaw().contains("\"data\""), "the first event of " + id);
+                expect("data", socket.next().get("type"), "the first event of " + id);
             }
             socket.start("3", "{ __typename }");
-            String error = socket.nextRaw();
-            expect(true, error.startsWith("{\"type\":\"error\",\"id\":\"3\"")
-                    && error.contains("This connection already runs 2 operations, the most it may.") && error.contains("TOO_MANY_OPERATIONS"), error);
+            Map<String, Object> error = socket.next();
+            // an event of a stream that runs may come first
+            while (!"3".equals(error.get("id"))) {
+                error = socket.next();
+            }
+            expect("error", error.get("type"), error);
+            expect(true, error.toString().contains("This connection already runs 2 operations, the most it may.")
+                    && error.toString().contains("TOO_MANY_OPERATIONS"), error);
         }
     }
 

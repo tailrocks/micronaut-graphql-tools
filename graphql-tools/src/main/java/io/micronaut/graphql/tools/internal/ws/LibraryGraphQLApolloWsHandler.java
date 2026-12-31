@@ -145,10 +145,11 @@ public class LibraryGraphQLApolloWsHandler {
     /**
      * @param message the text of one message of the client
      * @param session the session
-     * @return {@code null}, or what completes once the unwritten answers are within their bound, which pauses the reading
+     * @return {@code null}, or a publisher that completes once the unwritten answers are within their bound, which pauses the
+     * reading; declared as {@code Object}, because Micronaut 5 takes a declared publisher type for one that is never {@code null}
      */
     @OnMessage
-    public @Nullable Publisher<Void> onMessage(String message, WebSocketSession session) {
+    public @Nullable Object onMessage(String message, WebSocketSession session) {
         WsSessionState state = session.get(WsSessionState.KEY, WsSessionState.class).orElse(null);
         if (state == null) {
             return null;
