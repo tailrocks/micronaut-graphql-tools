@@ -162,11 +162,13 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration {
+  public boolean isCancelOnDisconnect();
   public boolean isEnabled();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration getGet();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration();
   public java.lang.Integer getExecutionRejectedStatus();
   public java.lang.Integer getExecutionTimeoutStatus();
+  public void setCancelOnDisconnect(boolean);
   public void setEnabled(boolean);
   public void setExecutionRejectedStatus(java.lang.Integer);
   public void setExecutionTimeoutStatus(java.lang.Integer);
@@ -468,6 +470,8 @@ public interface io.micronaut.graphql.tools.execution.GraphQLExecutionRequest {
   public abstract io.micronaut.graphql.tools.execution.GraphQLTransport getTransport();
   public abstract io.micronaut.http.HttpRequest<?> getHttpRequest();
   public abstract java.util.Optional<io.micronaut.http.MutableHttpResponse<?>> getHttpResponse();
+  public default io.micronaut.core.propagation.PropagatedContext addToPropagatedContext(io.micronaut.core.propagation.PropagatedContextElement);
+  public static java.util.Optional<io.micronaut.graphql.tools.execution.GraphQLExecutionRequest> of(graphql.GraphQLContext);
 }
 
 public interface io.micronaut.graphql.tools.execution.GraphQLFieldFetcherDecorator {

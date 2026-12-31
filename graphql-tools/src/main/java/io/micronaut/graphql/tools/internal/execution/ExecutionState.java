@@ -156,6 +156,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * @param element what the continuations of the execution run with, for example the current span of a request
      * @return the propagated context of the execution, with the element in it
      */
+    @Override
     public PropagatedContext addToPropagatedContext(PropagatedContextElement element) {
         PropagatedContext extended = propagatedContext.plus(element);
         propagatedContext = extended;
