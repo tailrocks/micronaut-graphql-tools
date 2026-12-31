@@ -140,6 +140,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration {
   public boolean isDataLoaderStatistics();
   public boolean isDataLoaderTiming();
+  public boolean isLenientVariables();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration();
   public java.lang.String getDataLoaderExecutor();
   public java.lang.String getExecutor();
@@ -158,6 +159,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setExecutor(java.lang.String);
   public void setFieldTimeout(java.time.Duration);
   public void setFieldTimeouts(java.util.Map<java.lang.String, java.time.Duration>);
+  public void setLenientVariables(boolean);
   public void setTimeout(java.time.Duration);
 }
 

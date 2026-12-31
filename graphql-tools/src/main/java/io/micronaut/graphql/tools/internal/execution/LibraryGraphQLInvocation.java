@@ -23,6 +23,7 @@ import graphql.GraphQL;
 import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
+import graphql.execution.preparsed.PreparsedDocumentProvider;
 import io.micronaut.configuration.graphql.DefaultGraphQLExecutionInputCustomizer;
 import io.micronaut.configuration.graphql.DefaultGraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer;
@@ -170,8 +171,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.observers = observers;
         this.disconnectWatcher = configuration.getHttp().isCancelOnDisconnect() ? disconnectWatcher : null;
         this.errorsCustomizers = errorsCustomizers.isEmpty() ? null : errorsCustomizers.toArray(new GraphQLErrorsCustomizer[0]);
-        this.graphQL = graphQL.getPreparsedDocumentProvider() instanceof GetMutationGuard ? graphQL
-                : graphQL.transform(guarded -> guarded.preparsedDocumentProvider(new GetMutationGuard(graphQL.getPreparsedDocumentProvider())));
+        PreparsedDocumentProvider current = graphQL.getPreparsedDocumentProvider();
+        PreparsedDocumentProvider guarded = current instanceof GetMutationGuard ? current : new GetMutationGuard(current);
+        // outside the guard, which checks the document that the delegate parsed or cached
+        PreparsedDocumentProvider provider = configuration.getExecution().isLenientVariables()
+                ? new LenientVariables(guarded, graphQL.getGraphQLSchema()) : guarded;
+        this.graphQL = provider == current ? graphQL : graphQL.transform(changed -> changed.preparsedDocumentProvider(provider));
         this.customizer = customizer.getClass() == DefaultGraphQLExecutionInputCustomizer.class ? null : customizer;
         this.customizerName = this.customizer == null ? null : this.customizer.getClass().getName();
         // The setup that can fail on configuration (the registry bean, the executor, the timer) runs only when this bean

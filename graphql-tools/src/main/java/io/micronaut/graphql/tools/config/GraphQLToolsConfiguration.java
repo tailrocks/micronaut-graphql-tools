@@ -921,6 +921,28 @@ public class GraphQLToolsConfiguration {
         private @Nullable Duration timeout;
         private @Nullable Duration fieldTimeout;
         private Map<String, Duration> fieldTimeouts = Map.of();
+        private boolean lenientVariables;
+
+        /**
+         * @return whether a variable of another JSON type is read as its {@code Int}, {@code Float}, {@code Boolean} or
+         * {@code String}
+         */
+        public boolean isLenientVariables() {
+            return lenientVariables;
+        }
+
+        /**
+         * Sets whether the values of variables are read loosely, as older servers did: a text is read as an {@code Int} (a
+         * whole number), a {@code Float} or a {@code Boolean}, a number as a {@code Boolean} (false for 0), and any value as
+         * a {@code String}, also in lists and input objects. Literals in a query and the schema are not affected, and a value
+         * that cannot be read stays an error. A request in which a value is read this way is parsed and validated again.
+         * Default: {@code false}.
+         *
+         * @param lenientVariables whether to read them loosely
+         */
+        public void setLenientVariables(boolean lenientVariables) {
+            this.lenientVariables = lenientVariables;
+        }
 
         /**
          * @return how long an operation may take until its result is ready, or {@code null} for no limit
