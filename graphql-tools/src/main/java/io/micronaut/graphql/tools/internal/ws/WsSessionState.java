@@ -23,6 +23,11 @@ import io.micronaut.websocket.WebSocketSession;
 import org.jspecify.annotations.Nullable;
 import reactor.core.Disposable;
 
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
+import org.reactivestreams.Publisher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
@@ -48,6 +53,11 @@ final class WsSessionState {
     static final String KEY = "graphql-tools.ws-session-state";
     /** How many messages may wait for the decision of the interceptors at once; a client that sends more is closed. */
     static final int MAX_WAITING = 64;
+    /** The answers that may wait are closed at once at this multiple of the bound, when a server does not stop reading. */
+    static final int HARD_BOUND_FACTOR = 4;
+
+    private static final Logger LOG = LoggerFactory.getLogger(WsSessionState.class);
+    private static final CloseReason UNREAD = new CloseReason(1008, "Answers are not read.");
 
     private static final CloseReason INIT_TIMEOUT = new CloseReason(4408, "Connection initialisation timeout.");
 
@@ -73,8 +83,175 @@ final class WsSessionState {
     private final Set<CompletableFuture<Boolean>> undecided = ConcurrentHashMap.newKeySet();
     private final AtomicInteger waiting = new AtomicInteger();
 
-    WsSessionState(HttpRequest<?> upgradeRequest) {
+    private final WebSocketSession session;
+    private final TaskScheduler scheduler;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
+    /** Guards {@link #unsent}, {@link #holds}, {@link #drained} and {@link #unsentTimer}; nothing that blocks runs under it. */
+    private final Object writes = new Object();
+    private long unsent;
+    /** The work for single messages that waits for a thread: the reading is paused while there is some. */
+    private int holds;
+    @Nullable
+    private CompletableFuture<Void> drained;
+    @Nullable
+    private Future<?> unsentTimer;
+    /** Counts the timers, so that one that already runs when it is cancelled closes nothing. */
+    private long unsentTimers;
+
+    WsSessionState(HttpRequest<?> upgradeRequest, WebSocketSession session, TaskScheduler scheduler,
+                   GraphQLToolsConfiguration.WsConfiguration limits) {
         this.upgradeRequest = upgradeRequest;
+        this.session = session;
+        this.scheduler = scheduler;
+        this.limits = limits;
+    }
+
+    /**
+     * Writes a message of this connection and counts its characters until the write ends.
+     *
+     * @param session the session of the connection
+     * @param text    the message
+     * @return completes when the message is written; cancelling it does not stop the write, so the count stays true
+     */
+    static Mono<Void> write(WebSocketSession session, String text) {
+        WsSessionState state = session.get(KEY, WsSessionState.class).orElse(null);
+        if (state == null || state.limits.getMaxUnsentCharacters() == 0) {
+            return Mono.from(session.send(text)).then();
+        }
+        // asked for now, so that a session that throws does it to the caller; nothing is sent before the subscription
+        Publisher<String> sending = session.send(text);
+        return Mono.defer(() -> {
+            state.queued(text.length());
+            CompletableFuture<Void> written;
+            try {
+                written = Mono.from(sending).then().toFuture();
+            } catch (RuntimeException e) {
+                state.written(text.length());
+                return Mono.error(e);
+            }
+            // the stage after the count: what follows the write queues the next one, which must not count this one
+            return Mono.fromFuture(written.whenComplete((done, failure) -> state.written(text.length())), true);
+        });
+    }
+
+    /**
+     * Pauses the reading of a connection, see {@link #readGate}, for work that waits for a thread: without it one client
+     * could submit any number of such tasks.
+     *
+     * @param session the session of the connection
+     * @return ends the pause; run it once, when the work has run or is dropped
+     */
+    static Runnable holdReading(WebSocketSession session) {
+        WsSessionState state = session.get(KEY, WsSessionState.class).orElse(null);
+        if (state == null) {
+            return () -> { };
+        }
+        synchronized (state.writes) {
+            state.holds++;
+        }
+        return state::released;
+    }
+
+    private void released() {
+        CompletableFuture<Void> waiting = null;
+        synchronized (writes) {
+            if (--holds == 0 && !overBound()) {
+                waiting = drained;
+                drained = null;
+            }
+        }
+        if (waiting != null) {
+            waiting.complete(null);
+        }
+    }
+
+    /**
+     * @return {@code null} while the unwritten answers are within the bound and nothing holds the reading; otherwise completes
+     * when that is so again, or when the connection closes. A message handler that returns it makes the server stop reading
+     * from the connection meanwhile.
+     */
+    @Nullable
+    Publisher<Void> readGate() {
+        synchronized (writes) {
+            if (closed || !overBound() && holds == 0) {
+                return null;
+            }
+            if (drained == null) {
+                drained = new CompletableFuture<>();
+            }
+            return Mono.fromFuture(drained, true);
+        }
+    }
+
+    private boolean overBound() {
+        int bound = limits.getMaxUnsentCharacters();
+        return bound > 0 && unsent > bound;
+    }
+
+    private void queued(int length) {
+        boolean tooMuch;
+        synchronized (writes) {
+            unsent += length;
+            if (closed || !overBound()) {
+                return;
+            }
+            // one long answer alone is not a client that does not read
+            tooMuch = unsent > (long) limits.getMaxUnsentCharacters() * HARD_BOUND_FACTOR && unsent > length;
+            if (unsentTimer == null && !tooMuch) {
+                long timer = ++unsentTimers;
+                unsentTimer = scheduler.schedule(limits.getUnsentTimeout(), () -> closeIfStillOverBound(timer));
+            }
+        }
+        if (tooMuch) {
+            closeUnread();
+        }
+    }
+
+    private void written(int length) {
+        CompletableFuture<Void> waiting = null;
+        synchronized (writes) {
+            unsent -= length;
+            if (!overBound()) {
+                cancelUnsentTimer();
+                if (holds == 0) {
+                    waiting = drained;
+                    drained = null;
+                }
+            }
+        }
+        if (waiting != null) {
+            waiting.complete(null);
+        }
+    }
+
+    private void cancelUnsentTimer() {
+        if (unsentTimer != null) {
+            unsentTimer.cancel(false);
+            unsentTimer = null;
+        }
+    }
+
+    private void closeIfStillOverBound(long timer) {
+        synchronized (writes) {
+            if (timer != unsentTimers) {
+                return;
+            }
+            unsentTimer = null;
+            if (!overBound()) {
+                return;
+            }
+        }
+        closeUnread();
+    }
+
+    private void closeUnread() {
+        if (closed) {
+            return;
+        }
+        LOG.warn("The client of a WebSocket connection does not read its answers, so the connection is closed");
+        // the session first: a frame that waits for the reading to go on must find the connection closing
+        session.close(UNREAD);
+        close();
     }
 
     HttpRequest<?> upgradeRequest() {
@@ -327,6 +504,15 @@ final class WsSessionState {
         }
         cancelInitTimeout();
         cancelKeepAlive();
+        CompletableFuture<Void> waiting;
+        synchronized (writes) {
+            cancelUnsentTimer();
+            waiting = drained;
+            drained = null;
+        }
+        if (waiting != null) {
+            waiting.complete(null);
+        }
         for (String id : operations.keySet()) {
             cancel(id);
         }

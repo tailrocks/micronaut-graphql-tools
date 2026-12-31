@@ -1174,12 +1174,23 @@ public class GraphQLToolsConfiguration {
         /** The default of {@link #getPongTimeout()}: {@code 10s}. */
         public static final Duration DEFAULT_PONG_TIMEOUT = Duration.ofSeconds(10);
 
+        /** The default of {@link #getMaxOperations()}: {@code 100}. */
+        public static final int DEFAULT_MAX_OPERATIONS = 100;
+
+        /** The default of {@link #getMaxUnsentCharacters()}: {@code 4194304}. */
+        public static final int DEFAULT_MAX_UNSENT_CHARACTERS = 4 * 1024 * 1024;
+
+        /** The default of {@link #getUnsentTimeout()}: {@code 30s}. */
+        public static final Duration DEFAULT_UNSENT_TIMEOUT = Duration.ofSeconds(30);
+
         /** The longest {@link #getPingInterval()} and {@link #getPongTimeout()}: one day, far above any proxy timeout. */
         private static final Duration LONGEST = Duration.ofDays(1);
 
         private @Nullable Duration pingInterval;
         private Duration pongTimeout = DEFAULT_PONG_TIMEOUT;
-        private int maxOperations;
+        private int maxOperations = DEFAULT_MAX_OPERATIONS;
+        private int maxUnsentCharacters = DEFAULT_MAX_UNSENT_CHARACTERS;
+        private Duration unsentTimeout = DEFAULT_UNSENT_TIMEOUT;
         private int maxPendingEvents;
         private OverflowPolicy overflowPolicy = OverflowPolicy.ERROR;
 
@@ -1244,13 +1255,13 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
-         * Sets the most operations that one {@code graphql-transport-ws} connection may run at the same time: a
-         * subscription that has not ended and a query or a mutation that has not answered all count. A {@code subscribe}
-         * that would exceed it is answered with an {@code error} message whose error has the code
+         * Sets the most operations that one WebSocket connection, of either sub-protocol, may run at the same time: a
+         * subscription that has not ended and a query or a mutation that has not answered all count. A {@code subscribe} or
+         * {@code start} that would exceed it is answered with an {@code error} message whose error has the code
          * {@code TOO_MANY_OPERATIONS}; the connection stays open and the id of the rejected operation is not in use, so the
          * client may send it again once an operation of the connection ended. A {@code subscribe} with an id that is
-         * already running still closes the connection with {@code 4409}, also at the limit. The deprecated Apollo endpoint
-         * has no limit. {@code 0} means no limit. Default: {@code 0}.
+         * already running still closes the connection with {@code 4409}, also at the limit. {@code 0} means no limit.
+         * Default: {@code 100}.
          *
          * @param maxOperations the limit, which must not be negative
          * @since 2.0.0
@@ -1260,6 +1271,49 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-operations must not be negative: " + maxOperations);
             }
             this.maxOperations = maxOperations;
+        }
+
+        /**
+         * @return how many characters of answers may wait to be written to one connection, {@code 0} for no limit
+         */
+        public int getMaxUnsentCharacters() {
+            return maxUnsentCharacters;
+        }
+
+        /**
+         * Sets how many characters of answers may wait to be written to one connection, which happens when its client does
+         * not read them. Above it no further message of the client is read. The connection is closed with {@code 1008} when
+         * the answers stay above it for {@code unsent-timeout}, or at once when more than one answer waits and together
+         * they are four times as long. One long answer alone never closes a connection at once. {@code 0} removes the limit.
+         * Default: {@code 4194304}.
+         *
+         * @param maxUnsentCharacters the bound of the unwritten answers
+         */
+        public void setMaxUnsentCharacters(int maxUnsentCharacters) {
+            if (maxUnsentCharacters < 0) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-unsent-characters must not be negative: " + maxUnsentCharacters);
+            }
+            this.maxUnsentCharacters = maxUnsentCharacters;
+        }
+
+        /**
+         * @return how long the unwritten answers may stay above {@link #getMaxUnsentCharacters()}
+         */
+        public Duration getUnsentTimeout() {
+            return unsentTimeout;
+        }
+
+        /**
+         * Sets how long the unwritten answers of a connection may stay above {@code max-unsent-characters} before it is
+         * closed. Default: {@code 30s}.
+         *
+         * @param unsentTimeout a positive duration
+         */
+        public void setUnsentTimeout(Duration unsentTimeout) {
+            if (unsentTimeout.isZero() || unsentTimeout.isNegative()) {
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.unsent-timeout must be positive: " + unsentTimeout);
+            }
+            this.unsentTimeout = unsentTimeout;
         }
 
         /**

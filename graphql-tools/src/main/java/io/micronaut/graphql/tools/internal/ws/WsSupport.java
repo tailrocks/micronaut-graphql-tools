@@ -15,6 +15,14 @@
  */
 package io.micronaut.graphql.tools.internal.ws;
 
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Executor;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
+import io.micronaut.websocket.CloseReason;
+import io.micronaut.graphql.tools.internal.execution.ExecutionState;
+import io.micronaut.core.propagation.PropagatedContext;
+import graphql.GraphqlErrorBuilder;
 import graphql.ExecutionResult;
 import graphql.ExecutionResultImpl;
 import graphql.GraphQLError;
@@ -46,6 +54,8 @@ import java.util.function.Supplier;
  */
 @Internal
 final class WsSupport {
+
+    private static final Logger LOG = LoggerFactory.getLogger(WsSupport.class);
 
     private final GraphQLInvocation invocation;
     private final GraphQLJsonSerializer serializer;
@@ -207,6 +217,62 @@ final class WsSupport {
         return failure != null ? Mono.error(failure) : complete.get();
     }
 
+    /**
+     * Answers an operation that the connection may not run, past its limit. The errors customizers may block, so they run on
+     * the executor of the operations, as they do for every other error of an operation, never on the event loop that received
+     * the message: a client that keeps hitting the limit must not stall the other connections of that loop. With
+     * {@code executor: none} the operations run on the receiving thread, and so does this. The customizers get the view of the
+     * operation that did not run, built on the receiving thread, and run in its context (its request, its propagated elements).
+     *
+     * @param session  the session of the connection
+     * @param executor the executor of the operations, or null
+     * @param request  the view of the operation, see {@link #rejected}
+     * @param answer   writes the answer
+     */
+    void answerPastLimit(WebSocketSession session, @Nullable Executor executor, AtomicReference<GraphQLExecutionRequest> request,
+                         Supplier<Mono<Void>> answer) {
+        // the next message is read once this one is answered, so one connection has no more than one such task waiting
+        Runnable release = WsSessionState.holdReading(session);
+        Runnable reject = () -> {
+            try {
+                if (!session.isOpen()) {
+                    return;
+                }
+                if (request.get() instanceof ExecutionState operation) {
+                    try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                        answer.get().subscribe();
+                    }
+                } else {
+                    answer.get().subscribe();
+                }
+            } finally {
+                release.run();
+            }
+        };
+        if (executor == null) {
+            reject.run();
+            return;
+        }
+        try {
+            executor.execute(reject);
+        } catch (RejectedExecutionException e) {
+            release.run();
+            LOG.warn("The executor rejected the answer to an operation past the limit of a connection: {}", e.getClass().getName());
+            session.close(new CloseReason(1013, "Try again later."));
+        }
+    }
+
+    /**
+     * @param maxOperations the limit of the connection
+     * @return the error that refuses an operation past it
+     */
+    static GraphQLError tooManyOperations(int maxOperations) {
+        return GraphqlErrorBuilder.newError()
+                .message("This connection already runs " + maxOperations + " operations, the most it may.")
+                .extensions(Map.of("code", "TOO_MANY_OPERATIONS"))
+                .build();
+    }
+
     Mono<Void> send(WebSocketSession session, Map<String, Object> message) {
         if (!session.isOpen()) {
             return Mono.empty();
@@ -217,7 +283,7 @@ final class WsSupport {
         } catch (RuntimeException e) {
             return Mono.error(e);
         }
-        return Mono.from(session.send(text)).then();
+        return WsSessionState.write(session, text);
     }
 
     /**

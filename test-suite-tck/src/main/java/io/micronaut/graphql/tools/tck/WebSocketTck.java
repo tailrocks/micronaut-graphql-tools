@@ -29,6 +29,7 @@ import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -130,7 +131,10 @@ public final class WebSocketTck {
             "foreign-origin-refused",
             "apollo-foreign-origin-refused",
             "cors-origin-check",
-            "apollo-mutation-runs");
+            "apollo-mutation-runs",
+            "operations-over-limit",
+            "apollo-operations-over-limit",
+            "unread-answers-close");
 
     private static final String CONFIGURED_PATH = "/configured-ws";
     private static final String GRAPHQL_PATH = "/graphql";
@@ -174,6 +178,16 @@ public final class WebSocketTck {
         }
         if (check.startsWith("empty-values-under-non-default")) {
             properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
+        }
+        if (check.endsWith("operations-over-limit")) {
+            properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 2);
+        }
+        if ("unread-answers-close".equals(check)) {
+            properties.put("micronaut.graphql.tools.graphql-ws.max-unsent-characters", 10_000);
+            properties.put("micronaut.graphql.tools.graphql-ws.unsent-timeout", "2s");
+            properties.put("graphql.graphql-apollo-ws.enabled", true);
+            properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
+            properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
         }
         if (check.endsWith("document-tokens-over-limit")) {
             properties.put("micronaut.graphql.tools.protection.max-tokens", 5);
@@ -313,6 +327,9 @@ public final class WebSocketTck {
                 case "apollo-init-timeout-configured" -> apolloInitTimeoutConfigured(env);
                 case "fragment-definitions-over-limit" -> fragmentDefinitionsOverLimit(env);
                 case "apollo-fragment-definitions-over-limit" -> apolloFragmentDefinitionsOverLimit(env);
+                case "operations-over-limit" -> operationsOverLimit(env);
+                case "apollo-operations-over-limit" -> apolloOperationsOverLimit(env);
+                case "unread-answers-close" -> unreadAnswersClose(env);
                 case "document-tokens-over-limit" -> documentTokensOverLimit(env);
                 case "apollo-document-tokens-over-limit" -> apolloDocumentTokensOverLimit(env);
                 case "shared-path" -> sharedPath(env, true);
@@ -599,6 +616,18 @@ public final class WebSocketTck {
         out.write(("GET " + APOLLO_PATH + " HTTP/1.1\r\nHost: " + env.authority() + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
                 + "Sec-WebSocket-Protocol: " + APOLLO_SUBPROTOCOL + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        // as a client does, the frames go once the upgrade is answered
+        socket.setSoTimeout((int) TimeUnit.SECONDS.toMillis(SECONDS));
+        InputStream in = socket.getInputStream();
+        StringBuilder response = new StringBuilder();
+        while (!response.toString().endsWith("\r\n\r\n")) {
+            int next = in.read();
+            if (next < 0) {
+                throw new AssertionError("the upgrade was not answered: " + response);
+            }
+            response.append((char) next);
+        }
         frame(out, env.json().writeValueAsString(Map.of("type", "connection_init", "payload", Map.of("token", TOKEN))));
         StringBuilder query = new StringBuilder("subscription { endless {");
         for (int i = 0; i < 900; i++) {
@@ -711,6 +740,61 @@ public final class WebSocketTck {
             expect("error", error.get("type"), error);
             expect("1", error.get("id"), error);
             expect(true, error.toString().contains("maximum number of fragment definitions exceeded 2 > 1"), error);
+        }
+    }
+
+    // An operation beyond the limit of the connection is answered with an error of its id; an ended one makes room.
+    private static void operationsOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connect(Map.of())) {
+            socket.init(TOKEN);
+            for (String id : List.of("1", "2")) {
+                socket.subscribe(id, "subscription { endless { number } }");
+                expect("next", answerFor(socket, id).get("type"), "the first event of " + id);
+            }
+            socket.subscribe("3", "{ __typename }");
+            Map<String, Object> error = answerFor(socket, "3");
+            expect("error", error.get("type"), error);
+            expect("3", error.get("id"), error);
+            expect("This connection already runs 2 operations, the most it may.", firstError(error).get("message"), error);
+            expect("TOO_MANY_OPERATIONS", path(firstError(error), "extensions", "code"), error);
+            socket.send(Map.of("id", "1", "type", "complete"));
+            awaitCancelled(env, 1);
+            socket.subscribe("3", "{ __typename }");
+            Map<String, Object> next = answerFor(socket, "3");
+            expect("next", next.get("type"), next);
+            expect("Query", path(next, "payload", "data", "__typename"), next);
+        }
+    }
+
+    private static void apolloOperationsOverLimit(Env env) throws Exception {
+        try (Socket socket = env.connectApollo()) {
+            socket.init(TOKEN);
+            for (String id : List.of("1", "2")) {
+                socket.start(id, "subscription { endless { number } }");
+                expect("data", answerFor(socket, id).get("type"), "the first event of " + id);
+            }
+            socket.start("3", "{ __typename }");
+            Map<String, Object> error = answerFor(socket, "3");
+            expect("error", error.get("type"), error);
+            expect(true, error.toString().contains("This connection already runs 2 operations, the most it may.")
+                    && error.toString().contains("TOO_MANY_OPERATIONS"), error);
+        }
+    }
+
+    // The next message of one operation: the events of the streams that run come between.
+    private static Map<String, Object> answerFor(Socket socket, String id) throws Exception {
+        Map<String, Object> message = socket.next();
+        while (!id.equals(message.get("id"))) {
+            message = socket.next();
+        }
+        return message;
+    }
+
+    // A client that never reads is closed and its stream cancelled. How long the buffers of the connection take to fill
+    // differs from host to host, so nothing here depends on it.
+    private static void unreadAnswersClose(Env env) throws Exception {
+        try (java.net.Socket stalled = stalledClient(env)) {
+            awaitCancelled(env, 1);
         }
     }
 

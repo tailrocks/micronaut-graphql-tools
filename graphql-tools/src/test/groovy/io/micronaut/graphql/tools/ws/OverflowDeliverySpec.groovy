@@ -181,9 +181,9 @@ type Subscription {
         client.stop()
         releaseWrites()
 
-        then: 'the source and the write in progress are cancelled, and no event is written after it'
+        then: 'the source is cancelled, the write in progress, which the socket holds already, is not, and no event is written after it'
         sourceCancelled.get()
-        cancelled*.type == [data]
+        cancelled.isEmpty()
         written*.type.count(data) == 1
         !written*.type.contains('error')
 
