@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.graphql.tools.internal.execution;
+package io.micronaut.graphql.tools.internal.input;
 
 import graphql.ExecutionInput;
 import graphql.execution.preparsed.PreparsedDocumentEntry;
@@ -52,12 +52,16 @@ import java.util.function.Function;
  * value that cannot be read stays as it came, and graphql-java refuses it.
  */
 @Internal
-final class LenientVariables implements PreparsedDocumentProvider {
+public final class LenientVariables implements PreparsedDocumentProvider {
 
     private final @Nullable PreparsedDocumentProvider delegate;
     private final GraphQLSchema schema;
 
-    LenientVariables(@Nullable PreparsedDocumentProvider delegate, GraphQLSchema schema) {
+    /**
+     * @param delegate parses or takes from its cache, and checks, the document whose variable types are read
+     * @param schema   the schema of the types
+     */
+    public LenientVariables(@Nullable PreparsedDocumentProvider delegate, GraphQLSchema schema) {
         this.delegate = delegate;
         this.schema = schema;
     }
