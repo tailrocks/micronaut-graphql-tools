@@ -1,0 +1,117 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.execution
+
+import io.micronaut.context.annotation.Requires
+import io.micronaut.core.annotation.Introspected
+import io.micronaut.graphql.tools.AbstractSpec
+import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import jakarta.inject.Singleton
+import org.intellij.lang.annotations.Language
+
+/** {@code execution.lenient-variables}: variables of another JSON type are read as older servers read them. */
+class LenientVariablesSpec extends AbstractSpec {
+
+    static final String SPEC = 'LenientVariablesSpec'
+
+    @Language('GraphQL')
+    static final String SCHEMA = """
+schema {
+  query: Query
+}
+
+type Query {
+  echo(number: Int, price: Float, flag: Boolean, text: String, numbers: [Int!], nested: Nested): String!
+}
+
+input Nested {
+  number: Int!
+  text: String
+}
+"""
+
+    static final String QUERY = '''query Echo($n: Int, $p: Float, $f: Boolean, $t: String, $l: [Int!], $o: Nested) {
+  echo(number: $n, price: $p, flag: $f, text: $t, numbers: $l, nested: $o)
+}'''
+
+    private void start(boolean lenient) {
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.lenient-variables': lenient])
+    }
+
+    void "by default a text is no number"() {
+        given:
+        start(false)
+
+        when:
+        def result = invoke(QUERY, [n: '5'])
+
+        then:
+        result.errors.size() == 1
+    }
+
+    void "a value is read as the declared type says, also in a list and an input object, and again from the cached document"() {
+        given:
+        start(true)
+        Map variables = [n: '5.0', p: '2.5', f: 0, t: 7, l: ['1', 2], o: [number: '1e2', text: true]]
+
+        expect:
+        (1..2).collect { invoke(QUERY, variables) }.every {
+            it.errors.isEmpty() && it.data == [echo: '5 2.5 false 7 [1, 2] 100 true']
+        }
+    }
+
+    void "a single value for a list is read as its element"() {
+        given:
+        start(true)
+
+        when:
+        def result = invoke(QUERY, [l: '3'])
+
+        then:
+        result.errors.isEmpty()
+        result.data.echo.contains('[3]')
+    }
+
+    void "a value that cannot be read, and a literal in the document, stay errors: #query"() {
+        given:
+        start(true)
+
+        expect:
+        invoke(query, variables).errors.size() == 1
+
+        where:
+        query                                      | variables
+        QUERY                                      | [n: '5.5']
+        QUERY                                      | [n: ' 5 ']
+        QUERY                                      | [f: 'yes']
+        '{ echo(number: "5") }'                    | [:]
+    }
+
+    @Introspected
+    static class Nested {
+        Integer number
+        String text
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLRootResolver
+    static class Query {
+        String echo(Integer number, Double price, Boolean flag, String text, List<Integer> numbers, Nested nested) {
+            [number, price, flag, text, numbers, nested?.number, nested?.text].join(' ')
+        }
+    }
+}
