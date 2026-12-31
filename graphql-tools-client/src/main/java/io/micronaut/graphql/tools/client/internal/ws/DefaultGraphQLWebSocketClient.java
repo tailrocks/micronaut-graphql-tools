@@ -20,6 +20,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.graphql.tools.client.GraphQLRequest;
 import io.micronaut.graphql.tools.client.GraphQLResponse;
 import io.micronaut.graphql.tools.client.GraphQLWebSocketClient;
+import io.micronaut.graphql.tools.client.exceptions.GraphQLTransportException;
 import io.micronaut.graphql.tools.client.OperationDescriptor;
 import io.micronaut.graphql.tools.client.internal.Outcome;
 import io.micronaut.graphql.tools.client.internal.SessionHandshake;
@@ -55,6 +56,8 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
     private final int maxPendingResults;
     private final String path;
     private final @Nullable Consumer<MutableHttpRequest<?>> handshake;
+    private final AbandonedHandshakes abandoned;
+    private final @Nullable String service;
 
     /**
      * Creates a client.
@@ -69,12 +72,19 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
      */
     public DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
                                          @Nullable Duration idleTimeout, int maxPendingResults, String path) {
-        this(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path, null);
+        this(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path, null, new AbandonedHandshakes(), null);
+    }
+
+    DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
+                                  @Nullable Duration idleTimeout, int maxPendingResults, String path, AbandonedHandshakes abandoned,
+                                  @Nullable String service) {
+        this(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path, null, abandoned, service);
     }
 
     private DefaultGraphQLWebSocketClient(WebSocketClient transport, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
                                           @Nullable Duration idleTimeout, int maxPendingResults, String path,
-                                          @Nullable Consumer<MutableHttpRequest<?>> handshake) {
+                                          @Nullable Consumer<MutableHttpRequest<?>> handshake, AbandonedHandshakes abandoned,
+                                          @Nullable String service) {
         this.transport = transport;
         this.codec = codec;
         this.scheduler = scheduler;
@@ -83,6 +93,8 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
         this.maxPendingResults = maxPendingResults;
         this.path = path;
         this.handshake = handshake;
+        this.abandoned = abandoned;
+        this.service = service;
     }
 
     /**
@@ -95,7 +107,7 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
      */
     public GraphQLWebSocketClient bound(String serverPath, SessionHandshake session) {
         return new DefaultGraphQLWebSocketClient(transport, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, path,
-                http -> session.apply(http, serverPath));
+                http -> session.apply(http, serverPath), abandoned, service);
     }
 
     @Override
@@ -180,8 +192,14 @@ public final class DefaultGraphQLWebSocketClient implements GraphQLWebSocketClie
                 if (customizer != null) {
                     customizer.accept(http);
                 }
+                AbandonedHandshakes.Endpoint endpoint = abandoned.endpoint(
+                        (service == null ? "" : "the GraphQL client '" + service + "' at ") + "path " + http.getPath());
+                GraphQLTransportException refusal = endpoint.refusal();
+                if (refusal != null) {
+                    throw refusal;
+                }
                 connection = new SubscriptionConnection<>(transport, http, codec, scheduler, ackTimeout, idleTimeout, maxPendingResults, init,
-                        subscribe, decoder, subscriber);
+                        subscribe, decoder, subscriber, endpoint);
             } catch (RuntimeException e) {
                 subscriber.onSubscribe(NoSubscription.INSTANCE);
                 subscriber.onError(e);

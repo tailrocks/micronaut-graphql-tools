@@ -101,10 +101,14 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     private Subscription connecting;
     private boolean handshakeSettled;
     private boolean handshakeAborted;
+    private final AbandonedHandshakes.Endpoint endpoint;
+    private @Nullable Runnable uncount;
 
     SubscriptionConnection(WebSocketClient client, MutableHttpRequest<?> handshake, GraphQLCodec codec, TaskScheduler scheduler, Duration ackTimeout,
                            @Nullable Duration idleTimeout, int maxPendingResults, String initMessage, String subscribeMessage,
-                           Function<JsonNode, GraphQLResponse<R>> decoder, Subscriber<? super GraphQLResponse<R>> subscriber) {
+                           Function<JsonNode, GraphQLResponse<R>> decoder, Subscriber<? super GraphQLResponse<R>> subscriber,
+                           AbandonedHandshakes.Endpoint endpoint) {
+        this.endpoint = endpoint;
         this.client = client;
         this.handshake = handshake;
         this.codec = codec;
@@ -553,7 +557,8 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
     /**
      * Ends a handshake that has no session yet: the endpoint is told, so that it closes the socket when the handshake completes. The
      * pending connect is not cancelled, because cancelling it aborts the socket and the server would not see the close code. A grace
-     * timer of the length of the ack timeout bounds the wait instead: a handshake that is still pending when it fires is cancelled.
+     * timer of the length of the ack timeout bounds the wait instead: a handshake that is still pending when it fires is cancelled, or,
+     * where the cancel would not close the socket, counted in {@link AbandonedHandshakes} until it ends.
      */
     private void abandonHandshake(CloseReason reason) {
         if (!abandonment.abandon(reason)) {
@@ -577,6 +582,11 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             if (handshakeSettled || !abandonment.expire()) {
                 return;
             }
+            if (!AbandonedHandshakes.CANCEL_CLOSES_THE_CONNECT) {
+                // not cancelled: the cancel would not close the socket, and it would hide the end of the handshake from this connection
+                uncount = endpoint.add();
+                return;
+            }
             handshakeAborted = true;
             pending = connecting;
         }
@@ -594,6 +604,10 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
             if (graceTimer != null) {
                 graceTimer.cancel(false);
                 graceTimer = null;
+            }
+            if (uncount != null) {
+                uncount.run();
+                uncount = null;
             }
         }
     }
@@ -686,7 +700,7 @@ final class SubscriptionConnection<R> implements Subscription, WsListener {
         public void onSubscribe(Subscription s) {
             // not cancelled when the subscription ended: cancelling the connect aborts the socket on Micronaut 5, and the close code that
             // the server sees (1000 after a cancel, 4408 after a timeout) is the contract. A handshake that completes after the end of
-            // the subscription is closed by the abandonment; one that is still pending after the grace period is aborted.
+            // the subscription is closed by the abandonment; one that is still pending after the grace period is aborted or counted.
             boolean abort;
             synchronized (SubscriptionConnection.this) {
                 connecting = s;

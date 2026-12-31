@@ -56,7 +56,7 @@ class LateHandshakeSpec extends Specification {
     /** The ack timeout of the client that times out during the handshake. It never elapses: the test fires the timeout itself. */
     private static final Duration IMPATIENT = Duration.ofSeconds(30)
 
-    /** From core 5.3 a cancelled connect closes the socket. Core 5.2 ignores the cancel once the TCP connection stands. */
+    /** From core 5.3 a cancelled connect closes the socket. Core 5.2 ignores the cancel once the TCP connection stands; UnansweredHandshakeSpec has the bound. */
     private static final boolean CANCEL_CLOSES_THE_CONNECT = VersionUtils.isAtLeastMicronautVersion('5.3.0')
 
     @Shared @AutoCleanup EmbeddedServer server = ApplicationContext.run(EmbeddedServer, ['micronaut.server.port': -1])

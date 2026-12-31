@@ -47,7 +47,8 @@ final class GraphQLWebSocketClientFactory {
     GraphQLWebSocketClient graphQLWebSocketClient(@Nullable InjectionPoint<?> injectionPoint, WebSocketClientRegistry<?> registry, GraphQLCodec codec,
                                                   @Named(TaskExecutors.SCHEDULED) TaskScheduler scheduler,
                                                   GraphQLClientConfiguration.Subscriptions subscriptions,
-                                                  ServiceEndpoints endpoints) {
+                                                  ServiceEndpoints endpoints,
+                                                  AbandonedHandshakes abandoned) {
         AnnotationMetadata metadata = injectionPoint == null ? AnnotationMetadata.EMPTY_METADATA : injectionPoint.getAnnotationMetadata();
         if (!metadata.hasAnnotation(GraphQLClient.class)) {
             throw new ConfigurationException("A GraphQLWebSocketClient is injected with @GraphQLClient(\"<service id>\"), for example "
@@ -55,6 +56,6 @@ final class GraphQLWebSocketClientFactory {
         }
         return new DefaultGraphQLWebSocketClient(registry.getWebSocketClient(endpoints.transportMetadata(metadata)), codec, scheduler,
                 subscriptions.getConnectionAckTimeout(), endpoints.readIdleTimeout(metadata), subscriptions.getMaxPendingResults(),
-                endpoints.webSocketPath(metadata));
+                endpoints.webSocketPath(metadata), abandoned, metadata.stringValue(GraphQLClient.class).orElse(null));
     }
 }
