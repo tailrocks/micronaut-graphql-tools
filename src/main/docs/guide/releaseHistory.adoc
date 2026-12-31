@@ -1,5 +1,17 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
+== Unreleased
+
+=== Breaking changes
+
+* None.
+
+=== What this release changes
+
+* `micronaut.graphql.tools.http.cancel-on-disconnect` set to `false` carries an HTTP operation to its end when its client leaves. Default `true`, as before. See <<cancellation,Cancellation>>.
+* A `GraphQLExecutionRequest` is found from a `GraphQLContext` with `GraphQLExecutionRequest.of`, so a `GraphQLExecutionInputCustomizer` reads the transport and the connection attributes, and `addToPropagatedContext` lets a contributor add an element that the resolvers run with.
+* The upload module marks its route with `@GraphQLUploadRoute`, so a server filter can tell it apart.
+
 == 1.0.0-RC9
 
 The ninth release candidate of the 1.0 line, on `1.0.x`. It gives a WebSocket connection, of either protocol, limits that it did not have, each with a default: `micronaut.graphql.tools.graphql-ws.max-operations` (`100` running operations), `graphql-ws.max-unsent-characters` (`4194304` characters that the client has not read) and `graphql-ws.unsent-timeout` (`30s`). The final `1.0.0` release follows after trials on real projects.
