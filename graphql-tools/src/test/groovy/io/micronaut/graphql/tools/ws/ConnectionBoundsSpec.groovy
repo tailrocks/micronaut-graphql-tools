@@ -39,6 +39,7 @@ import io.micronaut.websocket.CloseReason
 import io.micronaut.websocket.WebSocketSession
 import org.reactivestreams.Publisher
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Sinks
 import spock.lang.Specification
@@ -148,6 +149,46 @@ class ConnectionBoundsSpec extends Specification {
 
         then:
         closed == [1008]
+    }
+
+    def "the timer of an earlier time above the bound closes nothing"() {
+        given:
+        configuration.graphqlWs.maxUnsentCharacters = 100
+        def (handler, session) = connect()
+        reading = false
+        String ping = '{"type":"ping","payload":"' + 'x' * 100 + '"}'
+        handler.onMessage(ping, session)
+        writes.each { it.tryEmitEmpty() }
+        handler.onMessage(ping, session)
+
+        when: 'the first timer had started before it was cancelled'
+        timers.first().run()
+
+        then:
+        closed == []
+
+        when:
+        timers.last().run()
+
+        then:
+        closed == [1008]
+    }
+
+    def "a written answer no longer counts when the next one is queued on its completion"() {
+        given:
+        configuration.graphqlWs.maxUnsentCharacters = 100
+        def event = ExecutionResultImpl.newExecutionResult().data([text: 'x' * 1000]).build()
+        execution = { Mono.just(ExecutionResultImpl.newExecutionResult().data(Flux.just(event, event)).build()) }
+        def (handler, session) = connect()
+        reading = false
+        handler.onMessage(subscribe('1'), session)
+
+        when:
+        writes.last().tryEmitEmpty()
+
+        then:
+        writes.size() == 2
+        closed == []
     }
 
     def "the log holds neither the id of the client nor the text of a failure"() {

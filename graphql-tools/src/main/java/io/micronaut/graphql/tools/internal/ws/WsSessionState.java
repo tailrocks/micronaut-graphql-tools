@@ -86,6 +86,8 @@ final class WsSessionState {
     private CompletableFuture<Void> drained;
     @Nullable
     private Future<?> unsentTimer;
+    /** Counts the timers, so that one that already runs when it is cancelled closes nothing. */
+    private long unsentTimers;
 
     WsSessionState(HttpRequest<?> upgradeRequest, WebSocketSession session, TaskScheduler scheduler,
                    GraphQLToolsConfiguration.WsConfiguration limits) {
@@ -116,8 +118,8 @@ final class WsSessionState {
                 state.written(text.length());
                 return Mono.error(e);
             }
-            written.whenComplete((done, failure) -> state.written(text.length()));
-            return Mono.fromFuture(written, true);
+            // the stage after the count: what follows the write queues the next one, which must not count this one
+            return Mono.fromFuture(written.whenComplete((done, failure) -> state.written(text.length())), true);
         });
     }
 
@@ -153,7 +155,8 @@ final class WsSessionState {
             // one long answer alone is not a client that does not read
             tooMuch = unsent > (long) limits.getMaxUnsentCharacters() * HARD_BOUND_FACTOR && unsent > length;
             if (unsentTimer == null && !tooMuch) {
-                unsentTimer = scheduler.schedule(limits.getUnsentTimeout(), this::closeIfStillOverBound);
+                long timer = ++unsentTimers;
+                unsentTimer = scheduler.schedule(limits.getUnsentTimeout(), () -> closeIfStillOverBound(timer));
             }
         }
         if (tooMuch) {
@@ -183,8 +186,11 @@ final class WsSessionState {
         }
     }
 
-    private void closeIfStillOverBound() {
+    private void closeIfStillOverBound(long timer) {
         synchronized (writes) {
+            if (timer != unsentTimers) {
+                return;
+            }
             unsentTimer = null;
             if (!overBound()) {
                 return;
