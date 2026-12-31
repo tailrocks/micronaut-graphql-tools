@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
+import io.micronaut.graphql.tools.internal.input.LenientVariables;
 import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.ExecutionResultImpl;
