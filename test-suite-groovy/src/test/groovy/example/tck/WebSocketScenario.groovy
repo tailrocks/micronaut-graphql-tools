@@ -188,7 +188,8 @@ class WebSocketQueries {
     }
 
     boolean held() {
-        TimeUnit.SECONDS.sleep(2)
+        cancelled.operations.add('held')
+        TimeUnit.SECONDS.sleep(5)
         true
     }
 
