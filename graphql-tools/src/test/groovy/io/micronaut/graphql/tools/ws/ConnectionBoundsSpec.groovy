@@ -77,7 +77,7 @@ class ConnectionBoundsSpec extends Specification {
 
     def "a limit of 0 removes the limit of operations"() {
         given:
-        configuration.webSocket.maxOperations = 0
+        configuration.graphqlWs.maxOperations = 0
         def (handler, session) = connect()
 
         when:
@@ -89,7 +89,7 @@ class ConnectionBoundsSpec extends Specification {
 
     def "while the answers wait above the bound the reading pauses, and goes on once they are written"() {
         given:
-        configuration.webSocket.maxUnsentCharacters = 100
+        configuration.graphqlWs.maxUnsentCharacters = 100
         def (handler, session) = connect()
         reading = false
 
@@ -118,7 +118,7 @@ class ConnectionBoundsSpec extends Specification {
 
     def "answers that stay above the bound close the connection"() {
         given:
-        configuration.webSocket.maxUnsentCharacters = 100
+        configuration.graphqlWs.maxUnsentCharacters = 100
         def (handler, session) = connect()
         reading = false
         handler.onMessage('{"type":"ping","payload":"' + 'x' * 100 + '"}', session)
@@ -132,7 +132,7 @@ class ConnectionBoundsSpec extends Specification {
 
     def "one long answer does not close at once, a second one far above the bound does"() {
         given:
-        configuration.webSocket.maxUnsentCharacters = 100
+        configuration.graphqlWs.maxUnsentCharacters = 100
         def (handler, session) = connect()
         reading = false
         String ping = '{"type":"ping","payload":"' + 'x' * 1000 + '"}'
@@ -186,7 +186,7 @@ class ConnectionBoundsSpec extends Specification {
         }
         TaskScheduler scheduler = Mock(TaskScheduler)
         scheduler.schedule(_ as java.time.Duration, _ as Runnable) >> { java.time.Duration delay, Runnable task ->
-            if (delay == configuration.webSocket.unsentTimeout) {
+            if (delay == configuration.graphqlWs.unsentTimeout) {
                 timers << task
             }
             Mock(ScheduledFuture)

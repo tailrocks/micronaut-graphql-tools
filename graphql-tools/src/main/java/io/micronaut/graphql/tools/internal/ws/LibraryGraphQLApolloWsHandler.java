@@ -118,7 +118,7 @@ public class LibraryGraphQLApolloWsHandler {
     private final GraphQLWsConfiguration wsConfiguration;
     private final TaskScheduler scheduler;
     private final ConnectionInterceptors interceptors;
-    private final GraphQLToolsConfiguration.WebSocketConfiguration limits;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
 
     /**
      * @param invocation         the invocation of the application
@@ -143,7 +143,7 @@ public class LibraryGraphQLApolloWsHandler {
         this.configuration = configuration;
         this.wsConfiguration = wsConfiguration;
         this.scheduler = scheduler;
-        this.limits = toolsConfiguration.getWebSocket();
+        this.limits = toolsConfiguration.getGraphqlWs();
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -333,7 +333,7 @@ public class LibraryGraphQLApolloWsHandler {
                 variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
 
         if (state.full(id)) {
-            refuse(session, id, WsSessionState.TOO_MANY_OPERATIONS, WsSessionState.TOO_MANY_OPERATIONS_CODE).subscribe();
+            refuse(session, id, state.tooManyOperations(), WsSessionState.TOO_MANY_OPERATIONS_CODE).subscribe();
             return;
         }
         Disposable.Swap handle = Disposables.swap();

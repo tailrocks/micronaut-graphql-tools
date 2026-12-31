@@ -94,7 +94,7 @@ public class GraphQLToolsConfiguration {
     private ExecutionConfiguration execution = new ExecutionConfiguration();
     private ErrorsConfiguration errors = new ErrorsConfiguration();
     private ProtectionConfiguration protection = new ProtectionConfiguration();
-    private WebSocketConfiguration webSocket = new WebSocketConfiguration();
+    private WsConfiguration graphqlWs = new WsConfiguration();
 
     /**
      * @return how a field is bound when both a member of its Java type (a property or a {@code @GraphQLField} method)
@@ -356,15 +356,15 @@ public class GraphQLToolsConfiguration {
      * @return the limits of a WebSocket connection
      */
     @NonNull
-    public WebSocketConfiguration getWebSocket() {
-        return webSocket;
+    public WsConfiguration getGraphqlWs() {
+        return graphqlWs;
     }
 
     /**
-     * @param webSocket the limits of a WebSocket connection
+     * @param graphqlWs the limits of a WebSocket connection
      */
-    public void setWebSocket(@NonNull WebSocketConfiguration webSocket) {
-        this.webSocket = webSocket;
+    public void setGraphqlWs(@NonNull WsConfiguration graphqlWs) {
+        this.graphqlWs = graphqlWs;
     }
 
     /**
@@ -420,8 +420,8 @@ public class GraphQLToolsConfiguration {
     /**
      * The limits of one WebSocket connection, of both sub-protocols. They bound what one client can make the server do and keep.
      */
-    @ConfigurationProperties("web-socket")
-    public static class WebSocketConfiguration {
+    @ConfigurationProperties("graphql-ws")
+    public static class WsConfiguration {
 
         /** The default of {@link #getMaxOperations()}. */
         public static final int DEFAULT_MAX_OPERATIONS = 100;
@@ -451,7 +451,7 @@ public class GraphQLToolsConfiguration {
          */
         public void setMaxOperations(int maxOperations) {
             if (maxOperations < 0) {
-                throw new IllegalArgumentException(PREFIX + ".web-socket.max-operations must not be negative: " + maxOperations);
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-operations must not be negative: " + maxOperations);
             }
             this.maxOperations = maxOperations;
         }
@@ -474,7 +474,7 @@ public class GraphQLToolsConfiguration {
          */
         public void setMaxUnsentCharacters(int maxUnsentCharacters) {
             if (maxUnsentCharacters < 0) {
-                throw new IllegalArgumentException(PREFIX + ".web-socket.max-unsent-characters must not be negative: " + maxUnsentCharacters);
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.max-unsent-characters must not be negative: " + maxUnsentCharacters);
             }
             this.maxUnsentCharacters = maxUnsentCharacters;
         }
@@ -495,7 +495,7 @@ public class GraphQLToolsConfiguration {
          */
         public void setUnsentTimeout(@NonNull Duration unsentTimeout) {
             if (unsentTimeout.isZero() || unsentTimeout.isNegative()) {
-                throw new IllegalArgumentException(PREFIX + ".web-socket.unsent-timeout must be positive: " + unsentTimeout);
+                throw new IllegalArgumentException(PREFIX + ".graphql-ws.unsent-timeout must be positive: " + unsentTimeout);
             }
             this.unsentTimeout = unsentTimeout;
         }

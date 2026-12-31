@@ -4,8 +4,8 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 === Breaking changes
 
-* A WebSocket connection, of either protocol, now runs at most 100 operations at once: one beyond it is answered with an `error` message and the code `TOO_MANY_OPERATIONS`. Set `micronaut.graphql.tools.web-socket.max-operations` to raise the limit, or to `0` for none. See <<connectionLimits,Limits of a connection>>.
-* A WebSocket client that does not read its answers is no longer served without bound: above 4194304 unwritten characters the server stops reading from it, and it closes the connection with `1008` after `30s`, or at once above four times that bound. The settings are `micronaut.graphql.tools.web-socket.max-unsent-characters` (`0` for no bound) and `unsent-timeout`.
+* A WebSocket connection, of either protocol, now runs at most 100 operations at once: one beyond it is answered with an `error` message and the code `TOO_MANY_OPERATIONS`. Set `micronaut.graphql.tools.graphql-ws.max-operations` to raise the limit, or to `0` for none. See <<connectionLimits,Limits of a connection>>.
+* A WebSocket client that does not read its answers is no longer served without bound: above 4194304 unwritten characters the server stops reading from it, and it closes the connection with `1008` after `30s`, or at once above four times that bound. The settings are `micronaut.graphql.tools.graphql-ws.max-unsent-characters` (`0` for no bound) and `unsent-timeout`.
 
 === What this release changes
 

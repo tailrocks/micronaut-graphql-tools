@@ -160,11 +160,11 @@ public final class WebSocketTck {
             properties.put("jackson.serialization-inclusion", "NON_DEFAULT");
         }
         if (check.endsWith("operations-over-limit")) {
-            properties.put("micronaut.graphql.tools.web-socket.max-operations", 2);
+            properties.put("micronaut.graphql.tools.graphql-ws.max-operations", 2);
         }
         if ("unread-answers-close".equals(check)) {
-            properties.put("micronaut.graphql.tools.web-socket.max-unsent-characters", 10_000);
-            properties.put("micronaut.graphql.tools.web-socket.unsent-timeout", "2s");
+            properties.put("micronaut.graphql.tools.graphql-ws.max-unsent-characters", 10_000);
+            properties.put("micronaut.graphql.tools.graphql-ws.unsent-timeout", "2s");
             properties.put("graphql.graphql-apollo-ws.enabled", true);
             properties.put("graphql.graphql-apollo-ws.path", APOLLO_PATH);
             properties.put("graphql.graphql-apollo-ws.keep-alive-enabled", false);
@@ -736,7 +736,7 @@ public final class WebSocketTck {
             Map<String, Object> error = socket.next();
             expect("error", error.get("type"), error);
             expect("3", error.get("id"), error);
-            expect("Too many running operations on this connection.", firstError(error).get("message"), error);
+            expect("This connection already runs 2 operations, the most it may.", firstError(error).get("message"), error);
             expect("TOO_MANY_OPERATIONS", path(firstError(error), "extensions", "code"), error);
             socket.send(Map.of("id", "1", "type", "complete"));
             awaitCancelled(env, 1);
@@ -762,7 +762,7 @@ public final class WebSocketTck {
             socket.start("3", "{ __typename }");
             String error = socket.nextRaw();
             expect(true, error.startsWith("{\"type\":\"error\",\"id\":\"3\"")
-                    && error.contains("Too many running operations on this connection.") && error.contains("TOO_MANY_OPERATIONS"), error);
+                    && error.contains("This connection already runs 2 operations, the most it may.") && error.contains("TOO_MANY_OPERATIONS"), error);
         }
     }
 

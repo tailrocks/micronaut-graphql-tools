@@ -54,7 +54,6 @@ final class WsSessionState {
     static final int MAX_WAITING = 64;
     /** The answers that may wait are closed at once at this multiple of the bound, when a server does not stop reading. */
     static final int HARD_BOUND_FACTOR = 4;
-    static final String TOO_MANY_OPERATIONS = "Too many running operations on this connection.";
     static final String TOO_MANY_OPERATIONS_CODE = "TOO_MANY_OPERATIONS";
 
     private static final Logger LOG = LoggerFactory.getLogger(WsSessionState.class);
@@ -79,7 +78,7 @@ final class WsSessionState {
 
     private final WebSocketSession session;
     private final TaskScheduler scheduler;
-    private final GraphQLToolsConfiguration.WebSocketConfiguration limits;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
     /** Guards {@link #unsent}, {@link #drained} and {@link #unsentTimer}; nothing that blocks runs under it. */
     private final Object writes = new Object();
     private long unsent;
@@ -89,7 +88,7 @@ final class WsSessionState {
     private Future<?> unsentTimer;
 
     WsSessionState(HttpRequest<?> upgradeRequest, WebSocketSession session, TaskScheduler scheduler,
-                   GraphQLToolsConfiguration.WebSocketConfiguration limits) {
+                   GraphQLToolsConfiguration.WsConfiguration limits) {
         this.upgradeRequest = upgradeRequest;
         this.session = session;
         this.scheduler = scheduler;
@@ -202,6 +201,11 @@ final class WsSessionState {
         // the session first: a frame that waits for the reading to go on must find the connection closing
         session.close(UNREAD);
         close();
+    }
+
+    /** @return the message that refuses an operation beyond the limit */
+    String tooManyOperations() {
+        return "This connection already runs " + limits.getMaxOperations() + " operations, the most it may.";
     }
 
     /**

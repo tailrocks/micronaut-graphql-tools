@@ -103,7 +103,7 @@ public class LibraryGraphQLWsHandler {
     private final JsonMapper json;
     private final GraphQLJsonSerializer serializer;
     private final ConnectionInterceptors interceptors;
-    private final GraphQLToolsConfiguration.WebSocketConfiguration limits;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
 
     /**
      * @param invocation   the invocation of the application: the library's own, unless the application replaced it
@@ -126,7 +126,7 @@ public class LibraryGraphQLWsHandler {
         this.scheduler = scheduler;
         this.json = json;
         this.serializer = serializer;
-        this.limits = toolsConfiguration.getWebSocket();
+        this.limits = toolsConfiguration.getGraphqlWs();
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -235,7 +235,7 @@ public class LibraryGraphQLWsHandler {
                 variables instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of());
 
         if (state.full(id)) {
-            send(session, error(id, List.of(Map.of("message", WsSessionState.TOO_MANY_OPERATIONS,
+            send(session, error(id, List.of(Map.of("message", state.tooManyOperations(),
                     "extensions", Map.of("code", WsSessionState.TOO_MANY_OPERATIONS_CODE))))).subscribe();
             return;
         }

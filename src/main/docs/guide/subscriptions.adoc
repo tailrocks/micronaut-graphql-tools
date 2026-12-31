@@ -118,15 +118,15 @@ Both protocols bound what one connection can make the server do and keep:
 micronaut:
   graphql:
     tools:
-      web-socket:
+      graphql-ws:
         max-operations: 100
         max-unsent-characters: 4194304
         unsent-timeout: 30s
 ----
 
-* `micronaut.graphql.tools.web-socket.max-operations` (default `100`) is how many operations a connection runs at once. An operation beyond it is not executed: it is answered with an `error` message of its id, with the code `TOO_MANY_OPERATIONS`, and the connection stays open. An operation counts from its `subscribe` or `start` until it ends.
-* `micronaut.graphql.tools.web-socket.max-unsent-characters` (default `4194304`) is how many characters of answers may wait to be written to the connection, which happens when the client does not read them. While more wait, the server stops reading from the connection, after at most one further message of the client. The reading goes on once enough is written. Pausing the reading needs Micronaut Core 4.10.35 or later; on an older core only the two closes below bound the answers.
-* `micronaut.graphql.tools.web-socket.unsent-timeout` (default `30s`) is how long the answers may stay above that bound before the connection is closed with `1008`. The connection is also closed at once when more than one answer waits and together they are four times as long as the bound.
+* `micronaut.graphql.tools.graphql-ws.max-operations` (default `100`) is how many operations a connection runs at once. An operation beyond it is not executed: it is answered with an `error` message of its id, with the code `TOO_MANY_OPERATIONS`, and the connection stays open. An operation counts from its `subscribe` or `start` until it ends.
+* `micronaut.graphql.tools.graphql-ws.max-unsent-characters` (default `4194304`) is how many characters of answers may wait to be written to the connection, which happens when the client does not read them. While more wait, the server stops reading from the connection, after at most one further message of the client. The reading goes on once enough is written. Pausing the reading needs Micronaut Core 4.10.35 or later; on an older core only the two closes below bound the answers.
+* `micronaut.graphql.tools.graphql-ws.unsent-timeout` (default `30s`) is how long the answers may stay above that bound before the connection is closed with `1008`. The connection is also closed at once when more than one answer waits and together they are four times as long as the bound.
 
 `0` removes the limit of operations, and `0` for `max-unsent-characters` removes the bound of the answers. One answer longer than the bound is written like any other: it closes the connection only when the client has not read it within `unsent-timeout`.
 
