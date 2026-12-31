@@ -72,6 +72,10 @@ The route exists only for `multipart/form-data`: a request of another content ty
 
 The module does not buffer the request itself. Micronaut completes each part as it arrives, under `micronaut.server.multipart.*`: with the defaults a part is kept in memory up to the limit `micronaut.server.multipart.max-file-size`; set `micronaut.server.multipart.mixed` to `true` to keep a part in memory up to `micronaut.server.multipart.threshold` and write the rest to disk, or `micronaut.server.multipart.disk` to `true` to write every part to disk. Use `micronaut.server.max-request-size` to limit the whole request. The parts are held until the operation has run, because the resolver reads them.
 
+== Mapping the scalar yourself
+
+An application that reads an upload its own way sets `micronaut.graphql.tools.upload.scalar.enabled` to `false`: the module then registers no mapping for `Upload`, and a `GraphQLScalarMapping` bean of the application with that name takes its place. The module's route, and its limits, stay. Without the setting a second mapping of `Upload` fails the startup with `[invalid-scalar-mapping]`.
+
 == Telling the upload route apart
 
 A browser sends a `multipart/form-data` request of another site without asking first, so an application that authenticates with cookies checks the origin of those requests. The route of the module carries the annotation api:io.micronaut.graphql.tools.upload.GraphQLUploadRoute[], which a server filter reads from the matched route:
