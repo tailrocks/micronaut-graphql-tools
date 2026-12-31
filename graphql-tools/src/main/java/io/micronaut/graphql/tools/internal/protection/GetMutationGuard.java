@@ -79,6 +79,16 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
         return same;
     }
 
+    /**
+     * @param document      the document
+     * @param operationName the operation name of the request, or null
+     * @return whether the operation that the request selects is a mutation
+     */
+    public static boolean selectsMutation(Document document, @Nullable String operationName) {
+        OperationDefinition operation = select(document, operationName);
+        return operation != null && operation.getOperation() == OperationDefinition.Operation.MUTATION;
+    }
+
     // An empty name is not a missing one: graphql-java runs the first operation of the document for it, several included, so that
     // is the operation to check. A missing name selects only a single operation.
     private static @Nullable OperationDefinition select(Document document, @Nullable String operationName) {

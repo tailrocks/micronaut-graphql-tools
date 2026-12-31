@@ -1,0 +1,142 @@
+/*
+ * Copyright 2021-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.graphql.tools.execution
+
+import io.micronaut.context.annotation.Requires
+import io.micronaut.graphql.tools.AbstractSpec
+import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import jakarta.inject.Singleton
+import org.intellij.lang.annotations.Language
+import spock.util.concurrent.PollingConditions
+
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.TimeUnit
+
+/** {@code execution.response-timeout}: the wait after the root resolvers returned. */
+class ResponseTimeoutSpec extends AbstractSpec {
+
+    static final String SPEC = 'ResponseTimeoutSpec'
+
+    static final List<String> CALLS = Collections.synchronizedList([])
+
+    @Language('GraphQL')
+    static final String SCHEMA = """
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  late: Node
+  slowRoot: String
+}
+
+type Mutation {
+  later: String
+  write: String
+}
+
+type Node {
+  child: String
+}
+"""
+
+    void setup() {
+        CALLS.clear()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms'])
+    }
+
+    static <T> CompletionStage<T> after(T value) {
+        CompletableFuture.supplyAsync({ CALLS << 'late done'; value }, CompletableFuture.delayedExecutor(700, TimeUnit.MILLISECONDS))
+    }
+
+    void "a query that is too late is answered with a timeout and fetches no further field"() {
+        when:
+        def result = invoke('{ late { child } }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when:
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+        sleep(300)
+
+        then:
+        CALLS == ['late done']
+    }
+
+    void "a mutation that is too late is answered with a timeout and goes on"() {
+        when:
+        def result = invoke('mutation { later write }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
+    }
+
+    void "the time of a root resolver on the thread of the operation is not counted"() {
+        when:
+        def result = invoke('{ slowRoot }')
+
+        then:
+        result.errors.isEmpty()
+        result.data.slowRoot == 'done'
+    }
+
+    @io.micronaut.graphql.tools.annotation.GraphQLType
+    static class Node {
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLRootResolver
+    static class Query {
+        CompletionStage<Node> late() {
+            after(new Node())
+        }
+
+        String slowRoot() {
+            sleep(500)
+            'done'
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLRootResolver
+    static class Mutation {
+        CompletionStage<String> later() {
+            after('late')
+        }
+
+        String write() {
+            CALLS << 'write'
+            'written'
+        }
+    }
+
+    @Requires(property = 'spec.name', value = SPEC)
+    @Singleton
+    @GraphQLTypeResolver(Node)
+    static class NodeFields {
+        String child(Node node) {
+            CALLS << 'child'
+            'child'
+        }
+    }
+}

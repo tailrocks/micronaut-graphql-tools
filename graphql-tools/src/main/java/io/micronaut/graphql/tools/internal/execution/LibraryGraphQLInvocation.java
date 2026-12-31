@@ -24,6 +24,7 @@ import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
+import graphql.parser.Parser;
 import io.micronaut.configuration.graphql.DefaultGraphQLExecutionInputCustomizer;
 import io.micronaut.configuration.graphql.DefaultGraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer;
@@ -153,6 +154,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     private final @Nullable ExecutorService customizerFallback;
     private final @Nullable DisconnectWatcher disconnectWatcher;
     private final @Nullable Duration timeout;
+    private final @Nullable Duration responseTimeout;
     private final @Nullable TimeoutScheduler scheduler;
     /** The delay of the DataLoader dispatch fallback in nanoseconds, or 0 when it is off. */
     private final long fallbackDelayNanos;
@@ -198,7 +200,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         Duration fallbackPeriod = configuration.getExecution().getDataLoaderDispatchFallbackPeriod();
         this.fallbackDelayNanos = fallback == null ? 0 : fallback.toNanos();
         this.fallbackPeriodNanos = fallback == null ? 0 : (fallbackPeriod == null ? fallback : fallbackPeriod).toNanos();
-        this.scheduler = timeout == null && fallback == null ? null : beanContext.getBean(TimeoutScheduler.class);
+        this.responseTimeout = selected ? configuration.getExecution().getResponseTimeout() : null;
+        this.scheduler = timeout == null && responseTimeout == null && fallback == null
+                ? null : beanContext.getBean(TimeoutScheduler.class);
         this.customizerFallback = this.errorsCustomizers == null || executor == null ? null
                 : beanContext.getBean(TimeoutScheduler.class).blocking();
         this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
@@ -254,8 +258,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 state.disconnectWatcher(disconnectWatcher);
             }
             CompletableFuture<Void> ended = transport == GraphQLTransport.WEBSOCKET ? context.getOrDefault(ENDS, null) : null;
-            Execution execution = ended == null ? new Execution(data, state, timeout == null ? null : new TimeoutClaim())
-                    : new ReportedExecution(data, state, timeout == null ? null : new TimeoutClaim(), ended);
+            Execution execution = ended == null ? new Execution(data, state, timeout == null && responseTimeout == null ? null : new TimeoutClaim())
+                    : new ReportedExecution(data, state, timeout == null && responseTimeout == null ? null : new TimeoutClaim(), ended);
             if (timeout != null) {
                 ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
                 execution.whenComplete((r, failure) -> timer.cancel(false));
@@ -653,12 +657,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 return;
             }
             state.markTimedOut();
-            Runnable completion = () -> inContext(() -> {
-                ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
-                        "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response());
-                endObservers(result);
-                deliver(result);
-            });
+            Runnable completion = () -> inContext(() -> answerTimeout("The operation did not finish within " + timeout + " and was cancelled."));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
             // a worker runs disposes after the completion. The timer thread never runs the callbacks of the application.
@@ -671,6 +670,47 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
                 LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        private void answerTimeout(String message) {
+            ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT, message, timeoutStatus, state.response());
+            endObservers(result);
+            deliver(result);
+        }
+
+        /**
+         * The timer of {@code execution.response-timeout} fired: the client is answered as for a timeout. A query is cancelled
+         * with it; a mutation goes on, and no longer watches the connection, which is free to close after the answer.
+         */
+        private void answerTooLate() {
+            if (claim == null || !claim.timesOut()) {
+                return;
+            }
+            Runnable answer = () -> inContext(() -> {
+                boolean mutation = mayBeMutation();
+                String message = "The operation did not answer within " + responseTimeout;
+                if (mutation) {
+                    state.finished();
+                    answerTimeout(message + " and goes on.");
+                } else {
+                    state.markTimedOut();
+                    answerTimeout(message + " and was cancelled.");
+                    cancelAfterTimeOut();
+                }
+            });
+            if (!dispatch(answer)) {
+                answer.run();
+            }
+        }
+
+        /** Parses the query again, which only an operation that was too late pays. Unknown counts as a mutation. */
+        private boolean mayBeMutation() {
+            try {
+                ExecutionInput input = state.getExecutionInput();
+                return GetMutationGuard.selectsMutation(new Parser().parseDocument(input.getQuery()), input.getOperationName());
+            } catch (RuntimeException e) {
+                return true;
             }
         }
 
@@ -922,6 +962,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
             fetching();
             execution.whenComplete(this);
+            if (responseTimeout != null && !execution.isDone()) {
+                // from here: the root resolvers have returned
+                ScheduledFuture<?> late = scheduler.scheduleTimeout(this::answerTooLate, responseTimeout.toNanos());
+                execution.whenComplete((result, failure) -> late.cancel(false));
+            }
         }
 
         /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */
