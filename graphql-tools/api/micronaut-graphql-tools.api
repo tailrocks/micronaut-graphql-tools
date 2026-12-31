@@ -253,16 +253,23 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration {
   public int getMaxOperations();
   public int getMaxPendingEvents();
+  public int getMaxUnsentCharacters();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy getOverflowPolicy();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration();
   public java.time.Duration getPingInterval();
   public java.time.Duration getPongTimeout();
+  public java.time.Duration getUnsentTimeout();
+  public static final int DEFAULT_MAX_OPERATIONS = 100;
+  public static final int DEFAULT_MAX_UNSENT_CHARACTERS = 4194304;
   public static final java.time.Duration DEFAULT_PONG_TIMEOUT;
+  public static final java.time.Duration DEFAULT_UNSENT_TIMEOUT;
   public void setMaxOperations(int);
   public void setMaxPendingEvents(int);
+  public void setMaxUnsentCharacters(int);
   public void setOverflowPolicy(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy);
   public void setPingInterval(java.time.Duration);
   public void setPongTimeout(java.time.Duration);
+  public void setUnsentTimeout(java.time.Duration);
 }
 
 public static final class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy extends java.lang.Enum<io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy> {

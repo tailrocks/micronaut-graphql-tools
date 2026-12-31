@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.ws;
 
+import graphql.GraphQLError;
 import graphql.ExecutionResult;
 import io.micronaut.configuration.graphql.GraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLInvocationData;
@@ -40,6 +41,7 @@ import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
 import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,6 +103,7 @@ public class LibraryGraphQLApolloWsHandler {
     private final Duration initTimeout;
     private final TaskScheduler scheduler;
     private final ConnectionInterceptors interceptors;
+    private final GraphQLToolsConfiguration.WsConfiguration limits;
 
     /**
      * @param invocation         the invocation of the application
@@ -124,6 +127,7 @@ public class LibraryGraphQLApolloWsHandler {
         this.configuration = configuration;
         this.initTimeout = initTimeout;
         this.scheduler = scheduler;
+        this.limits = toolsConfiguration.getGraphqlWs();
         this.interceptors = new ConnectionInterceptors(interceptors, invocation, toolsConfiguration, executorSelector, beanContext);
     }
 
@@ -133,7 +137,7 @@ public class LibraryGraphQLApolloWsHandler {
      */
     @OnOpen
     public void onOpen(WebSocketSession session, HttpRequest<?> request) {
-        WsSessionState state = new WsSessionState(request);
+        WsSessionState state = new WsSessionState(request, session, scheduler, limits);
         session.put(WsSessionState.KEY, state);
         state.startInitTimeout(scheduler, initTimeout, session);
     }
@@ -141,12 +145,13 @@ public class LibraryGraphQLApolloWsHandler {
     /**
      * @param message the text of one message of the client
      * @param session the session
+     * @return {@code null}, or what completes once the unwritten answers are within their bound, which pauses the reading
      */
     @OnMessage
-    public void onMessage(String message, WebSocketSession session) {
+    public @Nullable Publisher<Void> onMessage(String message, WebSocketSession session) {
         WsSessionState state = session.get(WsSessionState.KEY, WsSessionState.class).orElse(null);
         if (state == null) {
-            return;
+            return null;
         }
         Map<String, Object> parsed;
         try {
@@ -154,23 +159,24 @@ public class LibraryGraphQLApolloWsHandler {
         } catch (IOException | RuntimeException e) {
             LOG.warn("Error deserializing a message of {} characters received from a client", message.length());
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if (parsed == null) {
             LOG.warn("A message of the client is the JSON value null");
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if (!(parsed.get("type") instanceof String type)) {
             LOG.warn("Type was null on operation message");
             connectionError(session);
-            return;
+            return state.readGate();
         }
         if ("connection_init".equals(type)) {
             connectionInit(parsed, session, state);
         } else {
             boolean taken = state.afterDecision(() -> handle(type, parsed, session, state), failure -> {
-                LOG.warn("The Apollo message '{}' failed, so the connection is closed: {}", type, failure.toString());
+                // neither the type, a text of the client, nor the text of the failure is logged
+                LOG.warn("An Apollo message failed, so the connection is closed: {}", failure.getClass().getName());
                 session.close(CloseReason.INTERNAL_ERROR);
             });
             if (!taken) {
@@ -180,6 +186,7 @@ public class LibraryGraphQLApolloWsHandler {
                 session.close(new CloseReason(4429, "Too many messages before the connection was accepted."));
             }
         }
+        return state.readGate();
     }
 
     private void handle(String type, Map<String, Object> parsed, WebSocketSession session, WsSessionState state) {
@@ -188,7 +195,7 @@ public class LibraryGraphQLApolloWsHandler {
             case "stop" -> stop(parsed, session, state);
             case "connection_terminate" -> state.terminate();
             default -> {
-                LOG.warn("Could not map {} to a known client type.", type);
+                LOG.warn("A message of the client has an unknown type");
                 connectionError(session);
             }
         }
@@ -253,7 +260,7 @@ public class LibraryGraphQLApolloWsHandler {
             answer = answer.then(Mono.defer(() -> support.send(session, Map.of("type", "ka"))));
         }
         answer.subscribe(null, failure -> {
-            LOG.debug("The acknowledgement of a connection could not be written, so it is closed: {}", failure.toString());
+            LOG.debug("The acknowledgement of a connection could not be written, so it is closed: {}", failure.getClass().getName());
             closeAndRelease(session, state, CloseReason.INTERNAL_ERROR, decided);
         }, () -> decided.complete(true));
     }
@@ -288,7 +295,7 @@ public class LibraryGraphQLApolloWsHandler {
         Map<?, ?> payload = message.get("payload") instanceof Map<?, ?> map ? map : null;
         String query = payload == null ? null : support.queryOf(payload);
         if (query == null || query.isEmpty() && !support.carriesHash(payload)) {
-            LOG.info("Payload was null or query empty for operation {}", id);
+            LOG.info("Payload was null or query empty for an operation");
             support.send(session, typed(id, "error")).subscribe();
             return;
         }
@@ -299,8 +306,13 @@ public class LibraryGraphQLApolloWsHandler {
         GraphQLInvocationData data = WsSupport.invocationData(query, payload);
 
         Disposable.Swap handle = Disposables.swap();
-        if (state.register(id, handle, 0) != WsSessionState.Registration.REGISTERED) {
-            LOG.info("Already subscribed to operation {}", id);
+        WsSessionState.Registration registration = state.register(id, handle, limits.getMaxOperations());
+        if (registration == WsSessionState.Registration.DUPLICATE) {
+            LOG.info("An operation with the id of a new one already runs");
+            return;
+        }
+        if (registration == WsSessionState.Registration.LIMIT) {
+            refusePastLimit(session, id, support.rejected(data, state));
             return;
         }
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
@@ -312,11 +324,24 @@ public class LibraryGraphQLApolloWsHandler {
                 .then(Mono.defer(() -> WsSupport.endOf(endedBy, () -> finish(state, id, handle, () -> complete(session, id)))));
         handle.update(operation
                 .onErrorResume(failure -> {
-                    LOG.warn("The operation '{}' of a WebSocket connection failed: {}", id, failure.toString());
+                    LOG.warn("An operation of a WebSocket connection failed: {}", failure.getClass().getName());
                     return finish(state, id, handle, () -> support.send(session, typed(id, "error")));
                 })
                 .doFinally(signal -> state.finished(id, handle))
                 .subscribe());
+    }
+
+    /** Answers a {@code start} past the limit of the connection with an {@code error} message of its id. */
+    private void refusePastLimit(WebSocketSession session, String id, AtomicReference<GraphQLExecutionRequest> request) {
+        support.answerPastLimit(session, interceptors.executor(), request, () -> {
+            List<GraphQLError> errors = support.customizeErrors(List.of(WsSupport.tooManyOperations(limits.getMaxOperations())), request);
+            if (errors.isEmpty()) {
+                return complete(session, id);
+            }
+            Map<String, Object> message = typed(id, "error");
+            message.put("payload", Map.of("errors", errors.stream().map(GraphQLError::toSpecification).toList()));
+            return support.send(session, message);
+        });
     }
 
     private void stop(Map<String, Object> message, WebSocketSession session, WsSessionState state) {
