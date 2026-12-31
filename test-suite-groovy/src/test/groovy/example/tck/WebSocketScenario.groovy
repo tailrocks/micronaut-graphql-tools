@@ -190,6 +190,11 @@ class WebSocketQueries {
         this.cancelled = cancelled
     }
 
+    boolean held() {
+        TimeUnit.SECONDS.sleep(2)
+        true
+    }
+
     boolean onEventLoop() {
         TimeUnit.MILLISECONDS.sleep(50)
         return Thread.currentThread() instanceof NonBlocking

@@ -305,7 +305,7 @@ public class LibraryGraphQLWsHandler {
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
         AtomicReference<Throwable> endedBy = new AtomicReference<>();
         // deferred: an invocation that throws at once fails the operation, which frees its place, instead of leaking it
-        Mono<Void> operation = Flux.defer(() -> support.execute(data, state, request))
+        Mono<Void> operation = Flux.defer(() -> support.execute(data, state, request, handle))
                 .flatMap(result -> result.getData() instanceof Publisher<?> events
                         ? support.customizeEvents(WsSupport.asResults(events, endedBy), request, Queues.XS_BUFFER_SIZE) : Flux.just(result))
                 .concatMap(result -> result(session, id, result, failed, () -> state.finished(id, handle)))
