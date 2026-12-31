@@ -422,7 +422,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      * must still see its operation name and locale, so the input is built from the request data, once, and only for a result with errors.
      */
     private ExecutionResult customizeErrors(ExecutionResult executionResult, ExecutionState state, GraphQLInvocationData data) {
-        if (state.getExecutionInput() == null && hasErrors(executionResult)) {
+        if (state.lacksExecutionInput() && hasErrors(executionResult)) {
             state.executionInput(newInput(data).build());
         }
         return customizeErrors(executionResult, state);
@@ -831,6 +831,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 }
                 ExecutionInput input = baseInput();
                 state.executionInput(input);
+                state.customizing(true);
                 Disposable subscription = Mono.from(customizer.customize(input, state.getHttpRequest(), (MutableHttpResponse<String>) state.response()))
                         .switchIfEmpty(Mono.error(() -> new IllegalStateException("The GraphQLExecutionInputCustomizer "
                                 + customizer.getClass().getName() + " published no ExecutionInput")))
@@ -846,6 +847,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void customized(ExecutionInput customized) {
+            state.customizing(false);
             occupy();
             if (executor != null) {
                 try {

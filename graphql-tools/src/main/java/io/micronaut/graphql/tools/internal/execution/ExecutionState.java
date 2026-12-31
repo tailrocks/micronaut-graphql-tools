@@ -66,6 +66,8 @@ public final class ExecutionState implements GraphQLExecutionRequest {
     private final @Nullable String customizer;
     // written by the execution thread, read by the timeout timer thread
     private volatile ExecutionInput executionInput;
+    // the input above is the one that the application's customizer was given and has not answered yet
+    private volatile boolean customizing;
 
     /**
      * Public for the benchmarks of this repository, which build an execution without the invocation; the library's
@@ -389,6 +391,15 @@ public final class ExecutionState implements GraphQLExecutionRequest {
 
     void executionInput(ExecutionInput input) {
         this.executionInput = input;
+    }
+
+    void customizing(boolean waiting) {
+        this.customizing = waiting;
+    }
+
+    /** Whether the execution has an input of its own yet: none, or only the one that the customizer was asked about. */
+    boolean lacksExecutionInput() {
+        return executionInput == null || customizing;
     }
 
     /**
