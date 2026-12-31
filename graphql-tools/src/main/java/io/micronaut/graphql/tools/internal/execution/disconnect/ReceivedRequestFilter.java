@@ -22,21 +22,27 @@ import io.micronaut.core.order.Ordered;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.server.annotation.PreMatching;
 import io.micronaut.http.server.netty.NettyHttpRequest;
 
 /**
  * Keeps the request that the server made in its own attributes, before the filters of the application run. A filter may
  * pass on {@code request.mutate()}, which shares these attributes and gives no access to its connection, also when it
- * replaces the body. It runs for the GraphQL endpoint only.
+ * replaces the body.
+ * <p>
+ * It runs for every path and before the route is matched: a filter of the application with {@code @PreMatching} mutates
+ * the request at that point already, {@code graphql.path} may be written without a leading or with a trailing slash, and a
+ * route of the application may call {@code GraphQLInvocation} itself. It costs one attribute write for each request.
  */
 @Internal
-@ServerFilter("${graphql.path:/graphql}")
+@ServerFilter("/**")
 @Requires(classes = NettyHttpRequest.class)
 final class ReceivedRequestFilter {
 
     static final String ATTRIBUTE = "micronaut.graphql.tools.received-request";
 
     @RequestFilter
+    @PreMatching
     @Order(Ordered.HIGHEST_PRECEDENCE)
     void keep(HttpRequest<?> request) {
         request.setAttribute(ATTRIBUTE, request);

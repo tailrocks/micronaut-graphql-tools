@@ -22,6 +22,15 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.core.version.VersionUtils
 import io.micronaut.graphql.tools.tck.Tck
 import io.micronaut.http.HttpRequest
+import reactor.core.publisher.Flux
+import io.micronaut.http.server.annotation.PreMatching
+import io.micronaut.http.annotation.ServerFilter
+import io.micronaut.http.annotation.RequestFilter
+import io.micronaut.http.annotation.Post
+import io.micronaut.http.annotation.Controller
+import io.micronaut.http.HttpResponse
+import io.micronaut.configuration.graphql.GraphQLInvocationData
+import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.http.HttpRequestWrapper
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.http.annotation.Filter
@@ -141,6 +150,45 @@ class PassedOnRequestDisconnectSpec extends Specification {
         context?.close()
     }
 
+    /** A route of the application that runs the operation itself, through {@code GraphQLInvocation}. */
+    static final String OWN_ROUTE = 'route.own'
+
+    void "a client that leaves is noticed: #filter filter, graphql.path #graphqlPath, POST #requestPath"() {
+        given:
+        ApplicationContext context = ApplicationContext.builder()
+                .properties(Tck.applicationProperties('disconnect')
+                        + [(PASSED_ON): filter, 'graphql.path': graphqlPath, (OWN_ROUTE): 'true'])
+                .start()
+        EmbeddedServer server = context.getBean(EmbeddedServer).start()
+        DisconnectCounters counters = context.getBean(DisconnectCounters)
+        byte[] body = '{"query":"{ slowParent { child } }"}'.getBytes(StandardCharsets.UTF_8)
+
+        when: 'the client leaves while the first field is pending'
+        new Socket(server.host, server.port).withCloseable { Socket socket ->
+            socket.outputStream << ("POST $requestPath HTTP/1.1\r\nHost: ${server.host}\r\nContent-Type: application/json\r\n" +
+                    "Content-Length: ${body.length}\r\nConnection: close\r\n\r\n").toString().getBytes(StandardCharsets.US_ASCII)
+            socket.outputStream << body
+            socket.outputStream.flush()
+            new PollingConditions(timeout: 10).eventually { assert counters.starts.get() == 1 }
+        }
+        Thread.sleep(1500)
+
+        then:
+        context.getBean(PassedOnCount).count.get() == 1
+        counters.childRuns.get() == 0
+
+        cleanup:
+        context?.close()
+
+        where:
+        filter          | graphqlPath | requestPath
+        'pre-matching'  | '/graphql'  | '/graphql'
+        'every-path'    | 'gql'       | '/gql'
+        'every-path'    | '/gql/'     | '/gql'
+        'every-path'    | '/graphql'  | '/own'
+        'pre-matching'  | '/graphql'  | '/own'
+    }
+
     private static ApplicationContext queueing(String kind) {
         ApplicationContext.builder()
                 .properties(Tck.applicationProperties('disconnect')
@@ -225,6 +273,49 @@ class ReplacingBodyFilter extends PassedOn {
 class WrappingRequestFilter extends PassedOn {
     WrappingRequestFilter() {
         super({ HttpRequest<?> request -> new HttpRequestWrapper<>(request) })
+    }
+}
+
+/** Counts the requests that a filter passed on. */
+class PassedOnCount {
+    final java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger()
+}
+
+@ServerFilter('/**')
+@Requires(property = PassedOnRequestDisconnectSpec.PASSED_ON, value = 'pre-matching')
+class PreMatchingMutatingFilter extends PassedOnCount {
+    @RequestFilter
+    @PreMatching
+    HttpRequest<?> passOn(HttpRequest<?> request) {
+        count.incrementAndGet()
+        request.mutate().header('X-Id', '1')
+    }
+}
+
+@ServerFilter('/**')
+@Requires(property = PassedOnRequestDisconnectSpec.PASSED_ON, value = 'every-path')
+class EveryPathMutatingFilter extends PassedOnCount {
+    @RequestFilter
+    HttpRequest<?> passOn(HttpRequest<?> request) {
+        count.incrementAndGet()
+        request.mutate().header('X-Id', '1')
+    }
+}
+
+@Controller('/own')
+@Requires(property = PassedOnRequestDisconnectSpec.OWN_ROUTE, value = 'true')
+class OwnGraphQLController {
+
+    private final GraphQLInvocation invocation
+
+    OwnGraphQLController(GraphQLInvocation invocation) {
+        this.invocation = invocation
+    }
+
+    @Post(produces = 'application/json')
+    Publisher<String> run(HttpRequest<String> request) {
+        def data = new GraphQLInvocationData('{ slowParent { child } }', null, null)
+        Flux.from(invocation.invoke(data, request, HttpResponse.ok())).map { String.valueOf(it.toSpecification()) }
     }
 }
 
