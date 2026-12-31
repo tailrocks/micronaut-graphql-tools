@@ -1,0 +1,1 @@
+* An operation that a WebSocket client stops counts against `graphql-ws.max-operations` while graphql-java still runs it: a synchronous resolver that already started holds its place. The work behind an asynchronous result (a future, a publisher, a coroutine, an `@ExecuteOn` method) is not counted then.

@@ -41,6 +41,7 @@ import io.micronaut.websocket.annotation.OnClose;
 import io.micronaut.websocket.annotation.OnMessage;
 import io.micronaut.websocket.annotation.OnOpen;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
@@ -55,7 +56,6 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -318,7 +318,7 @@ public class LibraryGraphQLApolloWsHandler {
         }
         AtomicReference<GraphQLExecutionRequest> request = new AtomicReference<>();
         AtomicReference<Throwable> endedBy = new AtomicReference<>();
-        Mono<Void> operation = Flux.from(support.execute(data, state, request))
+        Mono<Void> operation = Flux.from(support.execute(data, state, request, handle))
                 .concatMap(result -> result.getData() instanceof Publisher<?> events
                         ? support.customizeEvents(WsSupport.asResults(events, endedBy), request, 1).concatMap(event -> result(session, id, event))
                         : result(session, id, result))

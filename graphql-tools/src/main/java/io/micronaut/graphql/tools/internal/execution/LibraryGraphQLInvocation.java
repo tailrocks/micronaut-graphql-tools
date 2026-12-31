@@ -122,6 +122,13 @@ import java.util.function.BiConsumer;
 @Requires(condition = LibraryBeanSelection.NoApplicationDefaultInvocation.class)
 public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
+    /**
+     * Key of the subscriber context of a WebSocket operation, under which its handler puts a {@code CompletableFuture<Void>}
+     * that completes once nothing of the execution runs any more: it outlives an operation that was cancelled or timed out
+     * while a resolver runs.
+     */
+    public static final String ENDS = "io.micronaut.graphql.tools.ends";
+
     private static final Logger LOG = LoggerFactory.getLogger(LibraryGraphQLInvocation.class);
     private static final String EXECUTOR_KEY = GraphQLToolsConfiguration.EXECUTION_EXECUTOR;
     /** The key of the Reactor context under which a caller of {@link #execute} with a holder passes it. */
@@ -241,7 +248,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (disconnectWatcher != null && request != null && transport == GraphQLTransport.HTTP) {
                 state.disconnectWatcher(disconnectWatcher);
             }
-            Execution execution = new Execution(data, state, timeout == null ? null : new TimeoutClaim());
+            CompletableFuture<Void> ended = transport == GraphQLTransport.WEBSOCKET ? context.getOrDefault(ENDS, null) : null;
+            Execution execution = ended == null ? new Execution(data, state, timeout == null ? null : new TimeoutClaim())
+                    : new ReportedExecution(data, state, timeout == null ? null : new TimeoutClaim(), ended);
             if (timeout != null) {
                 ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
                 execution.whenComplete((r, failure) -> timer.cancel(false));
@@ -537,7 +546,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
      * One operation: the task of the hop, the receiver of graphql-java's result and the future of the result. Cancelling
      * the future, which the cancellation of the response subscription does, marks the execution cancelled.
      */
-    private final class Execution extends CompletableFuture<ExecutionResult> implements Runnable, BiConsumer<ExecutionResult, Throwable> {
+    private class Execution extends CompletableFuture<ExecutionResult> implements Runnable, BiConsumer<ExecutionResult, Throwable> {
 
         /** The request; a persisted-query request that names a stored text is replaced by one with that text, before the input is built. */
         private GraphQLInvocationData data;
@@ -681,11 +690,33 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void run() {
-            if (state.cancelledBeforeStart()) {
-                complete(cancelled());
-                return;
+            occupy();
+            try {
+                if (state.cancelledBeforeStart()) {
+                    complete(cancelled());
+                    return;
+                }
+                inContext(this::start);
+            } finally {
+                release();
             }
-            inContext(this::start);
+        }
+
+        // the four hooks of an operation that reports its end, see ReportedExecution; nothing to do for the others
+
+        /** A thread has the operation, or will have it. */
+        void occupy() {
+        }
+
+        /** graphql-java runs the operation, so its result ends it. */
+        void fetching() {
+        }
+
+        /** Ends the operation where the thread that had it leaves without graphql-java running. */
+        void release() {
+        }
+
+        void end() {
         }
 
         private void inContext(Runnable body) {
@@ -814,13 +845,16 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void customized(ExecutionInput customized) {
+            occupy();
             if (executor != null) {
                 try {
                     executor.execute(() -> inContext(() -> executeCustomized(customized)));
                 } catch (RejectedExecutionException e) {
                     reject(e, customized);
+                    release();
                 } catch (RuntimeException e) {
                     completeExceptionally(e);
+                    release();
                 }
             } else {
                 inContext(() -> executeCustomized(customized));
@@ -828,6 +862,15 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         private void executeCustomized(ExecutionInput customized) {
+            occupy();
+            try {
+                runCustomized(customized);
+            } finally {
+                release();
+            }
+        }
+
+        private void runCustomized(ExecutionInput customized) {
             if (state.cancelledBeforeStart()) {
                 complete(cancelled());
                 return;
@@ -857,7 +900,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 if (claim != null && observers != null) {
                     contributed.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
-                graphQL.executeAsync(contributed).whenComplete(this);
+                CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(contributed);
+                fetching();
+                execution.whenComplete(this);
             }
         }
 
@@ -930,6 +975,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
         @Override
         public void accept(ExecutionResult executionResult, Throwable failure) {
+            // before the answer: whoever receives it sees that nothing runs any more
+            end();
             try {
                 answer(executionResult, failure);
             } catch (Throwable e) {
@@ -1074,6 +1121,58 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     submitted.set(false);
                 }
             }
+        }
+    }
+
+    /**
+     * An operation whose caller is told when nothing of it runs any more, which its result does not say. A class of its own,
+     * so that an operation over HTTP carries none of this.
+     */
+    private final class ReportedExecution extends Execution {
+
+        private final CompletableFuture<Void> ended;
+
+        /**
+         * True while a thread has the operation or will have it, and from the start of graphql-java until its result: the
+         * future of the operation can be done before that, because it was cancelled or timed out.
+         */
+        private volatile boolean occupied;
+        private volatile boolean fetched;
+
+        ReportedExecution(GraphQLInvocationData data, ExecutionState state, @Nullable TimeoutClaim claim,
+                          CompletableFuture<Void> ended) {
+            super(data, state, claim);
+            this.ended = ended;
+            whenComplete((result, failure) -> {
+                if (!occupied) {
+                    ended.complete(null);
+                }
+            });
+        }
+
+        @Override
+        void occupy() {
+            occupied = true;
+        }
+
+        @Override
+        void fetching() {
+            fetched = true;
+        }
+
+        @Override
+        void release() {
+            if (!fetched) {
+                occupied = false;
+                if (isDone()) {
+                    end();
+                }
+            }
+        }
+
+        @Override
+        void end() {
+            ended.complete(null);
         }
     }
 

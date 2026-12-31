@@ -15,6 +15,7 @@
  */
 package io.micronaut.graphql.tools.internal.ws;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executor;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,7 @@ import io.micronaut.graphql.tools.internal.http.ExtensionsInvocationData;
 import io.micronaut.websocket.WebSocketSession;
 import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Operators;
@@ -116,12 +118,18 @@ final class WsSupport {
      * @param data      the operation
      * @param state     the state of the connection
      * @param operation receives the operation when it is subscribed, for {@link #customizeErrors(ExecutionResult, AtomicReference)}
+     * @param handle    the registered handle of the operation, which holds its place until the execution ends
      * @return the publisher of the outer result
      */
-    Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state, AtomicReference<GraphQLExecutionRequest> operation) {
+    Publisher<ExecutionResult> execute(GraphQLInvocationData data, WsSessionState state, AtomicReference<GraphQLExecutionRequest> operation,
+                                       Disposable handle) {
         ConvertibleValues<Object> attributes = ConvertibleValues.of(state.attributes());
         if (invocation instanceof LibraryGraphQLInvocation library) {
-            return library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes, operation);
+            // an operation that is stopped while a resolver runs counts against the limit until the resolver returns
+            CompletableFuture<Void> ended = new CompletableFuture<>();
+            state.runsUntil(handle, ended);
+            return Flux.from(library.execute(data, GraphQLTransport.WEBSOCKET, state.upgradeRequest(), null, attributes, operation))
+                    .contextWrite(context -> context.put(LibraryGraphQLInvocation.ENDS, ended));
         }
         return invocation.invoke(data, state.upgradeRequest(), null);
     }
