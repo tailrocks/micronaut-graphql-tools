@@ -1,0 +1,1 @@
+* An operation that a WebSocket client stops counts against `graphql-ws.max-operations` until nothing of it runs any more: a resolver that already started still holds its place.
