@@ -19,6 +19,7 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration
 import io.micronaut.http.HttpRequest
 import io.micronaut.scheduling.TaskScheduler
 import io.micronaut.websocket.WebSocketSession
+import reactor.core.publisher.Mono
 import spock.lang.Specification
 
 import java.time.Duration
@@ -117,5 +118,27 @@ class WsSessionStateSpec extends Specification {
 
         then:
         1 * running.cancel(false)
+    }
+
+    def "the reading is held while the answer to a refused operation waits for its thread"() {
+        given:
+        def session = Stub(WebSocketSession) {
+            get(_, _) >> Optional.of(state)
+        }
+        boolean read = false
+
+        when:
+        def release = WsSessionState.holdReading(session)
+        Mono.from(state.readGate()).subscribe(null, null, { read = true })
+
+        then:
+        !read
+
+        when:
+        release.run()
+
+        then:
+        read
+        state.readGate() == null
     }
 }

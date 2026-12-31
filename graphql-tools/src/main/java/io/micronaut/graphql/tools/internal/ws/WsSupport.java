@@ -231,13 +231,22 @@ final class WsSupport {
      */
     void answerPastLimit(WebSocketSession session, @Nullable Executor executor, AtomicReference<GraphQLExecutionRequest> request,
                          Supplier<Mono<Void>> answer) {
+        // the next message is read once this one is answered, so one connection has no more than one such task waiting
+        Runnable release = WsSessionState.holdReading(session);
         Runnable reject = () -> {
-            if (request.get() instanceof ExecutionState operation) {
-                try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+            try {
+                if (!session.isOpen()) {
+                    return;
+                }
+                if (request.get() instanceof ExecutionState operation) {
+                    try (PropagatedContext.Scope ignored = operation.propagatedContext().propagate()) {
+                        answer.get().subscribe();
+                    }
+                } else {
                     answer.get().subscribe();
                 }
-            } else {
-                answer.get().subscribe();
+            } finally {
+                release.run();
             }
         };
         if (executor == null) {
@@ -247,6 +256,7 @@ final class WsSupport {
         try {
             executor.execute(reject);
         } catch (RejectedExecutionException e) {
+            release.run();
             LOG.warn("The executor rejected the answer to an operation past the limit of a connection: {}", e.getClass().getName());
             session.close(new CloseReason(1013, "Try again later."));
         }

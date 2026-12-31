@@ -86,9 +86,11 @@ final class WsSessionState {
     private final WebSocketSession session;
     private final TaskScheduler scheduler;
     private final GraphQLToolsConfiguration.WsConfiguration limits;
-    /** Guards {@link #unsent}, {@link #drained} and {@link #unsentTimer}; nothing that blocks runs under it. */
+    /** Guards {@link #unsent}, {@link #holds}, {@link #drained} and {@link #unsentTimer}; nothing that blocks runs under it. */
     private final Object writes = new Object();
     private long unsent;
+    /** The work for single messages that waits for a thread: the reading is paused while there is some. */
+    private int holds;
     @Nullable
     private CompletableFuture<Void> drained;
     @Nullable
@@ -133,13 +135,45 @@ final class WsSessionState {
     }
 
     /**
-     * @return {@code null} while the unwritten answers are within the bound; otherwise completes when they are again, or when
-     * the connection closes. A message handler that returns it makes the server stop reading from the connection meanwhile.
+     * Pauses the reading of a connection, see {@link #readGate}, for work that waits for a thread: without it one client
+     * could submit any number of such tasks.
+     *
+     * @param session the session of the connection
+     * @return ends the pause; run it once, when the work has run or is dropped
+     */
+    static Runnable holdReading(WebSocketSession session) {
+        WsSessionState state = session.get(KEY, WsSessionState.class).orElse(null);
+        if (state == null) {
+            return () -> { };
+        }
+        synchronized (state.writes) {
+            state.holds++;
+        }
+        return state::released;
+    }
+
+    private void released() {
+        CompletableFuture<Void> waiting = null;
+        synchronized (writes) {
+            if (--holds == 0 && !overBound()) {
+                waiting = drained;
+                drained = null;
+            }
+        }
+        if (waiting != null) {
+            waiting.complete(null);
+        }
+    }
+
+    /**
+     * @return {@code null} while the unwritten answers are within the bound and nothing holds the reading; otherwise completes
+     * when that is so again, or when the connection closes. A message handler that returns it makes the server stop reading
+     * from the connection meanwhile.
      */
     @Nullable
     Publisher<Void> readGate() {
         synchronized (writes) {
-            if (closed || !overBound()) {
+            if (closed || !overBound() && holds == 0) {
                 return null;
             }
             if (drained == null) {
@@ -178,9 +212,11 @@ final class WsSessionState {
         synchronized (writes) {
             unsent -= length;
             if (!overBound()) {
-                waiting = drained;
-                drained = null;
                 cancelUnsentTimer();
+                if (holds == 0) {
+                    waiting = drained;
+                    drained = null;
+                }
             }
         }
         if (waiting != null) {
