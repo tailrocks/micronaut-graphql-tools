@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.execution;
 
 import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
+import io.micronaut.graphql.tools.internal.input.LenientVariables;
 import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.ExecutionResultImpl;
@@ -23,6 +24,7 @@ import graphql.GraphQL;
 import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
+import graphql.execution.preparsed.PreparsedDocumentProvider;
 import io.micronaut.configuration.graphql.DefaultGraphQLExecutionInputCustomizer;
 import io.micronaut.configuration.graphql.DefaultGraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer;
@@ -36,6 +38,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.value.ConvertibleValues;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.http.multipart.CompletedPart;
 import io.micronaut.graphql.tools.binding.BindingCode;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer;
@@ -69,7 +72,10 @@ import reactor.core.scheduler.NonBlocking;
 import reactor.util.context.ContextView;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -152,6 +158,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     @Nullable
     private final Duration timeout;
     @Nullable
+    private final Duration responseTimeout;
+    @Nullable
     private final TimeoutScheduler scheduler;
     /** The delay of the DataLoader dispatch fallback in nanoseconds, or 0 when it is off. */
     private final long fallbackDelayNanos;
@@ -172,8 +180,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         this.observers = observers;
         this.disconnectWatcher = configuration.getHttp().isCancelOnDisconnect() ? disconnectWatcher : null;
         this.errorsCustomizers = errorsCustomizers.isEmpty() ? null : errorsCustomizers.toArray(new GraphQLErrorsCustomizer[0]);
-        this.graphQL = graphQL.getPreparsedDocumentProvider() instanceof GetMutationGuard ? graphQL
-                : graphQL.transform(guarded -> guarded.preparsedDocumentProvider(new GetMutationGuard(graphQL.getPreparsedDocumentProvider())));
+        PreparsedDocumentProvider current = graphQL.getPreparsedDocumentProvider();
+        PreparsedDocumentProvider guarded = current instanceof GetMutationGuard ? current : new GetMutationGuard(current);
+        // outside the guard, which checks the document that the delegate parsed or cached
+        PreparsedDocumentProvider provider = configuration.getExecution().isLenientVariables()
+                ? new LenientVariables(guarded, graphQL.getGraphQLSchema()) : guarded;
+        this.graphQL = provider == current ? graphQL : graphQL.transform(changed -> changed.preparsedDocumentProvider(provider));
         this.customizer = customizer.getClass() == DefaultGraphQLExecutionInputCustomizer.class ? null : customizer;
         this.customizerName = this.customizer == null ? null : this.customizer.getClass().getName();
         // The setup that can fail on configuration (the registry bean, the executor, the timer) runs only when this bean
@@ -194,7 +206,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         Duration fallbackPeriod = configuration.getExecution().getDataLoaderDispatchFallbackPeriod();
         this.fallbackDelayNanos = fallback == null ? 0 : fallback.toNanos();
         this.fallbackPeriodNanos = fallback == null ? 0 : (fallbackPeriod == null ? fallback : fallbackPeriod).toNanos();
-        this.scheduler = timeout == null && fallback == null ? null : beanContext.getBean(TimeoutScheduler.class);
+        this.responseTimeout = selected ? configuration.getExecution().getResponseTimeout() : null;
+        this.scheduler = timeout == null && responseTimeout == null && fallback == null
+                ? null : beanContext.getBean(TimeoutScheduler.class);
         this.timeoutStatus = httpStatus(configuration.getHttp().getExecutionTimeoutStatus());
         this.rejectedStatus = httpStatus(configuration.getHttp().getExecutionRejectedStatus());
         this.customizerFallback = this.errorsCustomizers == null || executor == null ? null
@@ -280,11 +294,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             state.disconnectWatcher(disconnectWatcher);
         }
         CompletableFuture<Void> ended = state.getTransport() == GraphQLTransport.WEBSOCKET ? context.getOrDefault(ENDS, null) : null;
-        Execution execution = ended == null ? new Execution(data, state, timeout == null ? null : new TimeoutClaim())
-                    : new ReportedExecution(data, state, timeout == null ? null : new TimeoutClaim(), ended);
+        Execution execution = ended == null ? new Execution(data, state, timeout == null && responseTimeout == null ? null : new TimeoutClaim())
+                    : new ReportedExecution(data, state, timeout == null && responseTimeout == null ? null : new TimeoutClaim(), ended);
         if (timeout != null) {
             ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
-            execution.whenComplete((r, failure) -> timer.cancel(false));
+            execution.whenOver(() -> timer.cancel(false));
         }
         if (customizer != null) {
             execution.startCustomized(context);
@@ -468,6 +482,25 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
     }
 
+    /** Whether the variables hold an uploaded file; a loop, as a client decides how deep they are. */
+    private static boolean holdsFile(Map<String, Object> variables) {
+        Deque<Object> left = new ArrayDeque<>();
+        left.push(variables);
+        while (!left.isEmpty()) {
+            Object value = left.pop();
+            if (value instanceof CompletedPart) {
+                return true;
+            }
+            Collection<?> children = value instanceof Map<?, ?> map ? map.values() : value instanceof List<?> list ? list : List.of();
+            for (Object child : children) {
+                if (child != null) {
+                    left.push(child);
+                }
+            }
+        }
+        return false;
+    }
+
     private static ExecutionResult contributorFailed() {
         return ExecutionResultImpl.newExecutionResult()
                 .data(null)
@@ -612,16 +645,15 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
          * that are still pending waits for the cancellation task.
          */
         void timeOut() {
-            if (claim == null || !claim.timesOut()) {
+            if (claim == null) {
+                return;
+            }
+            if (!claim.timesOut()) {
+                cancelWhatGoesOn();
                 return;
             }
             state.markTimedOut();
-            Runnable completion = () -> inContext(() -> {
-                ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT,
-                        "The operation did not finish within " + timeout + " and was cancelled.", timeoutStatus, state.response());
-                endObservers(result);
-                deliver(result);
-            });
+            Runnable completion = () -> inContext(() -> answerTimeout("The operation did not finish within " + timeout + " and was cancelled."));
             // the cancellation task can run before the subscription is stored and before this future is done, so it may
             // have found nothing to dispose and startCustomized may have seen a future that was not done yet: a task that
             // a worker runs disposes after the completion. The timer thread never runs the callbacks of the application.
@@ -634,6 +666,107 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
                 LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        /** {@code execution.timeout} also ends a mutation that went on after its client was answered. */
+        private void cancelWhatGoesOn() {
+            CompletableFuture<?> goingOn = claim.goingOn();
+            if (goingOn == null || goingOn.isDone()) {
+                return;
+            }
+            state.markTimedOut();
+            if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
+                LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        /** Runs the action when nothing of the operation is left: with its result, or when what went on after it ends. */
+        void whenOver(Runnable action) {
+            whenComplete((result, failure) -> {
+                CompletableFuture<?> goingOn = claim == null ? null : claim.goingOn();
+                if (goingOn == null) {
+                    action.run();
+                } else {
+                    goingOn.whenComplete((late, lateFailure) -> action.run());
+                }
+            });
+        }
+
+        /** Whether the operation is answered and nothing of it goes on. */
+        private boolean isOver() {
+            if (!isDone()) {
+                return false;
+            }
+            CompletableFuture<?> goingOn = claim == null ? null : claim.goingOn();
+            return goingOn == null || goingOn.isDone();
+        }
+
+        private void answerTimeout(String message) {
+            ExecutionResult result = operationFailure(GraphQLExecutionErrors.EXECUTION_TIMEOUT, message, timeoutStatus, state.response());
+            endObservers(result);
+            deliver(result);
+        }
+
+        /**
+         * The timer of {@code execution.response-timeout} fired: the client is answered as for a timeout. A query is cancelled
+         * with it; a mutation goes on, and no longer watches the connection, which is free to close after the answer.
+         */
+        private boolean answerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
+            // an answer releases the files of the request, which a mutation that goes on may still read
+            if (claim == null) {
+                return false;
+            }
+            if (file && claim.mayBeMutation()) {
+                // while the document is not resolved it may be a query, which is limited: look again later, unless the other
+                // timeout has answered meanwhile or nobody waits for the answer any more
+                return !claim.knownMutation() && !claim.isTimedOut() && !state.isCancelled() && !execution.isDone();
+            }
+            if (!claim.timesOut()) {
+                return false;
+            }
+            boolean mutation = claim.mayBeMutation();
+            if (mutation) {
+                // on the timer thread, before the handoff: execution.timeout may fire while the answer waits for a thread
+                claim.goesOn(execution);
+                // the guard may have resolved a query since: it did not see this execution going on
+                if (claim.lateQuery()) {
+                    state.markTimedOut();
+                }
+            } else {
+                // before the handoff too: execution.timeout cannot cancel what this timer claimed
+                state.markTimedOut();
+            }
+            Runnable answer = () -> inContext(() -> {
+                String message = "The operation did not answer within " + responseTimeout;
+                if (mutation) {
+                    state.finished();
+                    answerTimeout(message + " and goes on.");
+                } else {
+                    answerTimeout(message + " and was cancelled.");
+                }
+            });
+            // on its own and first, as for execution.timeout: the answer runs callbacks of the application, which may block
+            if (!mutation) {
+                cancelApart();
+            }
+            if (!dispatch(answer)) {
+                answer.run();
+            }
+            return false;
+        }
+
+        /**
+         * Cancels on the pool of the scheduler and not on the executor of the operations, which the answer needs: a callback
+         * of the application that blocks while it is cancelled must not hold the answer back.
+         */
+        private void cancelApart() {
+            Runnable cancel = () -> inContext(this::cancelAfterTimeOut);
+            try {
+                scheduler.blocking().execute(cancel);
+            } catch (RuntimeException e) {
+                // not the executor of the operations instead: a callback that blocks would hold the answers back
+                LOG.warn("The cancellation of a timed-out operation was dropped, because the timeout pool did not take it. Callbacks of the application that cancel the operation did not run.");
             }
         }
 
@@ -809,6 +942,10 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 if (claim != null && observers != null) {
                     input.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
+                if (claim != null && responseTimeout != null) {
+                    // read by the document guard, when a late answer has to know what runs
+                    input.getGraphQLContext().put(TimeoutClaim.SELECTION, claim);
+                }
                 if (fallbackDelayNanos != 0 && hasLoaders(input)) {
                     scheduleDispatchFallback(input.getDataLoaderRegistry());
                 }
@@ -825,6 +962,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
             fetching();
             execution.whenComplete(this);
+            if (responseTimeout != null && !execution.isDone()) {
+                boolean file = holdsFile(input.getVariables());
+                // from here: the root resolvers have returned
+                new LateAnswer(execution, file).schedule();
+            }
         }
 
         /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */
@@ -837,7 +979,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             DispatchFallback fallback = new DispatchFallback(registry);
             ScheduledFuture<?> timer = scheduler.scheduleRepeating(fallback, fallbackDelayNanos, fallbackPeriodNanos);
             fallback.timer = timer;
-            whenComplete((result, failure) -> timer.cancel(false));
+            whenOver(() -> timer.cancel(false));
         }
 
         /** Runs the contributors, in order; false when one failed and the result is already answered. */
@@ -949,7 +1091,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             @Override
             public void run() {
-                if (isDone() || state.isCancelled()) {
+                if (isOver() || state.isCancelled()) {
                     // a method that does not return keeps the result of a cancelled execution open, so the tick ends itself
                     ScheduledFuture<?> own = timer;
                     if (own != null) {
@@ -972,7 +1114,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             private void check() {
                 boolean dispatching = false;
                 try {
-                    if (!isDone() && !state.isCancelled() && registry.dispatchDepth() > 0) {
+                    if (!isOver() && !state.isCancelled() && registry.dispatchDepth() > 0) {
                         if (executor == null) {
                             dispatching = true;
                             dispatchAll();
@@ -992,7 +1134,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             private void dispatchAll() {
                 try {
-                    if (!isDone() && !state.isCancelled()) {
+                    if (!isOver() && !state.isCancelled()) {
                         inContext(registry::dispatchAll);
                     }
                 } catch (RuntimeException e) {
@@ -1000,6 +1142,44 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 } finally {
                     submitted.set(false);
                 }
+            }
+        }
+
+        /**
+         * The timer of {@code execution.response-timeout}, one object with one callback on the execution however often it
+         * looks again.
+         */
+        private final class LateAnswer implements Runnable, BiConsumer<ExecutionResult, Throwable> {
+
+            private final CompletableFuture<ExecutionResult> execution;
+            private final boolean file;
+            private volatile ScheduledFuture<?> timer;
+
+            private LateAnswer(CompletableFuture<ExecutionResult> execution, boolean file) {
+                this.execution = execution;
+                this.file = file;
+            }
+
+            private void schedule() {
+                arm();
+                execution.whenComplete(this);
+            }
+
+            private void arm() {
+                timer = scheduler.scheduleTimeout(this, responseTimeout.toNanos());
+            }
+
+            @Override
+            public void run() {
+                if (answerTooLate(execution, file)) {
+                    arm();
+                }
+            }
+
+            @Override
+            public void accept(ExecutionResult result, Throwable failure) {
+                // a timer armed at the same moment finds the execution done and does not arm another one
+                timer.cancel(false);
             }
         }
     }

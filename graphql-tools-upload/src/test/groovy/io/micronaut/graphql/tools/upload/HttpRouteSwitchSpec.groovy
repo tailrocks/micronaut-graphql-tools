@@ -19,11 +19,16 @@ import graphql.schema.idl.SchemaParser
 import graphql.schema.idl.TypeDefinitionRegistry
 import io.micronaut.configuration.graphql.GraphQLInvocation
 import io.micronaut.configuration.graphql.GraphQLInvocationData
+import graphql.GraphQL
+import graphql.Scalars
+import graphql.schema.GraphQLScalarType
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.internal.http.LibraryGraphQLController
+import io.micronaut.graphql.tools.mapping.GraphQLScalarMapping
 import io.micronaut.graphql.tools.upload.internal.GraphQLMultipartController
+import io.micronaut.graphql.tools.upload.internal.UploadScalarFactory
 import io.micronaut.http.annotation.RequestFilter
 import io.micronaut.http.annotation.ServerFilter
 import io.micronaut.http.HttpRequest
@@ -128,6 +133,28 @@ class HttpRouteSwitchSpec extends Specification {
 
         cleanup:
         client?.close()
+        context?.close()
+    }
+
+    void "the scalar of the module can be switched off, so that a mapping of the application takes its place"() {
+        given:
+        TypeDefinitionRegistry registry = new TypeDefinitionRegistry()
+        registry.merge(new SchemaParser().parse('scalar Upload\ntype Query { ping: String }'))
+        def context = ApplicationContext.builder(['spec.name': SPEC_NAME, 'micronaut.server.port': -1,
+                'graphql.graphql-ws.enabled': false, 'graphql.graphiql.enabled': false,
+                'micronaut.graphql.tools.upload.scalar.enabled': false,
+                'micronaut.graphql.tools.allow.unreachable': ['Upload']], 'test')
+                .singletons(registry, GraphQLScalarMapping.builder(
+                        GraphQLScalarType.newScalar(Scalars.GraphQLString).name('Upload').build()).inputClasses(String).build())
+                .start()
+
+        when:
+        context.getBean(GraphQL)
+
+        then:
+        !context.containsBean(UploadScalarFactory)
+
+        cleanup:
         context?.close()
     }
 

@@ -293,6 +293,38 @@ type Query {
         new PollingConditions(timeout: 10).eventually { assert queued() == 0 }
     }
 
+    void "the timer stays for a mutation that goes on after its client was answered, and is gone when it ends"() {
+        given:
+        def writing = SCHEMA.replace('  query: Query\n', '  query: Query\n  mutation: Mutation\n') + 'type Mutation { gatedWrite: String }'
+        startContext(writing, SPEC, [(KEY): '50ms', 'micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.writes': true])
+
+        when:
+        ExecutionResult result = invoke('mutation { gatedWrite }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        queued() == 1
+
+        when: 'a load that only the fallback dispatches, after the client has its answer'
+        gate.complete('done')
+
+        then:
+        new PollingConditions(timeout: 10).eventually {
+            assert BATCHES*.keys == [['done']]
+            assert queued() == 0
+        }
+    }
+
+    @Requires(property = 'spec.writes', value = 'true')
+    @Singleton
+    @GraphQLRootResolver
+    static class Writes {
+        CompletionStage<String> gatedWrite(DataFetchingEnvironment environment) {
+            def loader = environment.getDataLoader('chainLoader')
+            gate.thenCompose { String key -> loader.load(key) }
+        }
+    }
+
     void "the timer is gone when the subscriber cancels"() {
         given:
         startContext(SCHEMA, SPEC, [(KEY): '1h'])
@@ -532,8 +564,12 @@ type Query {
         when:
         def pending = (1..200).collect { invokeAsync('{ twice(key: "a") }').toFuture() }
 
-        then: 'the check of every execution waits for a thread'
-        new PollingConditions(timeout: 10).eventually { assert checks.queue.size() == 200 }
+        then: 'the check of every execution waits for a thread, and every execution has queued the load that only a check dispatches'
+        // a check can be queued before its execution got that far on a slow machine; run then, it is the only one and finds nothing
+        new PollingConditions(timeout: 30).eventually {
+            assert checks.queue.size() == 200
+            assert BATCHES.size() == 200
+        }
 
         when:
         held.countDown()

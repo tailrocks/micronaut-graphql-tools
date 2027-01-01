@@ -846,6 +846,54 @@ public class GraphQLToolsConfiguration {
         @Nullable
         private Duration fieldTimeout;
         private Map<String, Duration> fieldTimeouts = Map.of();
+        private boolean lenientVariables;
+        @Nullable
+        private Duration responseTimeout;
+
+        /**
+         * @return whether a variable of another JSON type is read as its {@code Int}, {@code Float}, {@code Boolean} or
+         * {@code String}
+         */
+        public boolean isLenientVariables() {
+            return lenientVariables;
+        }
+
+        /**
+         * Sets whether the values of variables are read loosely, as older servers did: a text is read as an {@code Int} (a
+         * whole number), a {@code Float} or a {@code Boolean}, a number as a {@code Boolean} (false for 0), and any value as
+         * a {@code String}, also in lists and input objects. Literals in a query and the schema are not affected, and a value
+         * that cannot be read stays an error. A request in which a value is read this way is parsed and validated again.
+         * Default: {@code false}.
+         *
+         * @param lenientVariables whether to read them loosely
+         */
+        public void setLenientVariables(boolean lenientVariables) {
+            this.lenientVariables = lenientVariables;
+        }
+
+        /**
+         * @return how long the answer may take once the root resolvers have returned, or {@code null} for no limit
+         */
+        @Nullable
+        public Duration getResponseTimeout() {
+            return responseTimeout;
+        }
+
+        /**
+         * Sets how long the client waits for the answer once the root resolvers have returned, that is for the asynchronous
+         * fields and the data loaders. After it the client gets the same {@code EXECUTION_TIMEOUT} answer as with
+         * {@link #setTimeout execution.timeout}. A query then fetches no further field; a mutation goes on, so that all it
+         * has to write is written. The time that a root resolver takes on the thread of the operation is not counted, so a
+         * slow synchronous mutation is not cut. Default: none.
+         *
+         * @param responseTimeout the time, positive, or {@code null} for no limit
+         */
+        public void setResponseTimeout(@Nullable Duration responseTimeout) {
+            if (responseTimeout != null && (responseTimeout.isZero() || responseTimeout.isNegative())) {
+                throw new IllegalArgumentException(PREFIX + ".execution.response-timeout must be positive: " + responseTimeout);
+            }
+            this.responseTimeout = responseTimeout;
+        }
 
         /**
          * @return how long an operation may take until its result is ready, or {@code null} for no limit

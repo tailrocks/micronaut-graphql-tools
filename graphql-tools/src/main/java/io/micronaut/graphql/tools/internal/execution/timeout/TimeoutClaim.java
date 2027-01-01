@@ -17,7 +17,9 @@ package io.micronaut.graphql.tools.internal.execution.timeout;
 
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -29,6 +31,12 @@ import java.util.function.Consumer;
 @Internal
 public final class TimeoutClaim {
 
+    /**
+     * The context key under which the document guard finds the claim of an operation with a response timeout. Not the class,
+     * under which the request observers take the claim and delete it before the document is resolved.
+     */
+    public static final Object SELECTION = new Object();
+
     private static final int RUNNING = 0;
     private static final int COMPLETED = 1;
     private static final int TIMED_OUT = 2;
@@ -39,6 +47,56 @@ public final class TimeoutClaim {
     private ExecutionResult answer;
     private boolean started;
     private boolean reported;
+    private volatile CompletableFuture<?> goingOn;
+    private volatile boolean query;
+    private volatile boolean selected;
+
+    /**
+     * Records what the selected operation of the resolved document is.
+     *
+     * @param mutation whether it is a mutation
+     */
+    public void selected(boolean mutation) {
+        this.query = !mutation;
+        this.selected = true;
+    }
+
+    /**
+     * @return whether the operation may be a mutation: it is one, or no document was resolved yet
+     */
+    public boolean mayBeMutation() {
+        return !query;
+    }
+
+    /**
+     * @return whether the resolved document has said that the operation is a mutation
+     */
+    public boolean knownMutation() {
+        return selected && !query;
+    }
+
+    /**
+     * @return whether the operation went on as a possible mutation and is a query: it has to be cancelled after all
+     */
+    public boolean lateQuery() {
+        return query && goingOn != null;
+    }
+
+    /**
+     * Records an execution that goes on after its client got the timeout answer.
+     *
+     * @param execution the execution of graphql-java
+     */
+    public void goesOn(CompletableFuture<?> execution) {
+        this.goingOn = execution;
+    }
+
+    /**
+     * @return the execution that goes on after its client was answered, or null when none does
+     */
+    public @Nullable CompletableFuture<?> goingOn() {
+        return goingOn;
+    }
 
     /**
      * @return true when the normal completion owns the outcome, which stays true for later calls of the same owner
