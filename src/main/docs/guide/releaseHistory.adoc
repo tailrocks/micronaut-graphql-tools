@@ -10,6 +10,20 @@ Changes since 2.0.0-RC6.
 
 include::{unreleased-notes}[]
 
+== 2.0.0-RC7
+
+The seventh release candidate of the 2.0 line, on Micronaut 5. It adds hooks for server code and opt-ins for applications that come from an older server. Each new setting, under `micronaut.graphql.tools` unless named in full, keeps the behaviour of 2.0.0-RC6 by default: `http.cancel-on-disconnect` (`true`), `upload.scalar.enabled` (`true`), `execution.response-timeout` (none), `execution.lenient-variables`, `execution.data-loader-dispatch-fallback-after-resolvers`, `http.csrf-protection`, `http.check-idle-timeout`, `graphql-ws.subscriptions-only` and `micronaut.metrics.binders.graphql.query-cost.enabled` (all `false`), and `protection.document-cache-max-characters` (`0`, no bound).
+
+=== Breaking changes
+
+* After `execution.timeout` ended an operation, none of its data fetchers is called any more, hand-written fetchers and property getters included. A stage that a hand-written fetcher has already returned is not cancelled.
+
+=== What this release changes
+
+* Server code can read the request behind a `GraphQLContext` (`GraphQLExecutionRequest.of`), add propagated context elements from a contributor (`addToPropagatedContext`), tell the upload route apart (`@GraphQLUploadRoute`), and let a request finish after its client left (`micronaut.graphql.tools.http.cancel-on-disconnect=false`).
+* New opt-ins: `execution.lenient-variables` reads a variable of another JSON type, `execution.response-timeout` limits the wait after the root resolvers returned while mutations go on, and `upload.scalar.enabled=false` leaves the `Upload` scalar to the application.
+* New opt-ins for serving requests: `http.csrf-protection`, `graphql-ws.subscriptions-only`, `http.check-idle-timeout`, `protection.document-cache-max-characters`, `execution.data-loader-dispatch-fallback-after-resolvers` and the `query-cost` meters.
+
 == 2.0.0-RC6
 
 The sixth release candidate of the 2.0 line, on Micronaut 5. It gives a WebSocket connection, of either protocol, limits with a default each: `micronaut.graphql.tools.graphql-ws.max-operations` (`100` running operations), `graphql-ws.max-unsent-characters` (`4194304` characters that the client has not read) and `graphql-ws.unsent-timeout` (`30s`). The final `2.0.0` release follows after trials on real projects (see <<compatibility,Compatibility>>).

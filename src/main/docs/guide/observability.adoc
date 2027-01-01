@@ -82,7 +82,7 @@ snippet::example.client.ClientObservabilityTest[project-base="test-suite", sourc
 
 snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="metrics", indent="0"]
 
-`micronaut.metrics.binders.graphql.query-cost.enabled` (default `false`) records what the limits `protection.max-depth` and `protection.max-complexity` measure, so it records nothing without one of them:
+`micronaut.metrics.binders.graphql.query-cost.enabled` (default `false`) records the depth and complexity of operations, with or without the limits `protection.max-depth` and `protection.max-complexity`. Measuring costs time and memory for each selection of an operation, which is why it is off by default:
 
 [cols="3,3,6",options="header"]
 |===

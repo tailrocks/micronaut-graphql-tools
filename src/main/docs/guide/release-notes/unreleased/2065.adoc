@@ -1,1 +1,0 @@
-* New opt-ins for serving requests: `http.csrf-protection`, `graphql-ws.subscriptions-only`, `http.check-idle-timeout`, `protection.document-cache-max-characters`, `execution.data-loader-dispatch-fallback-after-resolvers` and the `query-cost` meters.

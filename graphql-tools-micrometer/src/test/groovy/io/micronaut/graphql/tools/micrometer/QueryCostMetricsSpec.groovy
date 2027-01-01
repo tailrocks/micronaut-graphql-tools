@@ -39,6 +39,18 @@ class QueryCostMetricsSpec extends AbstractMicrometerSpec {
         meters.find('graphql.query.depth').tag('operation', 'Wide').summary() == null
     }
 
+    void "without a limit the operations are measured and recorded too"() {
+        given:
+        start(SPEC_NAME, ['micronaut.metrics.binders.graphql.query-cost.enabled': 'true'])
+
+        when:
+        run('query Fine { hello }')
+
+        then:
+        meters.get('graphql.query.depth').tag('operation', 'Fine').summary().count() == 1
+        meters.get('graphql.query.complexity').tag('operation', 'Fine').summary().totalAmount() == 1
+    }
+
     void "without the setting there is no listener of the measurement, so the engine measures nothing for it"() {
         given:
         start(SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 10])

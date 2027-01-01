@@ -22,14 +22,11 @@ import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
-import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** {@code query-cost.enabled}: the measured depth and complexity of operations, and what the limits refused. */
 @Internal
@@ -42,16 +39,10 @@ import org.slf4j.LoggerFactory;
 @Requires(bean = GraphQLMetricsConfiguration.QueryCostConfiguration.class, beanProperty = "enabled", value = StringUtils.TRUE)
 final class MicrometerQueryCost implements GraphQLProtectionListener {
 
-    private static final Logger LOG = LoggerFactory.getLogger(MicrometerQueryCost.class);
-
     private final MeterRegistry registry;
     private final OperationNames operations;
 
-    MicrometerQueryCost(MeterRegistry registry, GraphQLMetricsConfiguration configuration, GraphQLToolsConfiguration tools) {
-        if (tools.getProtection().getMaxDepth() <= 0 && tools.getProtection().getMaxComplexity() <= 0) {
-            LOG.warn("{}.query-cost.enabled is set, but neither {}.protection.max-depth nor max-complexity: nothing is measured and no meter of the query cost is recorded.",
-                    GraphQLMetricsConfiguration.PREFIX, GraphQLToolsConfiguration.PREFIX);
-        }
+    MicrometerQueryCost(MeterRegistry registry, GraphQLMetricsConfiguration configuration) {
         this.registry = registry;
         this.operations = new OperationNames(configuration.getMaxOperations());
     }
