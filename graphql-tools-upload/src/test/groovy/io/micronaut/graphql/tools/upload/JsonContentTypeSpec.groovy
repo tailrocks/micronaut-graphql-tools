@@ -29,14 +29,14 @@ import io.micronaut.runtime.server.EmbeddedServer
 import jakarta.inject.Singleton
 import spock.lang.Specification
 
-/** {@code http.require-json-content-type}: what a page of another origin can post without asking runs nothing. */
+/** {@code http.csrf-protection}: what a page of another origin can post without asking runs nothing. */
 class JsonContentTypeSpec extends Specification {
 
     static final String SPEC_NAME = 'JsonContentTypeSpec'
 
     static final List<String> CALLS = Collections.synchronizedList([])
 
-    void "require-json-content-type = #required answers a POST of #contentType at #path with #status"() {
+    void "csrf-protection = #required answers a POST of #contentType at #path with #status"() {
         given:
         CALLS.clear()
         TypeDefinitionRegistry registry = new TypeDefinitionRegistry()
@@ -45,7 +45,7 @@ class JsonContentTypeSpec extends Specification {
                 ['spec.name'                                             : SPEC_NAME,
                  'micronaut.server.host'                                 : '127.0.0.1',
                  'micronaut.server.port'                                 : -1,
-                 'micronaut.graphql.tools.http.require-json-content-type': required,
+                 'micronaut.graphql.tools.http.csrf-protection'          : required,
                  'graphql.graphql-ws.enabled'                            : false,
                  'graphql.graphiql.enabled'                              : false], 'test')
                 .singletons(registry)

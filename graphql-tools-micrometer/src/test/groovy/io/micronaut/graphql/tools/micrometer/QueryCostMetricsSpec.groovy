@@ -22,7 +22,7 @@ class QueryCostMetricsSpec extends AbstractMicrometerSpec {
 
     void "the measured depth and complexity are recorded, and a refused operation is counted"() {
         given:
-        start(SPEC_NAME, ['micronaut.metrics.binders.graphql.query-cost.enabled': true,
+        start(SPEC_NAME, ['micronaut.metrics.binders.graphql.query-cost.enabled': 'yes',
                           'micronaut.graphql.tools.protection.max-depth'        : 10,
                           'micronaut.graphql.tools.protection.max-complexity'   : 2])
 

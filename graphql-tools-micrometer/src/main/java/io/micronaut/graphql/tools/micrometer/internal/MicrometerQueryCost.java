@@ -22,11 +22,14 @@ import io.micronaut.configuration.metrics.annotation.RequiresMetrics;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionMeasurement;
 import io.micronaut.graphql.tools.micrometer.GraphQLMetrics;
 import jakarta.inject.Singleton;
 import io.micronaut.core.annotation.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** {@code query-cost.enabled}: the measured depth and complexity of operations, and what the limits refused. */
 @Internal
@@ -34,19 +37,30 @@ import io.micronaut.core.annotation.Nullable;
 @RequiresMetrics
 @Requires(classes = {MeterRegistry.class, GraphQLProtectionListener.class})
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
-@Requires(property = GraphQLMetricsConfiguration.PREFIX + ".query-cost.enabled", value = StringUtils.TRUE)
 final class MicrometerQueryCost implements GraphQLProtectionListener {
+
+    private static final Logger LOG = LoggerFactory.getLogger(MicrometerQueryCost.class);
 
     private final MeterRegistry registry;
     private final OperationNames operations;
+    // read as the bound boolean, so that every word that the configuration reads as true switches the meters on
+    private final boolean enabled;
 
-    MicrometerQueryCost(MeterRegistry registry, GraphQLMetricsConfiguration configuration) {
+    MicrometerQueryCost(MeterRegistry registry, GraphQLMetricsConfiguration configuration, GraphQLToolsConfiguration tools) {
+        this.enabled = configuration.getQueryCost().isEnabled();
+        if (enabled && tools.getProtection().getMaxDepth() <= 0 && tools.getProtection().getMaxComplexity() <= 0) {
+            LOG.warn("{}.query-cost.enabled is set, but neither {}.protection.max-depth nor max-complexity: nothing is measured and no meter of the query cost is recorded.",
+                    GraphQLMetricsConfiguration.PREFIX, GraphQLToolsConfiguration.PREFIX);
+        }
         this.registry = registry;
         this.operations = new OperationNames(configuration.getMaxOperations());
     }
 
     @Override
     public void onMeasured(GraphQLProtectionMeasurement measurement) {
+        if (!enabled) {
+            return;
+        }
         String operation = operations.tag(measurement.operationName());
         if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
             rejected(operation, "depth");

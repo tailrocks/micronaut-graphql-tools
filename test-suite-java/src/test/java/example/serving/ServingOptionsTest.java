@@ -47,11 +47,10 @@ class ServingOptionsTest {
 
     private static Map<String, Object> settings(String idleTimeout) {
         Map<String, Object> settings = new HashMap<>();
-        settings.put("micronaut.graphql.tools.http.require-json-content-type", true);
+        settings.put("micronaut.graphql.tools.http.csrf-protection", true);
         settings.put("micronaut.graphql.tools.http.check-idle-timeout", true);
         settings.put("micronaut.graphql.tools.execution.timeout", "30s");
         settings.put("micronaut.server.idle-timeout", idleTimeout);
-        settings.put("micronaut.graphql.tools.upload.check-origin", true);
         // the server's own refusal of foreign pages on localhost is not what is tested
         settings.put("micronaut.server.cors.localhost-pass-through", true);
         settings.put("graphql.graphql-ws.enabled", true);

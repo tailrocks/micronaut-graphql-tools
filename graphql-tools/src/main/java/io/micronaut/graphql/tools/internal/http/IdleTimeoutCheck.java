@@ -30,14 +30,13 @@ import java.time.Duration;
 @Context
 @RequiresGraphQL
 @Requires(beans = HttpServerConfiguration.class)
-@Requires(property = GraphQLToolsConfiguration.PREFIX + ".http.check-idle-timeout", value = "true")
 final class IdleTimeoutCheck {
 
     IdleTimeoutCheck(HttpServerConfiguration server, GraphQLToolsConfiguration configuration) {
         Duration limit = configuration.getExecution().getTimeout();
         Duration idle = server.getIdleTimeout();
         // the server counts whole seconds, and none at all for zero or less
-        if (limit == null || idle == null || idle.isNegative() || idle.toSeconds() == 0) {
+        if (!configuration.getHttp().isCheckIdleTimeout() || limit == null || idle == null || idle.isNegative() || idle.toSeconds() == 0) {
             return;
         }
         if (Duration.ofSeconds(idle.toSeconds()).compareTo(limit) <= 0) {
