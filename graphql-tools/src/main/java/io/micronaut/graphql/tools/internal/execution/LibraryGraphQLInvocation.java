@@ -719,8 +719,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (file && claim.mayBeMutation()) {
                 // while the document is not resolved it may be a query, which is limited: look again later, unless the other
-                // timeout has answered meanwhile
-                return !claim.knownMutation() && !claim.isTimedOut() && !execution.isDone();
+                // timeout has answered meanwhile or nobody waits for the answer any more
+                return !claim.knownMutation() && !claim.isTimedOut() && !state.isCancelled() && !execution.isDone();
             }
             if (!claim.timesOut()) {
                 return false;

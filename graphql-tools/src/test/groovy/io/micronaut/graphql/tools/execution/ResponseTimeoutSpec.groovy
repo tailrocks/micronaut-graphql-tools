@@ -366,6 +366,25 @@ type Node {
         new PollingConditions(timeout: 5).eventually { assert scheduler.queue.isEmpty() }
     }
 
+    void "no timer is left when the caller cancels a request with a file whose document never comes"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '100ms', 'spec.never.lookup': true])
+        def scheduler = applicationContext.getBean(TimeoutScheduler)
+
+        when:
+        def subscription = Mono.from(invokeAsync('{ late { child } }', [spare: UNUSED_FILE])).subscribe()
+
+        then:
+        new PollingConditions(timeout: 5).eventually { assert !scheduler.queue.isEmpty() }
+
+        when:
+        subscription.dispose()
+
+        then:
+        new PollingConditions(timeout: 5).eventually { assert scheduler.queue.isEmpty() }
+    }
+
     @Requires(property = 'spec.never.lookup', value = 'true')
     @Factory
     static class NeverLookup {
