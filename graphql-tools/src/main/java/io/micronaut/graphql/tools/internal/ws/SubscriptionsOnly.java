@@ -24,19 +24,14 @@ import graphql.execution.instrumentation.SimpleInstrumentationContext;
 import graphql.execution.instrumentation.SimplePerformantInstrumentation;
 import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters;
 import graphql.language.OperationDefinition;
-import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
-import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 /** {@code graphql-ws.subscriptions-only}: refuses a query or a mutation of a WebSocket before a resolver runs. */
 @Internal
-@Singleton
-@Requires(bean = GraphQLToolsConfiguration.WsConfiguration.class, beanProperty = "subscriptionsOnly", value = "true")
-final class SubscriptionsOnly extends SimplePerformantInstrumentation {
+public final class SubscriptionsOnly extends SimplePerformantInstrumentation {
 
     @Override
     public InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
