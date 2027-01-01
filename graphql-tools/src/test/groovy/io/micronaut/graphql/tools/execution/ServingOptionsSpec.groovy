@@ -76,7 +76,7 @@ type Mutation {
         invoke('{ hello }').errors.isEmpty()
 
         where:
-        only << [true, false]
+        only << [true, false, 'yes']
     }
 
     void "check-idle-timeout = #check with an idle timeout of #idle and an execution timeout of 30s: starts is #starts"() {
@@ -99,6 +99,7 @@ type Mutation {
         true  | '30s' | false
         true  | '31s' | true
         false | '30s' | true
+        'yes' | '30s' | false
     }
 
     void "the document cache keeps at most document-cache-max-characters characters of text"() {

@@ -29,19 +29,22 @@ import io.micronaut.runtime.server.EmbeddedServer
 import jakarta.inject.Singleton
 import spock.lang.Specification
 
-/** {@code upload.check-origin}: a multipart request of a page of another origin runs nothing. */
+/** {@code http.csrf-protection}: a multipart request of a page of another origin runs nothing. */
 class UploadOriginSpec extends Specification {
 
     static final String SPEC_NAME = 'UploadOriginSpec'
 
     static final List<String> CALLS = Collections.synchronizedList([])
 
-    void "check-origin = #check answers an upload with the origin #origin with #status"() {
+    void "csrf-protection = #check answers an upload with the origin #origin, forwarded for #forwarded, with #status"() {
         given:
         CALLS.clear()
         TypeDefinitionRegistry registry = new TypeDefinitionRegistry()
         registry.merge(new SchemaParser().parse('type Query { ping: String }'))
-        def context = ApplicationContext.builder(
+        // a proxy that rewrites Host, named to Micronaut as its CORS filter wants it too
+        def proxied = forwarded == null ? [:] : ['micronaut.server.host-resolution.host-header'    : 'X-Forwarded-Host',
+                                                 'micronaut.server.host-resolution.protocol-header': 'X-Forwarded-Proto']
+        def context = ApplicationContext.builder(proxied +
                 ['spec.name'                                                  : SPEC_NAME,
                  'micronaut.server.host'                                      : '127.0.0.1',
                  'micronaut.server.port'                                      : -1,
@@ -49,7 +52,7 @@ class UploadOriginSpec extends Specification {
                  'micronaut.server.cors.configurations.web.allowed-origins'   : ['https://app.example'],
                  // the server's own refusal of foreign pages on localhost is not what is tested
                  'micronaut.server.cors.localhost-pass-through'               : true,
-                 'micronaut.graphql.tools.upload.check-origin'                : check,
+                 'micronaut.graphql.tools.http.csrf-protection'               : check,
                  'graphql.graphql-ws.enabled'                                 : false,
                  'graphql.graphiql.enabled'                                   : false], 'test')
                 .singletons(registry)
@@ -63,6 +66,11 @@ class UploadOriginSpec extends Specification {
         def request = HttpRequest.POST('/graphql', body).contentType(MediaType.MULTIPART_FORM_DATA_TYPE)
         if (origin != null) {
             request.header('Origin', origin == 'own' ? "http://${server.host}:${server.port}".toString() : origin)
+        }
+
+        if (forwarded != null) {
+            // what a proxy that rewrites Host sends
+            request.header('X-Forwarded-Host', forwarded).header('X-Forwarded-Proto', 'https')
         }
 
         when:
@@ -82,12 +90,15 @@ class UploadOriginSpec extends Specification {
         context?.close()
 
         where:
-        check | listed | origin                  | status
-        false | false  | 'https://other.example' | 200
-        true  | false  | 'https://other.example' | 403
-        true  | true   | 'https://app.example'   | 200
-        true  | false  | 'own'                   | 200
-        true  | false  | null                    | 200
+        check | listed | origin                   | forwarded        | status
+        false | false  | 'https://other.example'  | null             | 200
+        true  | false  | 'https://other.example'  | null             | 403
+        true  | true   | 'https://app.example'    | null             | 200
+        true  | false  | 'own'                    | null             | 200
+        true  | false  | null                     | null             | 200
+        true  | false  | 'https://public.example' | 'public.example' | 200
+        true  | false  | 'http://public.example'  | 'public.example' | 403
+        'yes' | false  | 'https://other.example'  | null             | 403
     }
 
     @Requires(property = 'spec.name', value = SPEC_NAME)

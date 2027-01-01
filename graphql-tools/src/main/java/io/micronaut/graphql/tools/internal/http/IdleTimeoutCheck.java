@@ -30,7 +30,7 @@ import java.time.Duration;
 @Context
 @RequiresGraphQL
 @Requires(beans = HttpServerConfiguration.class)
-@Requires(property = GraphQLToolsConfiguration.PREFIX + ".http.check-idle-timeout", value = "true")
+@Requires(bean = GraphQLToolsConfiguration.HttpConfiguration.class, beanProperty = "checkIdleTimeout", value = "true")
 final class IdleTimeoutCheck {
 
     IdleTimeoutCheck(HttpServerConfiguration server, GraphQLToolsConfiguration configuration) {
