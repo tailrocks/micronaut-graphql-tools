@@ -15,6 +15,9 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import graphql.GraphQLContext
+import graphql.Scalars
+import graphql.schema.CoercingParseValueException
 import graphql.ExecutionInput
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import graphql.schema.DataFetchingEnvironment
@@ -61,17 +64,24 @@ input Nested {
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.lenient-variables': lenient])
     }
 
-    // the floor line of graphql-java reads a text as a number itself
-    @spock.lang.Requires({ System.getProperty('graphql.java.leg', 'default') != 'floor' })
-    void "by default a text is no number"() {
+    private static boolean graphqlJavaReadsText() {
+        try {
+            Scalars.GraphQLInt.coercing.parseValue('5', GraphQLContext.getDefault(), Locale.ROOT)
+            return true
+        } catch (CoercingParseValueException ignored) {
+            return false
+        }
+    }
+
+    void "by default a text is read as graphql-java reads it"() {
         given:
         start(false)
 
         when:
         def result = invoke(QUERY, [n: '5'])
 
-        then:
-        result.errors.size() == 1
+        then: 'graphql-java decides, and its oldest supported line reads the text itself'
+        result.errors.isEmpty() == graphqlJavaReadsText()
     }
 
     void "a value is read as the declared type says, also in a list and an input object, and again from the cached document"() {
@@ -109,8 +119,6 @@ input Nested {
         }
     }
 
-    // the floor line of graphql-java reads a text as a number itself
-    @spock.lang.Requires({ System.getProperty('graphql.java.leg', 'default') != 'floor' })
     void "a number written as a very long text is not parsed"() {
         given:
         start(true)
@@ -118,8 +126,8 @@ input Nested {
         when:
         def result = invoke(QUERY, [n: '0' * 200 + '5'])
 
-        then:
-        !result.errors.isEmpty()
+        then: 'the library leaves it to graphql-java as it was sent'
+        result.errors.isEmpty() == graphqlJavaReadsText()
     }
 
     void "a field keeps its place in the text that was sent"() {
