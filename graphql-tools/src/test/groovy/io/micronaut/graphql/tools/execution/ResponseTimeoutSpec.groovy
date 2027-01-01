@@ -31,6 +31,7 @@ import io.micronaut.context.BeanProvider
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
+import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
@@ -349,6 +350,34 @@ type Node {
 
         then:
         !CALLS.contains('label')
+    }
+
+    void "no timer is left when the execution timeout answers a request with a file whose document never comes"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '100ms',
+                                    'micronaut.graphql.tools.execution.timeout'         : '500ms',
+                                    'spec.never.lookup'                                 : true])
+        def scheduler = applicationContext.getBean(TimeoutScheduler)
+
+        when:
+        def result = invoke('{ late { child } }', [spare: UNUSED_FILE])
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        new PollingConditions(timeout: 5).eventually { assert scheduler.queue.isEmpty() }
+    }
+
+    @Requires(property = 'spec.never.lookup', value = 'true')
+    @Factory
+    static class NeverLookup {
+        @Bean
+        @Singleton
+        GraphQLDocumentProviderDecorator never() {
+            return { ExecutionInput input, Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next ->
+                new CompletableFuture<PreparsedDocumentEntry>()
+            } as GraphQLDocumentProviderDecorator
+        }
     }
 
     @Requires(property = 'spec.slow.lookup', value = 'true')

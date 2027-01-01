@@ -743,20 +743,18 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
          * The timer of {@code execution.response-timeout} fired: the client is answered as for a timeout. A query is cancelled
          * with it; a mutation goes on, and no longer watches the connection, which is free to close after the answer.
          */
-        private void answerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
+        private boolean answerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
             // an answer releases the files of the request, which a mutation that goes on may still read
             if (claim == null) {
-                return;
+                return false;
             }
             if (file && claim.mayBeMutation()) {
-                // while the document is not resolved it may be a query, which is limited: look again later
-                if (!claim.knownMutation() && !execution.isDone()) {
-                    scheduleAnswerTooLate(execution, true);
-                }
-                return;
+                // while the document is not resolved it may be a query, which is limited: look again later, unless the other
+                // timeout has answered meanwhile
+                return !claim.knownMutation() && !claim.isTimedOut() && !execution.isDone();
             }
             if (!claim.timesOut()) {
-                return;
+                return false;
             }
             boolean mutation = claim.mayBeMutation();
             if (mutation) {
@@ -785,6 +783,45 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             if (!dispatch(answer)) {
                 answer.run();
+            }
+            return false;
+        }
+
+        /**
+         * The timer of {@code execution.response-timeout}, one object with one callback on the execution however often it
+         * looks again.
+         */
+        private final class LateAnswer implements Runnable, BiConsumer<ExecutionResult, Throwable> {
+
+            private final CompletableFuture<ExecutionResult> execution;
+            private final boolean file;
+            private volatile ScheduledFuture<?> timer;
+
+            private LateAnswer(CompletableFuture<ExecutionResult> execution, boolean file) {
+                this.execution = execution;
+                this.file = file;
+            }
+
+            private void schedule() {
+                arm();
+                execution.whenComplete(this);
+            }
+
+            private void arm() {
+                timer = scheduler.scheduleTimeout(this, responseTimeout.toNanos());
+            }
+
+            @Override
+            public void run() {
+                if (answerTooLate(execution, file)) {
+                    arm();
+                }
+            }
+
+            @Override
+            public void accept(ExecutionResult result, Throwable failure) {
+                // a timer armed at the same moment finds the execution done and does not arm another one
+                timer.cancel(false);
             }
         }
 
@@ -1057,13 +1094,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (responseTimeout != null && !execution.isDone()) {
                 boolean file = holdsFile(input.getVariables());
                 // from here: the root resolvers have returned
-                scheduleAnswerTooLate(execution, file);
+                new LateAnswer(execution, file).schedule();
             }
-        }
-
-        private void scheduleAnswerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
-            ScheduledFuture<?> late = scheduler.scheduleTimeout(() -> answerTooLate(execution, file), responseTimeout.toNanos());
-            execution.whenComplete((result, failure) -> late.cancel(false));
         }
 
         /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */
