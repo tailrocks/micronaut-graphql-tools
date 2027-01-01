@@ -17,6 +17,7 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
 import graphql.execution.preparsed.PreparsedDocumentEntry
+import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -42,6 +43,7 @@ schema {
 }
 
 type Query {
+  where(number: Int): String!
   echo(number: Int, price: Float, flag: Boolean, text: String, numbers: [Int!], nested: Nested): String!
 }
 
@@ -116,6 +118,18 @@ input Nested {
         !result.errors.isEmpty()
     }
 
+    void "a field keeps its place in the text that was sent"() {
+        given:
+        start(true)
+
+        when:
+        def result = invoke('query($n: Int) { where(number: $n) }', [n: '1'])
+
+        then:
+        result.errors.isEmpty()
+        result.data.where == '1:18'
+    }
+
     void "a single value for a list is read as its element"() {
         given:
         start(true)
@@ -153,6 +167,11 @@ input Nested {
     @Singleton
     @GraphQLRootResolver
     static class Query {
+        String where(Integer number, DataFetchingEnvironment environment) {
+            def at = environment.field.sourceLocation
+            "${at.line}:${at.column}"
+        }
+
         String echo(Integer number, Double price, Boolean flag, String text, List<Integer> numbers, Nested nested) {
             [number, price, flag, text, numbers, nested?.number, nested?.text].join(' ')
         }

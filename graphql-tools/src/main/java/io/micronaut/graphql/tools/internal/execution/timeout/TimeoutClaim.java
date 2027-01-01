@@ -49,6 +49,7 @@ public final class TimeoutClaim {
     private boolean reported;
     private volatile CompletableFuture<?> goingOn;
     private volatile boolean query;
+    private volatile boolean selected;
 
     /**
      * Records what the selected operation of the resolved document is.
@@ -57,6 +58,7 @@ public final class TimeoutClaim {
      */
     public void selected(boolean mutation) {
         this.query = !mutation;
+        this.selected = true;
     }
 
     /**
@@ -64,6 +66,13 @@ public final class TimeoutClaim {
      */
     public boolean mayBeMutation() {
         return !query;
+    }
+
+    /**
+     * @return whether the resolved document has said that the operation is a mutation
+     */
+    public boolean knownMutation() {
+        return selected && !query;
     }
 
     /**

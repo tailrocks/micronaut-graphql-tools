@@ -59,6 +59,10 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
                 : delegate.getDocumentAsync(executionInput, parseAndValidate);
         TimeoutClaim claim = executionInput.getGraphQLContext().get(TimeoutClaim.SELECTION);
         if (claim != null) {
+            // an execution that a resolver starts with a copy of this context must not say what this operation is
+            executionInput.getGraphQLContext().delete(TimeoutClaim.SELECTION);
+        }
+        if (claim != null) {
             parsed = parsed.thenApply(entry -> {
                 Document document = entry.getDocument();
                 if (document != null) {

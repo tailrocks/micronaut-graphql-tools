@@ -745,7 +745,17 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
          */
         private void answerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
             // an answer releases the files of the request, which a mutation that goes on may still read
-            if (claim == null || file && claim.mayBeMutation() || !claim.timesOut()) {
+            if (claim == null) {
+                return;
+            }
+            if (file && claim.mayBeMutation()) {
+                // while the document is not resolved it may be a query, which is limited: look again later
+                if (!claim.knownMutation() && !execution.isDone()) {
+                    scheduleAnswerTooLate(execution, true);
+                }
+                return;
+            }
+            if (!claim.timesOut()) {
                 return;
             }
             boolean mutation = claim.mayBeMutation();
@@ -767,12 +777,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     answerTimeout(message + " and goes on.");
                 } else {
                     answerTimeout(message + " and was cancelled.");
-                    // on its own, as for execution.timeout: it runs callbacks of the application, never on the timer thread
-                    if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
-                        LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
-                    }
                 }
             });
+            // on its own and first, as for execution.timeout: the answer runs callbacks of the application, which may block
+            if (!mutation && !dispatch(() -> inContext(this::cancelAfterTimeOut))) {
+                LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
             if (!dispatch(answer)) {
                 answer.run();
             }
@@ -1033,9 +1043,13 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (responseTimeout != null && !execution.isDone()) {
                 boolean file = holdsFile(input.getVariables());
                 // from here: the root resolvers have returned
-                ScheduledFuture<?> late = scheduler.scheduleTimeout(() -> answerTooLate(execution, file), responseTimeout.toNanos());
-                execution.whenComplete((result, failure) -> late.cancel(false));
+                scheduleAnswerTooLate(execution, file);
             }
+        }
+
+        private void scheduleAnswerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
+            ScheduledFuture<?> late = scheduler.scheduleTimeout(() -> answerTooLate(execution, file), responseTimeout.toNanos());
+            execution.whenComplete((result, failure) -> late.cancel(false));
         }
 
         /** Whether the execution has loaders: a batch loader bean, or a loader that the registry holds already. */
