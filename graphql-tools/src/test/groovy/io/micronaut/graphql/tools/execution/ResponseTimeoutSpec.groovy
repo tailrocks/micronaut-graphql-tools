@@ -90,6 +90,26 @@ type Node {
         new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
     }
 
+    void "execution.timeout still ends a mutation that went on after its answer"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms',
+                                    'micronaut.graphql.tools.execution.timeout'         : '400ms'])
+
+        when:
+        def result = invoke('mutation { later write }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when:
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+        sleep(300)
+
+        then:
+        CALLS == ['late done']
+    }
+
     void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
         when:
         def result = invoke('mutation { later write }', [file: [:] as CompletedPart])

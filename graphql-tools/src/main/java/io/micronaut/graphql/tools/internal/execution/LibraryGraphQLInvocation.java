@@ -296,7 +296,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     : new ReportedExecution(data, state, timeout == null && responseTimeout == null ? null : new TimeoutClaim(), ended);
         if (timeout != null) {
             ScheduledFuture<?> timer = scheduler.scheduleTimeout(execution::timeOut, timeout.toNanos());
-            execution.whenComplete((r, failure) -> timer.cancel(false));
+            execution.whenOver(() -> timer.cancel(false));
         }
         if (customizer != null) {
             execution.startCustomized(context);
@@ -634,7 +634,11 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
          * that are still pending waits for the cancellation task.
          */
         void timeOut() {
-            if (claim == null || !claim.timesOut()) {
+            if (claim == null) {
+                return;
+            }
+            if (!claim.timesOut()) {
+                cancelWhatGoesOn();
                 return;
             }
             state.markTimedOut();
@@ -652,6 +656,39 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
                 LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
             }
+        }
+
+        /** {@code execution.timeout} also ends a mutation that went on after its client was answered. */
+        private void cancelWhatGoesOn() {
+            CompletableFuture<?> goingOn = claim.goingOn();
+            if (goingOn == null || goingOn.isDone()) {
+                return;
+            }
+            state.markTimedOut();
+            if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
+                LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            }
+        }
+
+        /** Runs the action when nothing of the operation is left: with its result, or when what went on after it ends. */
+        void whenOver(Runnable action) {
+            whenComplete((result, failure) -> {
+                CompletableFuture<?> goingOn = claim == null ? null : claim.goingOn();
+                if (goingOn == null) {
+                    action.run();
+                } else {
+                    goingOn.whenComplete((late, lateFailure) -> action.run());
+                }
+            });
+        }
+
+        /** Whether the operation is answered and nothing of it goes on. */
+        private boolean isOver() {
+            if (!isDone()) {
+                return false;
+            }
+            CompletableFuture<?> goingOn = claim == null ? null : claim.goingOn();
+            return goingOn == null || goingOn.isDone();
         }
 
         private void answerTimeout(String message) {
@@ -905,14 +942,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             DispatchFallback fallback = new DispatchFallback(registry);
             ScheduledFuture<?> timer = scheduler.scheduleRepeating(fallback, fallbackDelayNanos, fallbackPeriodNanos);
             fallback.timer = timer;
-            whenComplete((result, failure) -> {
-                CompletableFuture<?> goingOn = claim == null ? null : claim.goingOn();
-                if (goingOn == null) {
-                    timer.cancel(false);
-                } else {
-                    goingOn.whenComplete((late, lateFailure) -> timer.cancel(false));
-                }
-            });
+            whenOver(() -> timer.cancel(false));
         }
 
         /** Runs the contributors, in order; false when one failed and the result is already answered. */
@@ -1024,7 +1054,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             @Override
             public void run() {
-                if (isDone() && (claim == null || claim.goingOn() == null) || state.isCancelled()) {
+                if (isOver() || state.isCancelled()) {
                     // a method that does not return keeps the result of a cancelled execution open, so the tick ends itself
                     ScheduledFuture<?> own = timer;
                     if (own != null) {
@@ -1047,7 +1077,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             private void check() {
                 boolean dispatching = false;
                 try {
-                    if (!isDone() && !state.isCancelled() && registry.dispatchDepth() > 0) {
+                    if (!isOver() && !state.isCancelled() && registry.dispatchDepth() > 0) {
                         if (executor == null) {
                             dispatching = true;
                             dispatchAll();
@@ -1067,7 +1097,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
 
             private void dispatchAll() {
                 try {
-                    if (!isDone() && !state.isCancelled()) {
+                    if (!isOver() && !state.isCancelled()) {
                         inContext(registry::dispatchAll);
                     }
                 } catch (RuntimeException e) {

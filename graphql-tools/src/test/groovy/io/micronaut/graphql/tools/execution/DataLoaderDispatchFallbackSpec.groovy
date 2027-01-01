@@ -296,7 +296,7 @@ type Query {
     void "the timer stays for a mutation that goes on after its client was answered, and is gone when it ends"() {
         given:
         def writing = SCHEMA.replace('  query: Query\n', '  query: Query\n  mutation: Mutation\n') + 'type Mutation { gatedWrite: String }'
-        startContext(writing, SPEC, [(KEY): '1h', 'micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.writes': true])
+        startContext(writing, SPEC, [(KEY): '50ms', 'micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.writes': true])
 
         when:
         ExecutionResult result = invoke('mutation { gatedWrite }')
@@ -305,19 +305,23 @@ type Query {
         result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
         queued() == 1
 
-        when:
+        when: 'a load that only the fallback dispatches, after the client has its answer'
         gate.complete('done')
 
         then:
-        new PollingConditions(timeout: 10).eventually { assert queued() == 0 }
+        new PollingConditions(timeout: 10).eventually {
+            assert BATCHES*.keys == [['done']]
+            assert queued() == 0
+        }
     }
 
     @Requires(property = 'spec.writes', value = 'true')
     @Singleton
     @GraphQLRootResolver
     static class Writes {
-        CompletionStage<String> gatedWrite() {
-            gate
+        CompletionStage<String> gatedWrite(DataFetchingEnvironment environment) {
+            def loader = environment.getDataLoader('chainLoader')
+            gate.thenCompose { String key -> loader.load(key) }
         }
     }
 
