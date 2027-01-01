@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
 /** {@code graphql-ws.subscriptions-only}: refuses a query or a mutation of a WebSocket before a resolver runs. */
 @Internal
 @Singleton
-@Requires(property = GraphQLToolsConfiguration.PREFIX + ".graphql-ws.subscriptions-only", value = "true")
+@Requires(bean = GraphQLToolsConfiguration.WsConfiguration.class, beanProperty = "subscriptionsOnly", value = "true")
 final class SubscriptionsOnly extends SimplePerformantInstrumentation {
 
     @Override

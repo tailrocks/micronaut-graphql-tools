@@ -1508,7 +1508,7 @@ public class GraphQLToolsConfiguration {
         private boolean enabled = true;
         private GetConfiguration get = new GetConfiguration();
         private boolean cancelOnDisconnect = true;
-        private boolean requireJsonContentType;
+        private boolean csrfProtection;
         private boolean checkIdleTimeout;
         private @Nullable Integer executionTimeoutStatus;
         private @Nullable Integer executionRejectedStatus;
@@ -1568,22 +1568,23 @@ public class GraphQLToolsConfiguration {
         }
 
         /**
-         * @return whether a {@code POST} to the route must be JSON
+         * @return whether requests that a page of another site can send without a preflight are refused
          */
-        public boolean isRequireJsonContentType() {
-            return requireJsonContentType;
+        public boolean isCsrfProtection() {
+            return csrfProtection;
         }
 
         /**
-         * Sets whether the library's route refuses a {@code POST} whose content type is neither {@code application/json} nor
-         * {@code application/graphql} with {@code 415}, also when the document is in the query string. A page of another origin
-         * can send a form or plain text without asking the server first, but not these types. The multipart route of the
-         * upload module is not affected, see {@code micronaut.graphql.tools.upload.check-origin}. Default: {@code false}.
+         * Sets whether the HTTP routes refuse what a page of another site can send, with the cookies of the user, without a
+         * preflight. The library's route answers a {@code POST} whose content type is neither {@code application/json} nor
+         * {@code application/graphql} with {@code 415}; the multipart route of the upload module answers an upload from an
+         * origin that is neither the server's own nor listed by name in {@code micronaut.server.cors} with {@code 403}.
+         * WebSocket connections are not covered. Default: {@code false}.
          *
-         * @param requireJsonContentType whether to require it
+         * @param csrfProtection whether to refuse them
          */
-        public void setRequireJsonContentType(boolean requireJsonContentType) {
-            this.requireJsonContentType = requireJsonContentType;
+        public void setCsrfProtection(boolean csrfProtection) {
+            this.csrfProtection = csrfProtection;
         }
 
         /**

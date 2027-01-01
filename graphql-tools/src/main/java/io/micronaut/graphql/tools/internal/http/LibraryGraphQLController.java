@@ -78,7 +78,7 @@ public final class LibraryGraphQLController {
     private final GraphQLJsonSerializer serializer;
     private final boolean persistedQueries;
     private final boolean getAllowed;
-    private final boolean requireJson;
+    private final boolean csrfProtection;
 
     LibraryGraphQLController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
                              GraphQLJsonSerializer serializer, GraphQLToolsConfiguration configuration) {
@@ -87,7 +87,7 @@ public final class LibraryGraphQLController {
         this.serializer = serializer;
         this.persistedQueries = configuration.getPersistedQueries().getMode() != PersistedQueryMode.OFF;
         this.getAllowed = configuration.getHttp().getGet().isEnabled();
-        this.requireJson = configuration.getHttp().isRequireJsonContentType();
+        this.csrfProtection = configuration.getHttp().isCsrfProtection();
     }
 
     /**
@@ -144,7 +144,7 @@ public final class LibraryGraphQLController {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
         }
         MediaType contentType = request.getContentType().orElse(null);
-        if (requireJson && !MediaType.APPLICATION_JSON_TYPE.equals(contentType) && !MediaType.APPLICATION_GRAPHQL_TYPE.equals(contentType)) {
+        if (csrfProtection && !MediaType.APPLICATION_JSON_TYPE.equals(contentType) && !MediaType.APPLICATION_GRAPHQL_TYPE.equals(contentType)) {
             return Flux.just(refused(type, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The content type must be application/json"));
         }
         String text = body == null ? "" : body;

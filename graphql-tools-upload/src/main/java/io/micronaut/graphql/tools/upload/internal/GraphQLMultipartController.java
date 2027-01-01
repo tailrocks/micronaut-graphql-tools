@@ -23,10 +23,10 @@ import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Requires;
-import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.async.propagation.ReactivePropagation;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.graphql.tools.internal.http.GraphQLHttpResponses;
 import io.micronaut.graphql.tools.upload.GraphQLUpload;
@@ -42,6 +42,7 @@ import io.micronaut.http.annotation.Post;
 import io.micronaut.http.multipart.CompletedPart;
 import io.micronaut.http.server.HttpServerConfiguration;
 import io.micronaut.http.server.multipart.MultipartBody;
+import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.json.JsonMapper;
 import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
@@ -78,12 +79,12 @@ public final class GraphQLMultipartController {
 
     GraphQLMultipartController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
                                GraphQLJsonSerializer serializer, JsonMapper jsonMapper, HttpServerConfiguration server,
-                               @Value("${" + GraphQLUpload.PREFIX + ".check-origin:false}") boolean checkOrigin) {
+                               HttpHostResolver hosts, GraphQLToolsConfiguration configuration) {
         this.invocation = invocation;
         this.resultHandler = resultHandler;
         this.serializer = serializer;
         this.reader = new MultipartRequestReader(jsonMapper);
-        this.originCheck = checkOrigin ? new OriginCheck(server) : null;
+        this.originCheck = configuration.getHttp().isCsrfProtection() ? new OriginCheck(server, hosts) : null;
     }
 
     /**

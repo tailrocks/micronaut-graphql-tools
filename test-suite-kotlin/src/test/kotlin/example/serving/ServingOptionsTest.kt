@@ -41,11 +41,10 @@ class ServingOptionsTest {
     private lateinit var server: EmbeddedServer
 
     private fun settings(idleTimeout: String): Map<String, Any> = mapOf(
-        "micronaut.graphql.tools.http.require-json-content-type" to true,
+        "micronaut.graphql.tools.http.csrf-protection" to true,
         "micronaut.graphql.tools.http.check-idle-timeout" to true,
         "micronaut.graphql.tools.execution.timeout" to "30s",
         "micronaut.server.idle-timeout" to idleTimeout,
-        "micronaut.graphql.tools.upload.check-origin" to true,
         // the server's own refusal of foreign pages on localhost is not what is tested
         "micronaut.server.cors.localhost-pass-through" to true,
         "graphql.graphql-ws.enabled" to true,
