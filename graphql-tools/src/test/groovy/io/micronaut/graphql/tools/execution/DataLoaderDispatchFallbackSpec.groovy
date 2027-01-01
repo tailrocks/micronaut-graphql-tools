@@ -564,8 +564,12 @@ type Query {
         when:
         def pending = (1..200).collect { invokeAsync('{ twice(key: "a") }').toFuture() }
 
-        then: 'the check of every execution waits for a thread'
-        new PollingConditions(timeout: 10).eventually { assert checks.queue.size() == 200 }
+        then: 'the check of every execution waits for a thread, and every execution has queued the load that only a check dispatches'
+        // a check can be queued before its execution got that far on a slow machine; run then, it is the only one and finds nothing
+        new PollingConditions(timeout: 30).eventually {
+            assert checks.queue.size() == 200
+            assert BATCHES.size() == 200
+        }
 
         when:
         held.countDown()
