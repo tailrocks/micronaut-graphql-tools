@@ -24,6 +24,7 @@ import graphql.language.OperationDefinition;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.graphql.tools.execution.GraphQLTransport;
 import io.micronaut.graphql.tools.internal.execution.ExecutionState;
+import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutClaim;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
 import org.jspecify.annotations.Nullable;
@@ -53,18 +54,27 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
     @Override
     public CompletableFuture<PreparsedDocumentEntry> getDocumentAsync(ExecutionInput executionInput,
                                                                       Function<ExecutionInput, PreparsedDocumentEntry> parseAndValidate) {
-        if (!isGet(executionInput)) {
-            return delegate == null
-                    ? CompletableFuture.completedFuture(parseAndValidate.apply(executionInput))
-                    : delegate.getDocumentAsync(executionInput, parseAndValidate);
-        }
         CompletableFuture<PreparsedDocumentEntry> parsed = delegate == null
                 ? CompletableFuture.completedFuture(parseAndValidate.apply(executionInput))
                 : delegate.getDocumentAsync(executionInput, parseAndValidate);
-        if (parsed.isDone() && !parsed.isCompletedExceptionally()) {
-            return check(parsed.join(), executionInput, parsed);
+        TimeoutClaim claim = executionInput.getGraphQLContext().get(TimeoutClaim.class);
+        if (claim != null) {
+            parsed = parsed.thenApply(entry -> {
+                Document document = entry.getDocument();
+                if (document != null) {
+                    claim.selected(selectsMutation(document, executionInput.getOperationName()));
+                }
+                return entry;
+            });
         }
-        return parsed.thenCompose(entry -> check(entry, executionInput, CompletableFuture.completedFuture(entry)));
+        if (!isGet(executionInput)) {
+            return parsed;
+        }
+        CompletableFuture<PreparsedDocumentEntry> resolved = parsed;
+        if (resolved.isDone() && !resolved.isCompletedExceptionally()) {
+            return check(resolved.join(), executionInput, resolved);
+        }
+        return resolved.thenCompose(entry -> check(entry, executionInput, CompletableFuture.completedFuture(entry)));
     }
 
     private static CompletableFuture<PreparsedDocumentEntry> check(PreparsedDocumentEntry entry, ExecutionInput input,

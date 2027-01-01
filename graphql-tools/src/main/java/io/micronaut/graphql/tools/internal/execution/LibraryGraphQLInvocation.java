@@ -25,7 +25,6 @@ import graphql.GraphQLContext;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
-import graphql.parser.Parser;
 import io.micronaut.configuration.graphql.DefaultGraphQLExecutionInputCustomizer;
 import io.micronaut.configuration.graphql.DefaultGraphQLInvocation;
 import io.micronaut.configuration.graphql.GraphQLExecutionInputCustomizer;
@@ -738,7 +737,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             Runnable answer = () -> inContext(() -> {
                 String message = "The operation did not answer within " + responseTimeout;
-                if (mayBeMutation()) {
+                if (claim.mayBeMutation()) {
                     // before the answer completes this future: the loaders of the mutation are dispatched as before
                     claim.goesOn(execution);
                     state.finished();
@@ -754,16 +753,6 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             });
             if (!dispatch(answer)) {
                 answer.run();
-            }
-        }
-
-        /** Parses the query again, which only an operation that was too late pays. Unknown counts as a mutation. */
-        private boolean mayBeMutation() {
-            try {
-                ExecutionInput input = state.getExecutionInput();
-                return GetMutationGuard.selectsMutation(new Parser().parseDocument(input.getQuery()), input.getOperationName());
-            } catch (RuntimeException e) {
-                return true;
             }
         }
 
@@ -999,7 +988,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 if (fallbackDelayNanos != 0 && hasLoaders(contributed)) {
                     scheduleDispatchFallback(contributed.getDataLoaderRegistry());
                 }
-                if (claim != null && observers != null) {
+                // read by the observers, and by the document guard when a late answer has to know what runs
+                if (claim != null && (observers != null || responseTimeout != null)) {
                     contributed.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
                 if (state.propagatedContext() == captured) {
