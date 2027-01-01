@@ -62,11 +62,15 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
         CompletableFuture<PreparsedDocumentEntry> parsed = delegate == null
                 ? CompletableFuture.completedFuture(parseAndValidate.apply(executionInput))
                 : delegate.getDocumentAsync(executionInput, parseAndValidate);
-        TimeoutClaim claim = executionInput.getGraphQLContext().get(TimeoutClaim.class);
+        TimeoutClaim claim = executionInput.getGraphQLContext().get(TimeoutClaim.SELECTION);
         CompletableFuture<PreparsedDocumentEntry> resolved = claim == null ? parsed : parsed.thenApply(entry -> {
             Document document = entry.getDocument();
             if (document != null) {
                 claim.selected(selectedMutation(document, executionInput.getOperationName()) != null);
+                ExecutionState late = claim.lateQuery() ? ExecutionState.of(executionInput.getGraphQLContext()) : null;
+                if (late != null) {
+                    late.markTimedOut();
+                }
             }
             return entry;
         });

@@ -31,6 +31,12 @@ import java.util.function.Consumer;
 @Internal
 public final class TimeoutClaim {
 
+    /**
+     * The context key under which the document guard finds the claim of an operation with a response timeout. Not the class,
+     * under which the request observers take the claim and delete it before the document is resolved.
+     */
+    public static final Object SELECTION = new Object();
+
     private static final int RUNNING = 0;
     private static final int COMPLETED = 1;
     private static final int TIMED_OUT = 2;
@@ -58,6 +64,13 @@ public final class TimeoutClaim {
      */
     public boolean mayBeMutation() {
         return !query;
+    }
+
+    /**
+     * @return whether the operation went on as a possible mutation and is a query: it has to be cancelled after all
+     */
+    public boolean lateQuery() {
+        return query && goingOn != null;
     }
 
     /**

@@ -16,6 +16,8 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
+import graphql.ExecutionResult
+import graphql.GraphQLContext
 import graphql.GraphQLError
 import graphql.GraphqlErrorBuilder
 import graphql.execution.preparsed.PreparsedDocumentEntry
@@ -28,6 +30,7 @@ import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
 import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
 import io.micronaut.http.multipart.CompletedPart
+import io.micronaut.graphql.tools.internal.observer.RequestObserver
 import io.micronaut.inject.qualifiers.Qualifiers
 import jakarta.inject.Named
 import jakarta.inject.Singleton
@@ -224,6 +227,108 @@ type Node {
                         ? GraphqlErrorBuilder.newError().message('Too slow').extensions(error.extensions).build()
                         : error
             }
+        }
+    }
+
+    void "a query stays a query when a request observer is installed"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.observed': true])
+
+        when:
+        def result = invoke('{ late { child } }')
+
+        then:
+        result.errors*.message == ['The operation did not answer within PT0.2S and was cancelled.']
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+    }
+
+    @Requires(property = 'spec.observed', value = 'true')
+    @Singleton
+    static class Observer implements RequestObserver {
+        @Override
+        Object start(GraphQLContext context) {
+            'token'
+        }
+
+        @Override
+        void end(Object token, String operationName, String operationType, ExecutionResult result, Throwable failure,
+                 GraphQLContext context) {
+        }
+    }
+
+    void "a query whose early answer waits for a thread fetches no further field"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms',
+                                    'micronaut.graphql.tools.execution.timeout'         : '400ms',
+                                    'micronaut.graphql.tools.execution.executor'        : 'one-thread',
+                                    'spec.one.thread'                                   : true])
+        def executor = applicationContext.getBean(ExecutorService, Qualifiers.byName('one-thread'))
+        def release = new CountDownLatch(1)
+
+        when: 'the only thread is taken until the slow field has its value'
+        def pending = invokeAsync('{ late { child } }').toFuture()
+        executor.submit({ release.await() } as Runnable)
+        sleep(1200)
+        def calls = new ArrayList(CALLS)
+        release.countDown()
+
+        then:
+        calls == ['late done']
+        pending.get(10, TimeUnit.SECONDS).errors*.extensions.code == ['EXECUTION_TIMEOUT']
+    }
+
+    void "a query with a file in a variable that it does not declare is limited"() {
+        when:
+        def result = invoke('{ late { child } }', [spare: [:] as CompletedPart])
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+    }
+
+    void "variables that are nested very deep do not fail the operation"() {
+        given:
+        def deep = []
+        50_000.times { deep = [deep] }
+
+        when:
+        def result = invoke('mutation { later write }', [spare: deep])
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
+    }
+
+    void "a query that is resolved after its early answer is cancelled then"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.slow.lookup': true])
+
+        when:
+        def result = invoke('{ late { child } }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when: 'the document comes after the answer'
+        sleep(1500)
+
+        then:
+        !CALLS.contains('child')
+    }
+
+    @Requires(property = 'spec.slow.lookup', value = 'true')
+    @Factory
+    static class SlowLookup {
+        @Bean
+        @Singleton
+        GraphQLDocumentProviderDecorator slow() {
+            return { ExecutionInput input, Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next ->
+                CompletableFuture.supplyAsync({ input }, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS))
+                        .thenCompose { next.apply(it) }
+            } as GraphQLDocumentProviderDecorator
         }
     }
 

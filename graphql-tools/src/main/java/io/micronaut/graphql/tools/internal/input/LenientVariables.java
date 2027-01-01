@@ -54,6 +54,9 @@ import java.util.function.Function;
 @Internal
 public final class LenientVariables implements PreparsedDocumentProvider {
 
+    // parsing a number costs more than linear in its length, and a client chooses the length
+    private static final int MAX_NUMBER = 100;
+
     private final @Nullable PreparsedDocumentProvider delegate;
     private final GraphQLSchema schema;
 
@@ -182,8 +185,8 @@ public final class LenientVariables implements PreparsedDocumentProvider {
         try {
             return switch (name) {
                 // a whole number only: "5", "5.0" and "1e2", not "5.5" or " 5 "
-                case "Int" -> value instanceof String text ? new BigDecimal(text).intValueExact() : value;
-                case "Float" -> value instanceof String text ? new BigDecimal(text).doubleValue() : value;
+                case "Int" -> value instanceof String text && text.length() <= MAX_NUMBER ? new BigDecimal(text).intValueExact() : value;
+                case "Float" -> value instanceof String text && text.length() <= MAX_NUMBER ? new BigDecimal(text).doubleValue() : value;
                 case "Boolean" -> flag(value);
                 case "String" -> value instanceof String ? value : String.valueOf(value);
                 default -> value;

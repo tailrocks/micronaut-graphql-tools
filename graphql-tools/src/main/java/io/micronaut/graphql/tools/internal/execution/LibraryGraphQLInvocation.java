@@ -72,7 +72,10 @@ import reactor.core.scheduler.NonBlocking;
 import reactor.util.context.ContextView;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -479,14 +482,23 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
     }
 
-    private static boolean holdsFile(@Nullable Object value) {
-        if (value instanceof Map<?, ?> map) {
-            return map.values().stream().anyMatch(LibraryGraphQLInvocation::holdsFile);
+    /** Whether the variables hold an uploaded file; a loop, as a client decides how deep they are. */
+    private static boolean holdsFile(Map<String, Object> variables) {
+        Deque<Object> left = new ArrayDeque<>();
+        left.push(variables);
+        while (!left.isEmpty()) {
+            Object value = left.pop();
+            if (value instanceof CompletedPart) {
+                return true;
+            }
+            Collection<?> children = value instanceof Map<?, ?> map ? map.values() : value instanceof List<?> list ? list : List.of();
+            for (Object child : children) {
+                if (child != null) {
+                    left.push(child);
+                }
+            }
         }
-        if (value instanceof List<?> list) {
-            return list.stream().anyMatch(LibraryGraphQLInvocation::holdsFile);
-        }
-        return value instanceof CompletedPart;
+        return false;
     }
 
     private static ExecutionResult contributorFailed() {
@@ -700,14 +712,22 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
          * The timer of {@code execution.response-timeout} fired: the client is answered as for a timeout. A query is cancelled
          * with it; a mutation goes on, and no longer watches the connection, which is free to close after the answer.
          */
-        private void answerTooLate(CompletableFuture<ExecutionResult> execution) {
-            if (claim == null || !claim.timesOut()) {
+        private void answerTooLate(CompletableFuture<ExecutionResult> execution, boolean file) {
+            // an answer releases the files of the request, which a mutation that goes on may still read
+            if (claim == null || file && claim.mayBeMutation() || !claim.timesOut()) {
                 return;
             }
             boolean mutation = claim.mayBeMutation();
             if (mutation) {
                 // on the timer thread, before the handoff: execution.timeout may fire while the answer waits for a thread
                 claim.goesOn(execution);
+                // the guard may have resolved a query since: it did not see this execution going on
+                if (claim.lateQuery()) {
+                    state.markTimedOut();
+                }
+            } else {
+                // before the handoff too: execution.timeout cannot cancel what this timer claimed
+                state.markTimedOut();
             }
             Runnable answer = () -> inContext(() -> {
                 String message = "The operation did not answer within " + responseTimeout;
@@ -715,7 +735,6 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     state.finished();
                     answerTimeout(message + " and goes on.");
                 } else {
-                    state.markTimedOut();
                     answerTimeout(message + " and was cancelled.");
                     // on its own, as for execution.timeout: it runs callbacks of the application, never on the timer thread
                     if (!dispatch(() -> inContext(this::cancelAfterTimeOut))) {
@@ -897,9 +916,12 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     complete(cancelled());
                     return;
                 }
-                // read by the observers, and by the document guard when a late answer has to know what runs
-                if (claim != null && (observers != null || responseTimeout != null)) {
+                if (claim != null && observers != null) {
                     input.getGraphQLContext().put(TimeoutClaim.class, claim);
+                }
+                if (claim != null && responseTimeout != null) {
+                    // read by the document guard, when a late answer has to know what runs
+                    input.getGraphQLContext().put(TimeoutClaim.SELECTION, claim);
                 }
                 if (fallbackDelayNanos != 0 && hasLoaders(input)) {
                     scheduleDispatchFallback(input.getDataLoaderRegistry());
@@ -917,10 +939,10 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
             fetching();
             execution.whenComplete(this);
-            // an answer releases the files of its request, so an operation that has one is not answered early
-            if (responseTimeout != null && !execution.isDone() && !holdsFile(input.getVariables())) {
+            if (responseTimeout != null && !execution.isDone()) {
+                boolean file = holdsFile(input.getVariables());
                 // from here: the root resolvers have returned
-                ScheduledFuture<?> late = scheduler.scheduleTimeout(() -> answerTooLate(execution), responseTimeout.toNanos());
+                ScheduledFuture<?> late = scheduler.scheduleTimeout(() -> answerTooLate(execution, file), responseTimeout.toNanos());
                 execution.whenComplete((result, failure) -> late.cancel(false));
             }
         }
