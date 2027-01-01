@@ -82,6 +82,17 @@ snippet::example.client.ClientObservabilityTest[project-base="test-suite", sourc
 
 snippet::example.observability.ObservabilityExampleSpec[project-base="test-suite", source="test", tags="metrics", indent="0"]
 
+`micronaut.metrics.binders.graphql.query-cost.enabled` (default `false`) records what the limits `protection.max-depth` and `protection.max-complexity` measure, so it records nothing without one of them:
+
+[cols="3,3,6",options="header"]
+|===
+| Meter | Tags | What it records
+| `graphql.query.depth`, `graphql.query.complexity` | `operation` | A distribution of the measured values of operations that run.
+| `graphql.query.rejected` | `operation`, `limit` | The operations that a limit refused.
+|===
+
+The `operation` tag has the same cap as on the other meters.
+
 [[meterTags]]
 === Extra tags for the request timer
 

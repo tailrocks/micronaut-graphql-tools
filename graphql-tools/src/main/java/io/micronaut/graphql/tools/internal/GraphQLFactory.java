@@ -143,7 +143,7 @@ public final class GraphQLFactory {
         boolean cached = protection.getDocumentCacheSize() > 0;
         boolean decorated = !documentProviderDecorators.isEmpty();
         if (cached || decorated) {
-            PreparsedDocumentProvider documents = cached ? new DocumentCache(protection.getDocumentCacheSize())
+            PreparsedDocumentProvider documents = cached ? new DocumentCache(protection.getDocumentCacheSize(), protection.getDocumentCacheMaxCharacters())
                     : NoOpPreparsedDocumentProvider.INSTANCE;
             builder.preparsedDocumentProvider(decorated ? new DecoratedDocumentProvider(documentProviderDecorators, documents) : documents);
         }
