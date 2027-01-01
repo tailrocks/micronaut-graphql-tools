@@ -159,3 +159,7 @@ Released as 1.0.0-M8. The changes below follow the previous tagged milestone, 1.
 == 1.0.0-RC9
 
 No public type or member is removed after 1.0.0-RC8. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. A WebSocket connection now runs at most 100 operations at once and is closed when its client does not read the answers, so an application whose clients do more sets `micronaut.graphql.tools.graphql-ws.max-operations` or `max-unsent-characters`; the <<releaseHistory,Release History>> of 1.0.0-RC9 has the details.
+
+== 1.0.0-RC10
+
+No public type or member is removed after 1.0.0-RC9. The 1.0 line has the breaking changes `BC-01` to `BC-75` listed on this page. After `execution.timeout` ended an operation, none of its data fetchers is called any more; the <<releaseHistory,Release History>> of 1.0.0-RC10 has the details.

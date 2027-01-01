@@ -1,11 +1,16 @@
 This page records what each tagged milestone changed. The breaking changes of each release and their numbers are on the Breaking Changes page. Milestones are published to the GitHub Packages Maven registry of this repository by the `Release` workflow; they are not on Maven Central and there is no GitHub Release.
 
-== Unreleased
+== 1.0.0-RC10
 
-* New opt-ins for serving requests: `http.get.enabled=false`, `http.csrf-protection`, `graphql-ws.subscriptions-only`, `http.check-idle-timeout`, `protection.document-cache-max-characters`, `execution.data-loader-dispatch-fallback-after-resolvers` and the `query-cost` meters.
+*Upgrading from 1.0.0-RC9:* no setting has to change, and no public type or member is removed. One behaviour changed: if you set `execution.timeout`, no data fetcher of an operation is called any more once it has ended that operation. Code that relied on fetchers still running after the timeout has to change.
+
+*The new protections are off until you set them:* `micronaut.graphql.tools.http.csrf-protection`, `http.check-idle-timeout` and `graphql-ws.subscriptions-only`. The limits of a WebSocket connection that 1.0.0-RC9 brought (`graphql-ws.max-operations`, `max-unsent-characters`, `unsent-timeout`) stay on by default.
+
+The tenth release candidate of the 1.0 line, on `1.0.x`. It adds hooks for server code and opt-ins for applications that come from an older server. Each new setting, under `micronaut.graphql.tools` unless named in full, keeps the behaviour of 1.0.0-RC9 by default: `http.get.enabled` (new on this line), `http.cancel-on-disconnect` and `upload.scalar.enabled` (all `true`), `execution.response-timeout` (none), `execution.lenient-variables`, `execution.data-loader-dispatch-fallback-after-resolvers`, `http.csrf-protection`, `http.check-idle-timeout`, `graphql-ws.subscriptions-only` and `micronaut.metrics.binders.graphql.query-cost.enabled` (all `false`), and `protection.document-cache-max-characters` (`0`, no bound).
+
 === Breaking changes
 
-* None.
+* After `execution.timeout` ended an operation, none of its data fetchers is called any more, hand-written fetchers and property getters included. A stage that a hand-written fetcher has already returned is not cancelled.
 
 === What this release changes
 
@@ -15,6 +20,13 @@ This page records what each tagged milestone changed. The breaking changes of ea
 * A `GraphQLExecutionRequest` is found from a `GraphQLContext` with `GraphQLExecutionRequest.of`, so a `GraphQLExecutionInputCustomizer` reads the transport and the connection attributes, and `addToPropagatedContext` lets a contributor add an element that the resolvers run with.
 * `micronaut.graphql.tools.upload.scalar.enabled` set to `false` leaves the `Upload` scalar to a mapping of the application.
 * The upload module marks its route with `@GraphQLUploadRoute`, so a server filter can tell it apart.
+* New opt-ins for serving requests: `http.get.enabled=false`, `http.csrf-protection`, `graphql-ws.subscriptions-only`, `http.check-idle-timeout`, `protection.document-cache-max-characters`, `execution.data-loader-dispatch-fallback-after-resolvers` and the `query-cost` meters.
+
+=== Known limitations
+
+* The three limitations of 1.0.0-RC3 are unchanged: a redirect without a `Location` header on the JDK HTTP client of Micronaut core 4.10.16 has no status, headers or body in its `GraphQLTransportException`; the 1.0 <<performance,performance report>> of this line keeps its wording for #1533 and #1534; and closing a Micronaut JDK `HttpClient` does not shut down its `java.net.http.HttpClient`.
+* With graphql-java 21, a subscription whose source fails at the same moment as the last asynchronous field ends can stay without its `error` message. Later versions do not have this fault. With every version before 26 the same can happen to `complete` (see <<subscriptions,Subscriptions>>).
+* A resolver that opened the stream of an uploaded file, but had not read from it when the operation timed out, reads an empty stream. Compare the number of bytes with `getSize()` before you keep a file.
 
 == 1.0.0-RC9
 
