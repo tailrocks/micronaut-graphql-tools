@@ -12,6 +12,10 @@ include::{unreleased-notes}[]
 
 == 2.0.0-RC7
 
+*Upgrading from 2.0.0-RC6:* no setting has to change, and no public type or member is removed. One behaviour changed: if you set `execution.timeout`, no data fetcher of an operation is called any more once it has ended that operation. Code that relied on fetchers still running after the timeout has to change.
+
+*The new protections are off until you set them:* `micronaut.graphql.tools.http.csrf-protection`, `http.check-idle-timeout` and `graphql-ws.subscriptions-only`. The limits of a WebSocket connection that 2.0.0-RC6 brought (`graphql-ws.max-operations`, `max-unsent-characters`, `unsent-timeout`) stay on by default.
+
 The seventh release candidate of the 2.0 line, on Micronaut 5. It adds hooks for server code and opt-ins for applications that come from an older server. Each new setting, under `micronaut.graphql.tools` unless named in full, keeps the behaviour of 2.0.0-RC6 by default: `http.cancel-on-disconnect` (`true`), `upload.scalar.enabled` (`true`), `execution.response-timeout` (none), `execution.lenient-variables`, `execution.data-loader-dispatch-fallback-after-resolvers`, `http.csrf-protection`, `http.check-idle-timeout`, `graphql-ws.subscriptions-only` and `micronaut.metrics.binders.graphql.query-cost.enabled` (all `false`), and `protection.document-cache-max-characters` (`0`, no bound).
 
 === Breaking changes
