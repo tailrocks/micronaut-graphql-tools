@@ -87,6 +87,7 @@ type Mutation {
 
 type Node {
   child: String
+  label: String
 }
 """
 
@@ -336,6 +337,20 @@ type Node {
         CALLS.isEmpty()
     }
 
+    void "a getter below a late field is not read after the answer"() {
+        when:
+        def result = invoke('{ late { label } }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when:
+        sleep(1200)
+
+        then:
+        !CALLS.contains('label')
+    }
+
     @Requires(property = 'spec.slow.lookup', value = 'true')
     @Factory
     static class SlowLookup {
@@ -444,6 +459,10 @@ type Node {
 
     @io.micronaut.graphql.tools.annotation.GraphQLType
     static class Node {
+        String getLabel() {
+            CALLS << 'label'
+            'label'
+        }
     }
 
     @Requires(property = 'spec.name', value = SPEC)
