@@ -138,6 +138,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$ExecutionConfiguration {
+  public boolean isDataLoaderDispatchFallbackAfterResolvers();
   public boolean isDataLoaderStatistics();
   public boolean isDataLoaderTiming();
   public boolean isLenientVariables();
@@ -153,6 +154,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public static final java.lang.String DEFAULT_EXECUTOR = "blocking";
   public static final java.lang.String NO_EXECUTOR = "none";
   public void setDataLoaderDispatchFallback(java.time.Duration);
+  public void setDataLoaderDispatchFallbackAfterResolvers(boolean);
   public void setDataLoaderDispatchFallbackPeriod(java.time.Duration);
   public void setDataLoaderExecutor(java.lang.String);
   public void setDataLoaderStatistics(boolean);
@@ -167,12 +169,16 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration {
   public boolean isCancelOnDisconnect();
+  public boolean isCheckIdleTimeout();
+  public boolean isCsrfProtection();
   public boolean isEnabled();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration$GetConfiguration getGet();
   public io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$HttpConfiguration();
   public java.lang.Integer getExecutionRejectedStatus();
   public java.lang.Integer getExecutionTimeoutStatus();
   public void setCancelOnDisconnect(boolean);
+  public void setCheckIdleTimeout(boolean);
+  public void setCsrfProtection(boolean);
   public void setEnabled(boolean);
   public void setExecutionRejectedStatus(java.lang.Integer);
   public void setExecutionTimeoutStatus(java.lang.Integer);
@@ -222,6 +228,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public boolean isIntrospection();
   public boolean isMaxComplexityObserveOnly();
   public boolean isMaxDepthObserveOnly();
+  public int getDocumentCacheMaxCharacters();
   public int getDocumentCacheSize();
   public int getMaxComplexity();
   public int getMaxDepth();
@@ -233,6 +240,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public static final int DEFAULT_MAX_FRAGMENTS = 200;
   public static final int DEFAULT_MAX_TOKENS = 5000;
   public void setCountFragments(io.micronaut.graphql.tools.config.FragmentCounting);
+  public void setDocumentCacheMaxCharacters(int);
   public void setDocumentCacheSize(int);
   public void setIntrospection(boolean);
   public void setMaxComplexity(int);
@@ -257,6 +265,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
 }
 
 public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration {
+  public boolean isSubscriptionsOnly();
   public int getMaxOperations();
   public int getMaxPendingEvents();
   public int getMaxUnsentCharacters();
@@ -275,6 +284,7 @@ public static class io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$
   public void setOverflowPolicy(io.micronaut.graphql.tools.config.GraphQLToolsConfiguration$WsConfiguration$OverflowPolicy);
   public void setPingInterval(java.time.Duration);
   public void setPongTimeout(java.time.Duration);
+  public void setSubscriptionsOnly(boolean);
   public void setUnsentTimeout(java.time.Duration);
 }
 

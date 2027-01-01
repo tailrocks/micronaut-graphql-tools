@@ -39,6 +39,7 @@ import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
 import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
 import io.micronaut.graphql.tools.internal.execution.timeout.StopFetchingAfterTimeout;
+import io.micronaut.graphql.tools.internal.ws.SubscriptionsOnly;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DocumentTokenLimit;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
@@ -143,7 +144,7 @@ public final class GraphQLFactory {
         boolean cached = protection.getDocumentCacheSize() > 0;
         boolean decorated = !documentProviderDecorators.isEmpty();
         if (cached || decorated) {
-            PreparsedDocumentProvider documents = cached ? new DocumentCache(protection.getDocumentCacheSize())
+            PreparsedDocumentProvider documents = cached ? new DocumentCache(protection.getDocumentCacheSize(), protection.getDocumentCacheMaxCharacters())
                     : NoOpPreparsedDocumentProvider.INSTANCE;
             builder.preparsedDocumentProvider(decorated ? new DecoratedDocumentProvider(documentProviderDecorators, documents) : documents);
         }
@@ -160,6 +161,9 @@ public final class GraphQLFactory {
         }
         if (configuration.getExecution().getTimeout() != null || configuration.getExecution().getResponseTimeout() != null) {
             chain.add(new StopFetchingAfterTimeout());
+        }
+        if (configuration.getGraphqlWs().isSubscriptionsOnly()) {
+            chain.add(new SubscriptionsOnly());
         }
         if (chain.size() == 1) {
             builder.instrumentation(chain.get(0));

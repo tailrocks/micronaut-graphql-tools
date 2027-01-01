@@ -26,6 +26,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.async.propagation.ReactivePropagation;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
 import io.micronaut.graphql.tools.internal.http.GraphQLHttpResponses;
 import io.micronaut.graphql.tools.upload.GraphQLUpload;
@@ -39,8 +40,11 @@ import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.multipart.CompletedPart;
+import io.micronaut.http.server.HttpServerConfiguration;
 import io.micronaut.http.server.multipart.MultipartBody;
+import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.json.JsonMapper;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -71,13 +75,16 @@ public final class GraphQLMultipartController {
     private final GraphQLExecutionResultHandler resultHandler;
     private final GraphQLJsonSerializer serializer;
     private final MultipartRequestReader reader;
+    private final @Nullable OriginCheck originCheck;
 
     GraphQLMultipartController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
-                               GraphQLJsonSerializer serializer, JsonMapper jsonMapper) {
+                               GraphQLJsonSerializer serializer, JsonMapper jsonMapper, HttpServerConfiguration server,
+                               HttpHostResolver hosts, GraphQLToolsConfiguration configuration) {
         this.invocation = invocation;
         this.resultHandler = resultHandler;
         this.serializer = serializer;
         this.reader = new MultipartRequestReader(jsonMapper);
+        this.originCheck = configuration.getHttp().isCsrfProtection() ? new OriginCheck(server, hosts) : null;
     }
 
     /**
@@ -93,8 +100,9 @@ public final class GraphQLMultipartController {
         Publisher<CompletedPart> parts = ReactivePropagation.propagate(PropagatedContext.getOrEmpty(), body);
         // A refused Accept still reads every part: Micronaut releases the parts that it has handed out when the response is written.
         // Closing one here as well would release it from two threads, and the response can be lost.
+        boolean foreign = originCheck != null && !originCheck.allows(request);
         return Flux.from(parts).collectList()
-                .flatMap(received -> type == null ? Mono.just(GraphQLHttpResponses.<String>notAcceptable()) : execute(received, request, type))
+                .flatMap(received -> foreign ? Mono.just(forbidden()) : type == null ? Mono.just(GraphQLHttpResponses.<String>notAcceptable()) : execute(received, request, type))
                 .onErrorResume(InvalidMultipartRequestException.class, e -> Mono.just(type == null ? GraphQLHttpResponses.notAcceptable() : invalid(e, type)));
     }
 
@@ -114,6 +122,12 @@ public final class GraphQLMultipartController {
                     GraphQLResponseBody result = GraphQLHttpResponses.overHttp(executed);
                     return GraphQLHttpResponses.prepare(response, type, result).body(serializer.serialize(result.getSpecification()));
                 });
+    }
+
+    private MutableHttpResponse<String> forbidden() {
+        Map<String, Object> error = Map.of("message", "The origin of this upload is not allowed.");
+        return HttpResponse.<String>status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON_TYPE)
+                .body(serializer.serialize(Map.of("errors", List.of(error))));
     }
 
     private MutableHttpResponse<String> invalid(InvalidMultipartRequestException e, MediaType type) {

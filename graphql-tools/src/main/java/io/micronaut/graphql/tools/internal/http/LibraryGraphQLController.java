@@ -78,6 +78,7 @@ public final class LibraryGraphQLController {
     private final GraphQLJsonSerializer serializer;
     private final boolean persistedQueries;
     private final boolean getAllowed;
+    private final boolean csrfProtection;
 
     LibraryGraphQLController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
                              GraphQLJsonSerializer serializer, GraphQLToolsConfiguration configuration) {
@@ -86,6 +87,7 @@ public final class LibraryGraphQLController {
         this.serializer = serializer;
         this.persistedQueries = configuration.getPersistedQueries().getMode() != PersistedQueryMode.OFF;
         this.getAllowed = configuration.getHttp().getGet().isEnabled();
+        this.csrfProtection = configuration.getHttp().isCsrfProtection();
     }
 
     /**
@@ -142,6 +144,9 @@ public final class LibraryGraphQLController {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
         }
         MediaType contentType = request.getContentType().orElse(null);
+        if (csrfProtection && !MediaType.APPLICATION_JSON_TYPE.equals(contentType) && !MediaType.APPLICATION_GRAPHQL_TYPE.equals(contentType)) {
+            return Flux.just(refused(type, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The content type must be application/json"));
+        }
         String text = body == null ? "" : body;
         if (MediaType.APPLICATION_JSON_TYPE.equals(contentType)) {
             LibraryGraphQLRequestBody parsed;
@@ -184,9 +189,13 @@ public final class LibraryGraphQLController {
     }
 
     private MutableHttpResponse<String> badRequest(MediaType type, String message) {
+        return refused(type, HttpStatus.BAD_REQUEST, message);
+    }
+
+    private MutableHttpResponse<String> refused(MediaType type, HttpStatus status, String message) {
         Map<String, Object> specification = Collections.singletonMap("errors",
                 List.of(Collections.singletonMap("message", message)));
-        MutableHttpResponse<String> response = HttpResponse.<String>status(HttpStatus.BAD_REQUEST)
+        MutableHttpResponse<String> response = HttpResponse.<String>status(status)
                 .body(serializer.serialize(new GraphQLResponseBody(specification)));
         return GraphQLHttpResponses.prepare(response, type, true);
     }
