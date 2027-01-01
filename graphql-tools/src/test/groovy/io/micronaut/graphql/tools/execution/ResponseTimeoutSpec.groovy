@@ -16,6 +16,8 @@
 package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
+import graphql.GraphQLError
+import graphql.GraphqlErrorBuilder
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
@@ -24,6 +26,7 @@ import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
 import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
+import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
 import io.micronaut.http.multipart.CompletedPart
 import io.micronaut.inject.qualifiers.Qualifiers
 import jakarta.inject.Named
@@ -183,6 +186,44 @@ type Node {
         @Named('one-thread')
         ExecutorService oneThread() {
             Executors.newSingleThreadExecutor()
+        }
+    }
+
+    void "an errors customizer words the early answer of a #kind, with #executor as executor"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms',
+                                    'micronaut.graphql.tools.execution.executor'        : executor,
+                                    'spec.own.wording'                                  : true])
+
+        when:
+        def result = invoke(operation)
+
+        then:
+        result.errors*.message == ['Too slow']
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        and:
+        new PollingConditions(timeout: 5).eventually { assert CALLS == calls }
+
+        where:
+        kind       | executor   | operation                | calls
+        'query'    | 'blocking' | '{ late { child } }'     | ['late done']
+        'mutation' | 'blocking' | 'mutation { later write }' | ['late done', 'write']
+        'query'    | 'none'     | '{ late { child } }'     | ['late done']
+        'mutation' | 'none'     | 'mutation { later write }' | ['late done', 'write']
+    }
+
+    @Requires(property = 'spec.own.wording', value = 'true')
+    @Singleton
+    static class OwnWording implements GraphQLErrorsCustomizer {
+        @Override
+        List<GraphQLError> customize(List<GraphQLError> errors) {
+            errors.collect { error ->
+                error.extensions?.code == 'EXECUTION_TIMEOUT'
+                        ? GraphqlErrorBuilder.newError().message('Too slow').extensions(error.extensions).build()
+                        : error
+            }
         }
     }
 
