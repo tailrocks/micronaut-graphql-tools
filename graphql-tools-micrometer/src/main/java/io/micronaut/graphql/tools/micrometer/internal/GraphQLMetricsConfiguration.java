@@ -35,6 +35,7 @@ public final class GraphQLMetricsConfiguration implements Toggleable {
 
     private boolean enabled = true;
     private int maxOperations = DEFAULT_MAX_OPERATIONS;
+    private QueryCostConfiguration queryCost = new QueryCostConfiguration();
 
     @Override
     public boolean isEnabled() {
@@ -53,4 +54,44 @@ public final class GraphQLMetricsConfiguration implements Toggleable {
         this.maxOperations = maxOperations;
     }
 
+    /**
+     * @return the meters of the query cost
+     */
+    public QueryCostConfiguration getQueryCost() {
+        return queryCost;
+    }
+
+    /**
+     * @param queryCost the meters of the query cost
+     */
+    public void setQueryCost(QueryCostConfiguration queryCost) {
+        this.queryCost = queryCost;
+    }
+
+    /**
+     * The meters of the measured depth and complexity of operations, and of what the limits refused.
+     */
+    @ConfigurationProperties("query-cost")
+    public static class QueryCostConfiguration {
+
+        private boolean enabled;
+
+        /**
+         * @return whether the meters are recorded
+         */
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        /**
+         * Sets whether {@code graphql.query.depth}, {@code graphql.query.complexity} and {@code graphql.query.rejected} are
+         * recorded, with or without the limits of {@code protection}. Measuring has a cost for each selection. Default:
+         * {@code false}.
+         *
+         * @param enabled whether to record them
+         */
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
 }

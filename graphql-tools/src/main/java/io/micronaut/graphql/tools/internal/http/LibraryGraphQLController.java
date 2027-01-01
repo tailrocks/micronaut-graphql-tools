@@ -23,6 +23,7 @@ import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.GraphQLRequestBody;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
+import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Nullable;
@@ -69,9 +70,13 @@ public final class LibraryGraphQLController {
     private final GraphQLInvocation invocation;
     private final GraphQLExecutionResultHandler resultHandler;
     private final GraphQLJsonSerializer serializer;
+    private final boolean getAllowed;
+    private final boolean csrfProtection;
 
     LibraryGraphQLController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
-                             GraphQLJsonSerializer serializer) {
+                             GraphQLJsonSerializer serializer, GraphQLToolsConfiguration configuration) {
+        this.getAllowed = configuration.getHttp().getGet().isEnabled();
+        this.csrfProtection = configuration.getHttp().isCsrfProtection();
         this.invocation = invocation;
         this.resultHandler = resultHandler;
         this.serializer = serializer;
@@ -89,6 +94,10 @@ public final class LibraryGraphQLController {
                                                       @Nullable @QueryValue("operationName") String operationName,
                                                       @Nullable @QueryValue("variables") String variables,
                                                       HttpRequest<?> request) {
+        if (!getAllowed) {
+            // checked here and not in a filter of the path, so it holds for every request that the router gives this route
+            return Flux.just(methodNotAllowed(request));
+        }
         MediaType type = GraphQLHttpResponses.negotiate(request);
         if (type == null) {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
@@ -120,6 +129,9 @@ public final class LibraryGraphQLController {
             return Flux.just(GraphQLHttpResponses.notAcceptable());
         }
         MediaType contentType = request.getContentType().orElse(null);
+        if (csrfProtection && !MediaType.APPLICATION_JSON_TYPE.equals(contentType) && !MediaType.APPLICATION_GRAPHQL_TYPE.equals(contentType)) {
+            return Flux.just(refused(type, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The content type must be application/json"));
+        }
         String text = body == null ? "" : body;
         if (MediaType.APPLICATION_JSON_TYPE.equals(contentType)) {
             GraphQLRequestBody parsed;
@@ -148,10 +160,27 @@ public final class LibraryGraphQLController {
         throw new HttpStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Could not process GraphQL request");
     }
 
+    private MutableHttpResponse<String> methodNotAllowed(HttpRequest<?> request) {
+        MediaType type = GraphQLHttpResponses.negotiate(request);
+        Map<String, Object> error = Map.of("message", "GET is not allowed at this endpoint. Send the request with POST.",
+                "extensions", Collections.singletonMap("code", "METHOD_NOT_ALLOWED"));
+        MutableHttpResponse<String> response = refused(type == null ? MediaType.APPLICATION_JSON_TYPE : type,
+                HttpStatus.METHOD_NOT_ALLOWED, error);
+        return response.header("Allow", "POST");
+    }
+
     private MutableHttpResponse<String> badRequest(MediaType type, String message) {
+        return refused(type, HttpStatus.BAD_REQUEST, message);
+    }
+
+    private MutableHttpResponse<String> refused(MediaType type, HttpStatus status, String message) {
+        return refused(type, status, Collections.singletonMap("message", message));
+    }
+
+    private MutableHttpResponse<String> refused(MediaType type, HttpStatus status, Map<String, Object> error) {
         Map<String, Object> specification = Collections.singletonMap("errors",
-                List.of(Collections.singletonMap("message", message)));
-        MutableHttpResponse<String> response = HttpResponse.<String>status(HttpStatus.BAD_REQUEST)
+                List.of(error));
+        MutableHttpResponse<String> response = HttpResponse.<String>status(status)
                 .body(serializer.serialize(new GraphQLResponseBody(specification)));
         return GraphQLHttpResponses.prepare(response, type, true);
     }

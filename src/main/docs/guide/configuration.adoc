@@ -43,12 +43,18 @@ The generated tables below list the type and the default of most of these keys. 
 |`execution.data-loader-statistics` |`false` |Counts the batches of each batch loader bean. |<<observability,Observability>>
 |`execution.data-loader-timing` |`false` |Times and traces each batch of each batch loader bean. |<<observability,Observability>>
 |`execution.data-loader-dispatch-fallback`, `execution.data-loader-dispatch-fallback-period` |none (`-period`: the delay) |Opt-in timer that dispatches the DataLoader registry of an execution that has loaders after the delay and then every period until the result is complete, for graphql-java before 25. Unset schedules nothing. |<<dispatchFallback,A fallback dispatch for graphql-java before 25>>
+|`execution.data-loader-dispatch-fallback-after-resolvers` |`false` |Starts the fallback when the root resolvers have returned. |<<dispatchFallback,A fallback dispatch for graphql-java before 25>>
+|`http.get.enabled` |`true` |`false` answers a `GET` with `405`. |<<servingOptions,Opt-ins for serving requests>>
+|`http.csrf-protection` |`false` |Refuses what a page of another site can send without a preflight: a `POST` that is not JSON or `application/graphql` (`415`), and an upload from an origin that is not allowed (`403`). |<<servingOptions,Opt-ins for serving requests>>
+|`http.check-idle-timeout` |`false` |Fails the start when `micronaut.server.idle-timeout` is not above `execution.timeout`. |<<servingOptions,Opt-ins for serving requests>>
+|`graphql-ws.subscriptions-only` |`false` |Refuses queries and mutations over a WebSocket. |<<servingOptions,Opt-ins for serving requests>>
 |`execution.shared-data-loaders.<loader>.scope`, `.max-size`, `.time-to-live`, `.allow-context`, `.in-subscriptions` |none (`scope` and `max-size` are required) |Shares the cache of one batch loader between all executions. Without an entry a loader keeps one cache for each execution. |<<sharedCache,Sharing a cache across executions>>
 |`execution.shared-data-loaders.<loader>.value-cache` |`false` |`true` keeps the values of the shared loader in the `ValueCache` bean of the application that is named after the loader, so that the application's own invalidation keeps working. Needs `scope: global`, and no `max-size` or `time-to-live`. Valid on the entry `default` too. |<<sharedValueCache,An application cache as the store>>
 |`execution.shared-data-loaders.default.applies-to` |none (required for the entry `default`) |The entry `default` takes the same keys and shares the cache of every loader whose name matches a pattern of this list and that has no entry of its own; `*` matches any run of characters. |<<sharedDefault,One entry for many loaders>>
 |`errors.details` |`false` |Sends the message of an unmapped exception to the client. |<<errorSettings,Errors>>
 |`errors.stack-traces` |`false` |Logs the stack trace of an unmapped exception. |<<errorSettings,Errors>>
 |`protection.document-cache-size` |`1000` |The size of the cache of parsed documents; `0` switches it off. |<<protection,Protection>>
+|`protection.document-cache-max-characters` |`0` |Also bounds that cache by the characters of query text; `0` is no bound. |<<protection,Protection>>
 |`protection.max-tokens` |`0` |A limit on the size of a document, in tokens; `0` is no limit. |<<protection,Protection>>
 |`protection.max-fragments` |`0` |A limit on the number of fragment definitions of a document; `0` is no limit. |<<protection,Protection>>
 |`protection.max-depth`, `protection.max-complexity` |`0` |Reject deep or expensive operations; `0` is no limit. `protection.max-depth-observe-only` and `protection.max-complexity-observe-only` (default `false`) log instead of reject. |<<protection,Protection>>
@@ -94,6 +100,23 @@ include::{includedir}/configurationProperties/io.micronaut.graphql.tools.config.
 == Protection
 
 `micronaut.graphql.tools.protection.document-cache-size` (default `1000`, `0` for none) bounds the cache of parsed documents; `micronaut.graphql.tools.protection.max-tokens` (default `0`, `0` for no limit) is a limit on the size of a document, in tokens; `micronaut.graphql.tools.protection.max-fragments` (default `0`, `0` for no limit) is a limit on the number of fragment definitions of a document; `micronaut.graphql.tools.protection.max-depth` and `micronaut.graphql.tools.protection.max-complexity` (default `0`, no limit) reject expensive operations, unless `micronaut.graphql.tools.protection.max-depth-observe-only` or `micronaut.graphql.tools.protection.max-complexity-observe-only` (default `false`) only logs them; `micronaut.graphql.tools.protection.count-fragments` (default `deduplicated`) says how they count a fragment that is spread more than once; `micronaut.graphql.tools.protection.introspection` (default `true`) switches `+__schema+` and `+__type+` off; `micronaut.graphql.tools.execution.timeout` (default none) cancels a slow operation; `micronaut.graphql.tools.execution.field-timeout` and `micronaut.graphql.tools.execution.field-timeouts` (default none) bound the wait for one field. See <<protection,Protection>>.
+
+[[servingOptions]]
+== Opt-ins for serving requests
+
+All are off by default.
+
+`micronaut.graphql.tools.http.csrf-protection`: the server refuses what a page of another site can send, with the cookies of the user, without asking first: a `POST` to the library's route whose content type is neither `application/json` nor `application/graphql`, which the client gets back as `415`, and a multipart upload whose `Origin` header names neither the server's own origin nor one that `micronaut.server.cors` lists by name, as `403`. Nothing of a refused request runs. WebSocket connections are not covered.
+
+The server's own origin is the one that Micronaut resolves for the request, as its CORS filter does: behind a proxy that rewrites `Host` or ends TLS, `micronaut.server.host-resolution` names the headers of the proxy that count. In `micronaut.server.cors`, `*` and patterns do not count. A request without `Origin` is served, as only browsers send it.
+
+`micronaut.graphql.tools.graphql-ws.subscriptions-only`: a query or a mutation over either WebSocket sub-protocol is refused before a resolver runs, with the error `Only subscriptions are served over WebSocket.`
+
+`micronaut.graphql.tools.http.check-idle-timeout`: the startup fails when `micronaut.server.idle-timeout` is not above `execution.timeout`, as the server would close the connection of an operation that still runs, without an answer.
+
+`+GET+` can be switched off with `micronaut.graphql.tools.http.get.enabled=false`.
+
+`micronaut.graphql.tools.protection.document-cache-max-characters` bounds the cache of parsed documents by the characters of query text too.
 
 [[renaming]]
 == Binding a field to a differently named member

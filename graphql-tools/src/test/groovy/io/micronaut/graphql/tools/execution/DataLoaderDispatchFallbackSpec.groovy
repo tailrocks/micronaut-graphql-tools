@@ -102,6 +102,7 @@ type Query {
   twice(key: String!): String
   thrice(key: String!): String
   blocked(key: String!): String
+  busy(key: String!): String
   gated: String
   held: String
 }
@@ -164,6 +165,8 @@ type Query {
         then:
         result.data == null
         result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        and: 'the cancellation after the answer lets graphql-java dispatch what is queued: wait for it, or it lands in the next test'
+        new PollingConditions(timeout: 10).eventually { assert BATCHES*.keys == [['a'], ['a/1']] }
     }
 
     void "with the option the load that a continuation queues is dispatched and the operation completes"() {
@@ -177,6 +180,22 @@ type Query {
         result.errors.isEmpty()
         result.data == [twice: 'a/1/2']
         BATCHES*.keys == [['a'], ['a/1']]
+    }
+
+    void "with after-resolvers = #after, #during batches run while a root resolver still works on the thread"() {
+        given:
+        startContext(SCHEMA, SPEC, [(KEY): '50ms', (KEY + '-after-resolvers'): after])
+
+        when: 'the resolver queues a load and goes on working, and answers with the batches it saw'
+        ExecutionResult result = invoke('{ busy(key: "a") }')
+
+        then:
+        result.data == [busy: during]
+
+        where:
+        after | during
+        true  | '0'
+        false | '1'
     }
 
     void "the period defaults to the delay: the timer dispatches again until the loads that the continuations queue are done"() {
@@ -675,6 +694,13 @@ type Query {
 
         CompletionStage<String> blocked(String key, DataFetchingEnvironment environment) {
             environment.getDataLoader('chainLoader').load(key)
+        }
+
+        CompletionStage<String> busy(String key, DataFetchingEnvironment environment) {
+            def loaded = environment.getDataLoader('chainLoader').load(key)
+            Thread.sleep(500)
+            int during = BATCHES.size()
+            loaded.thenApply { "$during".toString() }
         }
 
         CompletionStage<String> gated(DataFetchingEnvironment environment) {

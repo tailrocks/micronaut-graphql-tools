@@ -164,6 +164,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
     /** The delay of the DataLoader dispatch fallback in nanoseconds, or 0 when it is off. */
     private final long fallbackDelayNanos;
     private final long fallbackPeriodNanos;
+    private final boolean fallbackAfterResolvers;
     /** Null when there is no {@code RequestObserver} bean. */
     @Nullable
     private final ObserverInstrumentation observers;
@@ -206,6 +207,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         Duration fallbackPeriod = configuration.getExecution().getDataLoaderDispatchFallbackPeriod();
         this.fallbackDelayNanos = fallback == null ? 0 : fallback.toNanos();
         this.fallbackPeriodNanos = fallback == null ? 0 : (fallbackPeriod == null ? fallback : fallbackPeriod).toNanos();
+        this.fallbackAfterResolvers = configuration.getExecution().isDataLoaderDispatchFallbackAfterResolvers();
         this.responseTimeout = selected ? configuration.getExecution().getResponseTimeout() : null;
         this.scheduler = timeout == null && responseTimeout == null && fallback == null
                 ? null : beanContext.getBean(TimeoutScheduler.class);
@@ -946,7 +948,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     // read by the document guard, when a late answer has to know what runs
                     input.getGraphQLContext().put(TimeoutClaim.SELECTION, claim);
                 }
-                if (fallbackDelayNanos != 0 && hasLoaders(input)) {
+                if (fallbackDelayNanos != 0 && !fallbackAfterResolvers && hasLoaders(input)) {
                     scheduleDispatchFallback(input.getDataLoaderRegistry());
                 }
                 if (state.propagatedContext() == captured) {
@@ -962,6 +964,9 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             CompletableFuture<ExecutionResult> execution = graphQL.executeAsync(input);
             fetching();
             execution.whenComplete(this);
+            if (fallbackDelayNanos != 0 && fallbackAfterResolvers && !execution.isDone() && hasLoaders(input)) {
+                scheduleDispatchFallback(input.getDataLoaderRegistry());
+            }
             if (responseTimeout != null && !execution.isDone()) {
                 boolean file = holdsFile(input.getVariables());
                 // from here: the root resolvers have returned

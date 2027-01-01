@@ -50,13 +50,36 @@ public final class DocumentCache implements PreparsedDocumentProvider {
 
     private final ConcurrentMap<Localized, CompletableFuture<PreparsedDocumentEntry>> parsing = new ConcurrentHashMap<>();
 
+    // 0 for no bound
+    private final int maxCharacters;
+
     /**
      * @param size the most documents that are kept, at least 1
      */
     public DocumentCache(int size) {
-        this.documents = new ConcurrentLinkedHashMap.Builder<Object, PreparsedDocumentEntry>()
-                .maximumWeightedCapacity(size)
-                .build();
+        this(size, 0);
+    }
+
+    /**
+     * @param size          the most documents that are kept, at least 1
+     * @param maxCharacters the most characters of query text that are kept, 0 for no bound
+     */
+    public DocumentCache(int size, int maxCharacters) {
+        this.maxCharacters = maxCharacters;
+        ConcurrentLinkedHashMap.Builder<Object, PreparsedDocumentEntry> builder = new ConcurrentLinkedHashMap.Builder<>();
+        if (maxCharacters == 0) {
+            builder.maximumWeightedCapacity(size);
+        } else {
+            // one weight for both bounds: at least the share of one document, so that no more than size of them fit
+            int share = (maxCharacters - 1) / size + 1;
+            builder.maximumWeightedCapacity(maxCharacters)
+                    .weigher((Object key, PreparsedDocumentEntry entry) -> Math.max(share, textOf(key).length()));
+        }
+        this.documents = builder.build();
+    }
+
+    private static String textOf(Object key) {
+        return key instanceof Localized localized ? localized.query() : (String) key;
     }
 
     @Override
@@ -89,10 +112,13 @@ public final class DocumentCache implements PreparsedDocumentProvider {
             }
             if (entry == null) {
                 entry = parseAndValidate.apply(executionInput);
-                // a parse of the same valid text for another locale can end first: its entry is the one that all requests share
-                PreparsedDocumentEntry kept = documents.putIfAbsent(entry.hasErrors() ? key : key.query(), entry);
-                if (kept != null) {
-                    entry = kept;
+                // a text over the bound would push out every other document and then itself
+                if (maxCharacters == 0 || key.query().length() <= maxCharacters) {
+                    // a parse of the same valid text for another locale can end first: its entry is the one that all requests share
+                    PreparsedDocumentEntry kept = documents.putIfAbsent(entry.hasErrors() ? key : key.query(), entry);
+                    if (kept != null) {
+                        entry = kept;
+                    }
                 }
             }
             mine.complete(entry);

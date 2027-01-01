@@ -60,6 +60,17 @@ When <<execution,`execution.timeout`>> ends an operation, the observers end at t
 
 === DataLoader metrics
 
+`micronaut.metrics.binders.graphql.query-cost.enabled` (default `false`) records the depth and complexity of operations, with or without the limits `protection.max-depth` and `protection.max-complexity`. Measuring costs time and memory for each selection of an operation, which is why it is off by default:
+
+[cols="3,3,6",options="header"]
+|===
+| Meter | Tags | What it records
+| `graphql.query.depth`, `graphql.query.complexity` | `operation` | A distribution of the measured values of operations that run.
+| `graphql.query.rejected` | `operation`, `limit` | The operations that a limit refused.
+|===
+
+The `operation` tag has the same cap as on the other meters.
+
 `graphql.dataloader.batches` counts the batches that the `DataLoader` of a batch loader bean dispatched, and `graphql.dataloader.batch.keys` the keys those batches loaded. Each is tagged with `loader`, the name of the batch loader bean. They are recorded when the request ends, from the counts that the library keeps for the execution (api:io.micronaut.graphql.tools.execution.DataLoaderBatchStatistics[] in the GraphQL context, an experimental type; see <<experimentalTypes>>). Counting adds two atomic increments to each batch, so the library counts nothing by default: set `micronaut.graphql.tools.execution.data-loader-statistics` to `true` to get these meters. Without it these two meters do not exist.
 
 === DataLoader batch duration and span

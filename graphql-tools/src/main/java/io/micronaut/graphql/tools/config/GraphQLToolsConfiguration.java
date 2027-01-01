@@ -433,6 +433,24 @@ public class GraphQLToolsConfiguration {
         private int maxOperations = DEFAULT_MAX_OPERATIONS;
         private int maxUnsentCharacters = DEFAULT_MAX_UNSENT_CHARACTERS;
         private Duration unsentTimeout = DEFAULT_UNSENT_TIMEOUT;
+        private boolean subscriptionsOnly;
+
+        /**
+         * @return whether a WebSocket serves subscriptions only
+         */
+        public boolean isSubscriptionsOnly() {
+            return subscriptionsOnly;
+        }
+
+        /**
+         * Sets whether a query or a mutation over a WebSocket, of either sub-protocol, is refused before a resolver runs, so
+         * that they are served over HTTP only, where filters, limits and metrics of requests apply. Default: {@code false}.
+         *
+         * @param subscriptionsOnly whether to refuse them
+         */
+        public void setSubscriptionsOnly(boolean subscriptionsOnly) {
+            this.subscriptionsOnly = subscriptionsOnly;
+        }
 
         /**
          * @return the most operations that one connection runs at once, {@code 0} for no limit
@@ -513,6 +531,7 @@ public class GraphQLToolsConfiguration {
         public static final int DEFAULT_DOCUMENT_CACHE_SIZE = 1000;
 
         private int documentCacheSize = DEFAULT_DOCUMENT_CACHE_SIZE;
+        private int documentCacheMaxCharacters;
         private int maxFragments;
         private int maxTokens;
         private int maxDepth;
@@ -542,6 +561,28 @@ public class GraphQLToolsConfiguration {
                 throw new IllegalArgumentException(PREFIX + ".protection.document-cache-size must not be negative: " + documentCacheSize);
             }
             this.documentCacheSize = documentCacheSize;
+        }
+
+        /**
+         * @return the most characters of query text that the document cache keeps, {@code 0} for no limit
+         */
+        public int getDocumentCacheMaxCharacters() {
+            return documentCacheMaxCharacters;
+        }
+
+        /**
+         * Bounds the cache of {@link #getDocumentCacheSize() document-cache-size} by the characters of the query texts too,
+         * which follows the memory that it holds more closely than a number of documents does. A text that is longer than
+         * the bound is not kept. With a bound, each document counts for at least the bound divided by the size, rounded up.
+         * {@code 0} is no bound. Default: {@code 0}.
+         *
+         * @param documentCacheMaxCharacters the most characters
+         */
+        public void setDocumentCacheMaxCharacters(int documentCacheMaxCharacters) {
+            if (documentCacheMaxCharacters < 0) {
+                throw new IllegalArgumentException(PREFIX + ".protection.document-cache-max-characters must not be negative: " + documentCacheMaxCharacters);
+            }
+            this.documentCacheMaxCharacters = documentCacheMaxCharacters;
         }
 
         /**
@@ -847,6 +888,7 @@ public class GraphQLToolsConfiguration {
         private Duration fieldTimeout;
         private Map<String, Duration> fieldTimeouts = Map.of();
         private boolean lenientVariables;
+        private boolean dataLoaderDispatchFallbackAfterResolvers;
         @Nullable
         private Duration responseTimeout;
 
@@ -1062,6 +1104,31 @@ public class GraphQLToolsConfiguration {
         /**
          * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
          *
+         * @return whether the fallback starts when the root resolvers have returned
+         */
+        @Experimental
+        public boolean isDataLoaderDispatchFallbackAfterResolvers() {
+            return dataLoaderDispatchFallbackAfterResolvers;
+        }
+
+        /**
+         * Starts the delay of {@link #getDataLoaderDispatchFallback() data-loader-dispatch-fallback} when the root resolvers
+         * have returned, and not at all for an operation that is complete by then, so that no dispatch runs beside a root
+         * resolver that works on the thread of the operation. A root resolver that blocks on a load is then not helped.
+         * Default: {@code false}.
+         *
+         * <p>Experimental: the setting may go when the oldest graphql-java that the line supports is 25.</p>
+         *
+         * @param dataLoaderDispatchFallbackAfterResolvers whether to start then
+         */
+        @Experimental
+        public void setDataLoaderDispatchFallbackAfterResolvers(boolean dataLoaderDispatchFallbackAfterResolvers) {
+            this.dataLoaderDispatchFallbackAfterResolvers = dataLoaderDispatchFallbackAfterResolvers;
+        }
+
+        /**
+         * Experimental: the setting may go when the oldest graphql-java that the line supports is 25.
+         *
          * @return the interval between two fallback dispatches, or {@code null} for the delay of the first one
          */
         @Experimental
@@ -1126,6 +1193,9 @@ public class GraphQLToolsConfiguration {
 
         private boolean enabled = true;
         private boolean cancelOnDisconnect = true;
+        private boolean csrfProtection;
+        private GetConfiguration get = new GetConfiguration();
+        private boolean checkIdleTimeout;
         @Nullable
         private Integer executionTimeoutStatus;
         @Nullable
@@ -1168,6 +1238,60 @@ public class GraphQLToolsConfiguration {
          */
         public void setCancelOnDisconnect(boolean cancelOnDisconnect) {
             this.cancelOnDisconnect = cancelOnDisconnect;
+        }
+
+        /**
+         * @return the options of {@code GET} at the route
+         */
+        public GetConfiguration getGet() {
+            return get;
+        }
+
+        /**
+         * @param get the options of {@code GET} at the route
+         */
+        public void setGet(GetConfiguration get) {
+            ArgumentUtils.requireNonNull("get", get);
+            this.get = get;
+        }
+
+        /**
+         * @return whether requests that a page of another site can send without a preflight are refused
+         */
+        public boolean isCsrfProtection() {
+            return csrfProtection;
+        }
+
+        /**
+         * Sets whether the HTTP routes refuse what a page of another site can send, with the cookies of the user, without a
+         * preflight. The library's route answers a {@code POST} whose content type is neither {@code application/json} nor
+         * {@code application/graphql} with {@code 415}; the multipart route of the upload module answers an upload from an
+         * origin that is neither the server's own nor listed by name in {@code micronaut.server.cors} with {@code 403}.
+         * WebSocket connections are not covered. Default: {@code false}.
+         *
+         * @param csrfProtection whether to refuse them
+         */
+        public void setCsrfProtection(boolean csrfProtection) {
+            this.csrfProtection = csrfProtection;
+        }
+
+        /**
+         * @return whether the start checks the idle timeout of the server
+         */
+        public boolean isCheckIdleTimeout() {
+            return checkIdleTimeout;
+        }
+
+        /**
+         * Sets whether the startup fails when {@code micronaut.server.idle-timeout} is not above
+         * {@link ExecutionConfiguration#getTimeout() execution.timeout}: the server would close the connection of an
+         * operation that still runs, without an answer. Nothing is checked without {@code execution.timeout}.
+         * Default: {@code false}.
+         *
+         * @param checkIdleTimeout whether to check
+         */
+        public void setCheckIdleTimeout(boolean checkIdleTimeout) {
+            this.checkIdleTimeout = checkIdleTimeout;
         }
 
         /**
@@ -1230,6 +1354,32 @@ public class GraphQLToolsConfiguration {
             return code;
         }
 
+        /**
+         * Options of {@code GET} at the library's HTTP route.
+         */
+        @ConfigurationProperties("get")
+        public static class GetConfiguration {
+
+            private boolean enabled = true;
+
+            /**
+             * @return whether the route at {@code graphql.path} answers {@code GET}
+             */
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            /**
+             * Sets whether the library's route at {@code graphql.path} serves {@code GET}. {@code false} answers every
+             * {@code GET} that reaches the route with {@code 405}, {@code Allow: POST} and the code {@code METHOD_NOT_ALLOWED}
+             * before anything of it runs. Default: {@code true}.
+             *
+             * @param enabled whether the route answers {@code GET}
+             */
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+        }
     }
 
     /**
