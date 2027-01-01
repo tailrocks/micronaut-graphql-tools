@@ -154,6 +154,8 @@ type Query {
         then:
         result.data == null
         result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        and: 'the cancellation after the answer lets graphql-java dispatch what is queued: wait for it, or it lands in the next test'
+        new PollingConditions(timeout: 10).eventually { assert BATCHES*.keys == [['a'], ['a/1']] }
     }
 
     void "with the option the load that a continuation queues is dispatched and the operation completes"() {
