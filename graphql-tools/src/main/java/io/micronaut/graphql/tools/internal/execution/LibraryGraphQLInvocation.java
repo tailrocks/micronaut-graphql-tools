@@ -788,44 +788,6 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
         }
 
         /**
-         * The timer of {@code execution.response-timeout}, one object with one callback on the execution however often it
-         * looks again.
-         */
-        private final class LateAnswer implements Runnable, BiConsumer<ExecutionResult, Throwable> {
-
-            private final CompletableFuture<ExecutionResult> execution;
-            private final boolean file;
-            private volatile ScheduledFuture<?> timer;
-
-            private LateAnswer(CompletableFuture<ExecutionResult> execution, boolean file) {
-                this.execution = execution;
-                this.file = file;
-            }
-
-            private void schedule() {
-                arm();
-                execution.whenComplete(this);
-            }
-
-            private void arm() {
-                timer = scheduler.scheduleTimeout(this, responseTimeout.toNanos());
-            }
-
-            @Override
-            public void run() {
-                if (answerTooLate(execution, file)) {
-                    arm();
-                }
-            }
-
-            @Override
-            public void accept(ExecutionResult result, Throwable failure) {
-                // a timer armed at the same moment finds the execution done and does not arm another one
-                timer.cancel(false);
-            }
-        }
-
-        /**
          * Cancels on the pool of the scheduler and not on the executor of the operations, which the answer needs: a callback
          * of the application that blocks while it is cancelled must not hold the answer back.
          */
@@ -1312,6 +1274,44 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 } finally {
                     submitted.set(false);
                 }
+            }
+        }
+
+        /**
+         * The timer of {@code execution.response-timeout}, one object with one callback on the execution however often it
+         * looks again.
+         */
+        private final class LateAnswer implements Runnable, BiConsumer<ExecutionResult, Throwable> {
+
+            private final CompletableFuture<ExecutionResult> execution;
+            private final boolean file;
+            private volatile ScheduledFuture<?> timer;
+
+            private LateAnswer(CompletableFuture<ExecutionResult> execution, boolean file) {
+                this.execution = execution;
+                this.file = file;
+            }
+
+            private void schedule() {
+                arm();
+                execution.whenComplete(this);
+            }
+
+            private void arm() {
+                timer = scheduler.scheduleTimeout(this, responseTimeout.toNanos());
+            }
+
+            @Override
+            public void run() {
+                if (answerTooLate(execution, file)) {
+                    arm();
+                }
+            }
+
+            @Override
+            public void accept(ExecutionResult result, Throwable failure) {
+                // a timer armed at the same moment finds the execution done and does not arm another one
+                timer.cancel(false);
             }
         }
     }
