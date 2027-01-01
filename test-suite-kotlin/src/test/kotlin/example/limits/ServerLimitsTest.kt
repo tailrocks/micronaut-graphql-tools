@@ -69,7 +69,7 @@ class ServerLimitsTest {
     fun aLateAnswerIsATimeout() {
         val result = execute("{ looseSlow }", emptyMap())
 
-        assertEquals("EXECUTION_TIMEOUT", result.errors[0].extensions["code"])
+        assertEquals("EXECUTION_TIMEOUT", result.errors[0].extensions!!["code"])
     }
 
     @Test

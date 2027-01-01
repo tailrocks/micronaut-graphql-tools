@@ -61,6 +61,8 @@ input Nested {
         startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.lenient-variables': lenient])
     }
 
+    // the floor line of graphql-java reads a text as a number itself
+    @spock.lang.Requires({ System.getProperty('graphql.java.leg', 'default') != 'floor' })
     void "by default a text is no number"() {
         given:
         start(false)
@@ -107,6 +109,8 @@ input Nested {
         }
     }
 
+    // the floor line of graphql-java reads a text as a number itself
+    @spock.lang.Requires({ System.getProperty('graphql.java.leg', 'default') != 'floor' })
     void "a number written as a very long text is not parsed"() {
         given:
         start(true)
