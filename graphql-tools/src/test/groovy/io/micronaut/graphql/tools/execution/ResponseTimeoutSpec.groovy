@@ -21,6 +21,10 @@ import graphql.GraphQL
 import graphql.GraphQLContext
 import graphql.GraphQLError
 import graphql.GraphqlErrorBuilder
+import graphql.execution.instrumentation.InstrumentationContext
+import graphql.execution.instrumentation.InstrumentationState
+import graphql.execution.instrumentation.SimplePerformantInstrumentation
+import graphql.execution.instrumentation.parameters.InstrumentationExecuteOperationParameters
 import graphql.execution.preparsed.PreparsedDocumentEntry
 import graphql.schema.DataFetchingEnvironment
 import io.micronaut.context.BeanProvider
@@ -72,6 +76,7 @@ type Query {
   late: Node
   slowRoot: String
   forever: String
+  stubborn: String
 }
 
 type Mutation {
@@ -315,7 +320,8 @@ type Node {
     void "a query that is resolved after its early answer is cancelled then"() {
         given:
         applicationContext.close()
-        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.slow.lookup': true])
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.slow.lookup': true,
+                                    'spec.counted': true])
 
         when:
         def result = invoke('{ late { child } }')
@@ -326,8 +332,8 @@ type Node {
         when: 'the document comes after the answer'
         sleep(1500)
 
-        then:
-        !CALLS.contains('child')
+        then: 'graphql-java never starts the operation, so no fetcher of the application runs either'
+        CALLS.isEmpty()
     }
 
     @Requires(property = 'spec.slow.lookup', value = 'true')
@@ -396,6 +402,28 @@ type Node {
         !CALLS.contains('child')
     }
 
+    @Requires(property = 'spec.counted', value = 'true')
+    @Singleton
+    static class CountedOperations extends SimplePerformantInstrumentation {
+        @Override
+        InstrumentationContext<ExecutionResult> beginExecuteOperation(InstrumentationExecuteOperationParameters parameters,
+                                                                      InstrumentationState state) {
+            CALLS << 'operation'
+            super.beginExecuteOperation(parameters, state)
+        }
+    }
+
+    void "a blocking cancellation does not hold back the answer on a single thread"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms',
+                                    'micronaut.graphql.tools.execution.executor'        : 'one-thread',
+                                    'spec.one.thread'                                   : true])
+
+        expect:
+        invokeAsync('{ stubborn }').toFuture().get(2, TimeUnit.SECONDS).errors*.extensions.code == ['EXECUTION_TIMEOUT']
+    }
+
     void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
         when:
         def result = invoke('mutation { later write }', [file: CompletedAttribute.create(FormFieldMetadata.EMPTY, ReadBufferFactory.jdkFactory.copyOf('a', StandardCharsets.UTF_8))])
@@ -422,6 +450,10 @@ type Node {
     @Singleton
     @GraphQLRootResolver
     static class Query {
+        Mono<String> stubborn() {
+            Mono.<String> never().doOnCancel { sleep(5000) }
+        }
+
         Mono<String> forever() {
             Mono.<String> never().doOnCancel { CALLS << 'cancelled' }
         }
