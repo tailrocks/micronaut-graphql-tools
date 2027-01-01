@@ -16,6 +16,7 @@
 package io.micronaut.graphql.tools.internal.protection;
 
 import graphql.ExecutionInput;
+import graphql.GraphqlErrorBuilder;
 import graphql.execution.preparsed.PreparsedDocumentEntry;
 import graphql.execution.preparsed.PreparsedDocumentProvider;
 import graphql.language.Definition;
@@ -71,9 +72,14 @@ public final class GetMutationGuard implements PreparsedDocumentProvider {
             Document document = entry.getDocument();
             if (document != null) {
                 claim.selected(selectedMutation(document, executionInput.getOperationName()) != null);
-                ExecutionState late = claim.lateQuery() ? ExecutionState.of(executionInput.getGraphQLContext()) : null;
-                if (late != null) {
-                    late.markTimedOut();
+                if (claim.lateQuery()) {
+                    // the client has its answer: nothing of the query may run, the fetchers of the application included
+                    ExecutionState late = ExecutionState.of(executionInput.getGraphQLContext());
+                    if (late != null) {
+                        late.markTimedOut();
+                    }
+                    return new PreparsedDocumentEntry(GraphqlErrorBuilder.newError()
+                            .message("The operation did not answer within the response timeout.").build());
                 }
             }
             return entry;

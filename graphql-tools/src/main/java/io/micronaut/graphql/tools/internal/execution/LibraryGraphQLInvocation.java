@@ -749,11 +749,26 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                 }
             });
             // on its own and first, as for execution.timeout: the answer runs callbacks of the application, which may block
-            if (!mutation && !dispatch(() -> inContext(this::cancelAfterTimeOut))) {
-                LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+            if (!mutation) {
+                cancelApart();
             }
             if (!dispatch(answer)) {
                 answer.run();
+            }
+        }
+
+        /**
+         * Cancels on the pool of the scheduler and not on the executor of the operations, which the answer needs: a callback
+         * of the application that blocks while it is cancelled must not hold the answer back.
+         */
+        private void cancelApart() {
+            Runnable cancel = () -> inContext(this::cancelAfterTimeOut);
+            try {
+                scheduler.blocking().execute(cancel);
+            } catch (RuntimeException e) {
+                if (!dispatch(cancel)) {
+                    LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
+                }
             }
         }
 
