@@ -15,10 +15,15 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import graphql.ExecutionInput
+import graphql.execution.preparsed.PreparsedDocumentEntry
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
 import io.micronaut.http.multipart.CompletedPart
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
@@ -27,6 +32,7 @@ import spock.util.concurrent.PollingConditions
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
+import java.util.function.Function
 
 /** {@code execution.response-timeout}: the wait after the root resolvers returned. */
 class ResponseTimeoutSpec extends AbstractSpec {
@@ -79,6 +85,33 @@ type Node {
 
         then:
         CALLS == ['late done']
+    }
+
+    void "a query that a provider resolved from another text is cancelled as a query"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.stored.late': true])
+
+        when:
+        def result = invoke('stored:late')
+
+        then:
+        result.errors*.message == ['The operation did not answer within PT0.2S and was cancelled.']
+
+        and: 'its slow field is done before the next test, and no field below it was fetched'
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+    }
+
+    @Requires(property = 'spec.stored.late', value = 'true')
+    @Factory
+    static class StoredQueries {
+        @Bean
+        @Singleton
+        GraphQLDocumentProviderDecorator stored() {
+            return { ExecutionInput input, Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next ->
+                next.apply(input.query == 'stored:late' ? input.transform { it.query('{ late { child } }') } : input)
+            } as GraphQLDocumentProviderDecorator
+        }
     }
 
     void "a mutation that is too late is answered with a timeout and goes on"() {

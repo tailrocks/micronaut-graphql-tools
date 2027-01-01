@@ -15,7 +15,6 @@
  */
 package io.micronaut.graphql.tools.internal.execution;
 
-import graphql.parser.Parser;
 import io.micronaut.graphql.tools.internal.RequiresLibraryGraphQL;
 import io.micronaut.graphql.tools.internal.input.LenientVariables;
 import graphql.ExecutionInput;
@@ -707,7 +706,7 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             }
             Runnable answer = () -> inContext(() -> {
                 String message = "The operation did not answer within " + responseTimeout;
-                if (mayBeMutation()) {
+                if (claim.mayBeMutation()) {
                     // before the answer completes this future: the loaders of the mutation are dispatched as before
                     claim.goesOn(execution);
                     state.finished();
@@ -723,16 +722,6 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             });
             if (!dispatch(answer)) {
                 answer.run();
-            }
-        }
-
-        /** Parses the query again, which only an operation that was too late pays. Unknown counts as a mutation. */
-        private boolean mayBeMutation() {
-            try {
-                ExecutionInput input = state.getExecutionInput();
-                return GetMutationGuard.selectedMutation(new Parser().parseDocument(input.getQuery()), input.getOperationName()) != null;
-            } catch (RuntimeException e) {
-                return true;
             }
         }
 
@@ -905,7 +894,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
                     complete(cancelled());
                     return;
                 }
-                if (claim != null && observers != null) {
+                // read by the observers, and by the document guard when a late answer has to know what runs
+                if (claim != null && (observers != null || responseTimeout != null)) {
                     input.getGraphQLContext().put(TimeoutClaim.class, claim);
                 }
                 if (fallbackDelayNanos != 0 && hasLoaders(input)) {

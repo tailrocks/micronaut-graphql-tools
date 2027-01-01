@@ -42,6 +42,23 @@ public final class TimeoutClaim {
     private boolean started;
     private boolean reported;
     private volatile CompletableFuture<?> goingOn;
+    private volatile boolean query;
+
+    /**
+     * Records what the selected operation of the resolved document is.
+     *
+     * @param mutation whether it is a mutation
+     */
+    public void selected(boolean mutation) {
+        this.query = !mutation;
+    }
+
+    /**
+     * @return whether the operation may be a mutation: it is one, or no document was resolved yet
+     */
+    public boolean mayBeMutation() {
+        return !query;
+    }
 
     /**
      * Records an execution that goes on after its client got the timeout answer.
