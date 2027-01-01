@@ -15,6 +15,8 @@
  */
 package io.micronaut.graphql.tools.micrometer
 
+import io.micronaut.graphql.tools.execution.GraphQLProtectionListener
+
 /** {@code metrics.binders.graphql.query-cost.enabled}: depth and complexity of operations, and the refusals of the limits. */
 class QueryCostMetricsSpec extends AbstractMicrometerSpec {
 
@@ -37,7 +39,7 @@ class QueryCostMetricsSpec extends AbstractMicrometerSpec {
         meters.find('graphql.query.depth').tag('operation', 'Wide').summary() == null
     }
 
-    void "without the setting no meter of the query cost is registered"() {
+    void "without the setting there is no listener of the measurement, so the engine measures nothing for it"() {
         given:
         start(SPEC_NAME, ['micronaut.graphql.tools.protection.max-depth': 10])
 
@@ -45,6 +47,7 @@ class QueryCostMetricsSpec extends AbstractMicrometerSpec {
         run('query Fine { hello }')
 
         then:
+        context.getBeansOfType(GraphQLProtectionListener).isEmpty()
         meters.find('graphql.query.depth').meters().isEmpty()
     }
 }

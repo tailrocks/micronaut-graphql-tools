@@ -37,18 +37,18 @@ import org.slf4j.LoggerFactory;
 @RequiresMetrics
 @Requires(classes = {MeterRegistry.class, GraphQLProtectionListener.class})
 @Requires(property = GraphQLMetricsConfiguration.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
+// no bean unless asked for: any listener bean makes the engine measure every operation. The bound boolean is read, so that
+// every word that the configuration reads as true switches the meters on
+@Requires(bean = GraphQLMetricsConfiguration.QueryCostConfiguration.class, beanProperty = "enabled", value = StringUtils.TRUE)
 final class MicrometerQueryCost implements GraphQLProtectionListener {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicrometerQueryCost.class);
 
     private final MeterRegistry registry;
     private final OperationNames operations;
-    // read as the bound boolean, so that every word that the configuration reads as true switches the meters on
-    private final boolean enabled;
 
     MicrometerQueryCost(MeterRegistry registry, GraphQLMetricsConfiguration configuration, GraphQLToolsConfiguration tools) {
-        this.enabled = configuration.getQueryCost().isEnabled();
-        if (enabled && tools.getProtection().getMaxDepth() <= 0 && tools.getProtection().getMaxComplexity() <= 0) {
+        if (tools.getProtection().getMaxDepth() <= 0 && tools.getProtection().getMaxComplexity() <= 0) {
             LOG.warn("{}.query-cost.enabled is set, but neither {}.protection.max-depth nor max-complexity: nothing is measured and no meter of the query cost is recorded.",
                     GraphQLMetricsConfiguration.PREFIX, GraphQLToolsConfiguration.PREFIX);
         }
@@ -58,9 +58,6 @@ final class MicrometerQueryCost implements GraphQLProtectionListener {
 
     @Override
     public void onMeasured(GraphQLProtectionMeasurement measurement) {
-        if (!enabled) {
-            return;
-        }
         String operation = operations.tag(measurement.operationName());
         if (measurement.depthExceeded() && !measurement.depthObserveOnly()) {
             rejected(operation, "depth");
