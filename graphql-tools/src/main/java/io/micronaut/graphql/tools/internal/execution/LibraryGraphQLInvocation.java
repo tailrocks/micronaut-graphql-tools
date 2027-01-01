@@ -704,11 +704,14 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             if (claim == null || !claim.timesOut()) {
                 return;
             }
+            boolean mutation = claim.mayBeMutation();
+            if (mutation) {
+                // on the timer thread, before the handoff: execution.timeout may fire while the answer waits for a thread
+                claim.goesOn(execution);
+            }
             Runnable answer = () -> inContext(() -> {
                 String message = "The operation did not answer within " + responseTimeout;
-                if (claim.mayBeMutation()) {
-                    // before the answer completes this future: the loaders of the mutation are dispatched as before
-                    claim.goesOn(execution);
+                if (mutation) {
                     state.finished();
                     answerTimeout(message + " and goes on.");
                 } else {
