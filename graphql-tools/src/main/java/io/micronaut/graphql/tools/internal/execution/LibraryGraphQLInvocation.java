@@ -766,9 +766,8 @@ public final class LibraryGraphQLInvocation implements GraphQLInvocation {
             try {
                 scheduler.blocking().execute(cancel);
             } catch (RuntimeException e) {
-                if (!dispatch(cancel)) {
-                    LOG.warn("The cancellation of a timed-out operation was dropped, because no executor took it. Callbacks of the application that cancel the operation did not run.");
-                }
+                // not the executor of the operations instead: a callback that blocks would hold the answers back
+                LOG.warn("The cancellation of a timed-out operation was dropped, because the timeout pool did not take it. Callbacks of the application that cancel the operation did not run.");
             }
         }
 
