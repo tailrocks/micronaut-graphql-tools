@@ -85,7 +85,7 @@ public final class GraphQLMetricsConfiguration implements Toggleable {
 
         /**
          * Sets whether {@code graphql.query.depth}, {@code graphql.query.complexity} and {@code graphql.query.rejected} are
-         * recorded. A value is measured only with {@code protection.max-depth} or {@code max-complexity}. Default:
+         * recorded, with or without the limits of {@code protection}. Measuring has a cost for each selection. Default:
          * {@code false}.
          *
          * @param enabled whether to record them
