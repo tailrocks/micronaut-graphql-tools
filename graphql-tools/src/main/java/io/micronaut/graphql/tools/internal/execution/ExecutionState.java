@@ -242,7 +242,7 @@ public final class ExecutionState implements GraphQLExecutionRequest {
      * {@link #markCancelled()} for the timeout of the operation. The cause is recorded unless the execution was already
      * cancelled, so that the first cause stays.
      */
-    void markTimedOut() {
+    public void markTimedOut() {
         if (ended == RUNNING) {
             ended = TIMED_OUT;
         }

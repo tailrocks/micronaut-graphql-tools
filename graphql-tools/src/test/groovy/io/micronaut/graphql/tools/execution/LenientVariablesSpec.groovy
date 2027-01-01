@@ -105,6 +105,17 @@ input Nested {
         }
     }
 
+    void "a number written as a very long text is not parsed"() {
+        given:
+        start(true)
+
+        when:
+        def result = invoke(QUERY, [n: '0' * 200 + '5'])
+
+        then:
+        !result.errors.isEmpty()
+    }
+
     void "a single value for a list is read as its element"() {
         given:
         start(true)
