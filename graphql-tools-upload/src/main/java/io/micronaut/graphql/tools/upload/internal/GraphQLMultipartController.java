@@ -23,7 +23,9 @@ import io.micronaut.configuration.graphql.GraphQLJsonSerializer;
 import io.micronaut.configuration.graphql.GraphQLResponseBody;
 import io.micronaut.configuration.graphql.RequiresGraphQL;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.async.propagation.ReactivePropagation;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.graphql.tools.internal.RequiresLibraryHttp;
@@ -40,6 +42,7 @@ import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.multipart.CompletedFileUpload;
 import io.micronaut.http.multipart.CompletedPart;
+import io.micronaut.http.server.HttpServerConfiguration;
 import io.micronaut.http.server.multipart.MultipartBody;
 import io.micronaut.json.JsonMapper;
 import org.reactivestreams.Publisher;
@@ -78,13 +81,17 @@ public final class GraphQLMultipartController {
     private final GraphQLExecutionResultHandler resultHandler;
     private final GraphQLJsonSerializer serializer;
     private final MultipartRequestReader reader;
+    @Nullable
+    private final OriginCheck originCheck;
 
     GraphQLMultipartController(GraphQLInvocation invocation, GraphQLExecutionResultHandler resultHandler,
-                               GraphQLJsonSerializer serializer, JsonMapper jsonMapper) {
+                               GraphQLJsonSerializer serializer, JsonMapper jsonMapper, HttpServerConfiguration server,
+                               @Value("${" + GraphQLUpload.PREFIX + ".check-origin:false}") boolean checkOrigin) {
         this.invocation = invocation;
         this.resultHandler = resultHandler;
         this.serializer = serializer;
         this.reader = new MultipartRequestReader(jsonMapper);
+        this.originCheck = checkOrigin ? new OriginCheck(server) : null;
     }
 
     /**
@@ -98,11 +105,12 @@ public final class GraphQLMultipartController {
         // A part that arrives after this method has returned is signalled on a network thread, which does not hold the
         // context of the request: the signals of the body, and with them the start of the operation, run in the one held now.
         Publisher<CompletedPart> parts = ReactivePropagation.propagate(PropagatedContext.getOrEmpty(), body);
+        boolean foreign = originCheck != null && !originCheck.allows(request);
         return Mono.defer(() -> {
             List<CompletedPart> received = new ArrayList<>();
             // A refused Accept still reads and discards every part: an upload that nobody reads leaks its buffers.
             return Flux.from(parts).doOnNext(received::add)
-                    .then(Mono.defer(() -> type == null ? Mono.just(GraphQLHttpResponses.notAcceptable()) : execute(received, request, type)))
+                    .then(Mono.defer(() -> foreign ? Mono.just(forbidden()) : type == null ? Mono.just(GraphQLHttpResponses.notAcceptable()) : execute(received, request, type)))
                     .onErrorResume(InvalidMultipartRequestException.class, e -> Mono.just(type == null ? GraphQLHttpResponses.notAcceptable() : invalid(e, type)))
                     .doFinally(signal -> discard(received));
         });
@@ -124,6 +132,12 @@ public final class GraphQLMultipartController {
                     GraphQLResponseBody result = GraphQLHttpResponses.overHttp(executed);
                     return GraphQLHttpResponses.prepare(response, type, result).body(serializer.serialize(result.getSpecification()));
                 });
+    }
+
+    private MutableHttpResponse<String> forbidden() {
+        Map<String, Object> error = Map.of("message", "The origin of this upload is not allowed.");
+        return HttpResponse.<String>status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON_TYPE)
+                .body(serializer.serialize(Map.of("errors", List.of(error))));
     }
 
     private MutableHttpResponse<String> invalid(InvalidMultipartRequestException e, MediaType type) {

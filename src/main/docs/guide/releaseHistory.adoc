@@ -2,6 +2,7 @@ This page records what each tagged milestone changed. The breaking changes of ea
 
 == Unreleased
 
+* New opt-ins for serving requests: `http.get.enabled=false`, `http.require-json-content-type`, `upload.check-origin`, `graphql-ws.subscriptions-only`, `http.check-idle-timeout`, `protection.document-cache-max-characters`, `execution.data-loader-dispatch-fallback-after-resolvers` and the `query-cost` meters.
 === Breaking changes
 
 * None.
