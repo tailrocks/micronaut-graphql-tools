@@ -110,7 +110,7 @@ All are off by default.
 
 The server's own origin is the one that Micronaut resolves for the request, as its CORS filter does: behind a proxy that rewrites `Host` or ends TLS, `micronaut.server.host-resolution` names the headers of the proxy that count. In `micronaut.server.cors`, `*` and patterns do not count. A request without `Origin` is served, as only browsers send it.
 
-`micronaut.graphql.tools.graphql-ws.subscriptions-only`: a query or a mutation over either WebSocket sub-protocol is refused before a resolver runs, with the error `Only subscriptions are served over WebSocket.`
+`micronaut.graphql.tools.graphql-ws.subscriptions-only`: a query or a mutation over either WebSocket sub-protocol is refused before a resolver runs, with the error `Only subscriptions are served over WebSocket.` This acts in the engine that the library builds: an application with its own `GraphQL` bean, or with a customizer that replaces the instrumentation, adds such a check itself.
 
 `micronaut.graphql.tools.http.check-idle-timeout`: the startup fails when `micronaut.server.idle-timeout` is not above `execution.timeout`, as the server would close the connection of an operation that still runs, without an answer.
 
