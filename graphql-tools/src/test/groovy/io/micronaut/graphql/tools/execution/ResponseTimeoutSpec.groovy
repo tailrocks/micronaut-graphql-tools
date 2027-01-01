@@ -19,6 +19,7 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.http.multipart.CompletedPart
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import spock.util.concurrent.PollingConditions
@@ -87,6 +88,15 @@ type Node {
         then:
         result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
         new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
+    }
+
+    void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
+        when:
+        def result = invoke('mutation { later write }', [file: [:] as CompletedPart])
+
+        then:
+        result.errors.isEmpty()
+        result.data == [later: 'late', write: 'written']
     }
 
     void "the time of a root resolver on the thread of the operation is not counted"() {

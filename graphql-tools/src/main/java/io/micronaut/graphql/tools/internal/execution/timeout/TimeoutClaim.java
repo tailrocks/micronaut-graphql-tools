@@ -17,7 +17,9 @@ package io.micronaut.graphql.tools.internal.execution.timeout;
 
 import graphql.ExecutionResult;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Nullable;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -39,6 +41,23 @@ public final class TimeoutClaim {
     private ExecutionResult answer;
     private boolean started;
     private boolean reported;
+    private volatile CompletableFuture<?> goingOn;
+
+    /**
+     * Records an execution that goes on after its client got the timeout answer.
+     *
+     * @param execution the execution of graphql-java
+     */
+    public void goesOn(CompletableFuture<?> execution) {
+        this.goingOn = execution;
+    }
+
+    /**
+     * @return the execution that goes on after its client was answered, or null when none does
+     */
+    public @Nullable CompletableFuture<?> goingOn() {
+        return goingOn;
+    }
 
     /**
      * @return true when the normal completion owns the outcome, which stays true for later calls of the same owner
