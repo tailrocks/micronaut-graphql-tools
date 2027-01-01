@@ -28,6 +28,7 @@ import jakarta.inject.Singleton;
 
 /** Registers the mapping of the {@code Upload} scalar: an input only scalar that is bound to {@code CompletedFileUpload} or {@code CompletedPart}. */
 @Internal
+@Requires(property = GraphQLUpload.PREFIX + ".scalar.enabled", notEquals = "false")
 @Factory
 @Requires(property = GraphQLUpload.PREFIX + ".enabled", notEquals = "false")
 public final class UploadScalarFactory {

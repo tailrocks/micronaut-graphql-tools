@@ -1,0 +1,1 @@
+* New opt-ins: `execution.lenient-variables` reads a variable of another JSON type, `execution.response-timeout` limits the wait after the root resolvers returned while mutations go on, and `upload.scalar.enabled=false` leaves the `Upload` scalar to the application.

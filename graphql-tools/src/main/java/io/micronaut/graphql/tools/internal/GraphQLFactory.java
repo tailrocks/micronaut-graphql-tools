@@ -38,6 +38,7 @@ import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator;
 import io.micronaut.graphql.tools.config.GraphQLToolsConfiguration;
 import io.micronaut.graphql.tools.execution.GraphQLProtectionListener;
 import io.micronaut.graphql.tools.internal.execution.timeout.FieldTimeoutInstrumentation;
+import io.micronaut.graphql.tools.internal.execution.timeout.StopFetchingAfterTimeout;
 import io.micronaut.graphql.tools.internal.execution.timeout.TimeoutScheduler;
 import io.micronaut.graphql.tools.internal.protection.DocumentTokenLimit;
 import io.micronaut.graphql.tools.internal.protection.DecoratedDocumentProvider;
@@ -156,6 +157,9 @@ public final class GraphQLFactory {
         FieldTimeoutInstrumentation fieldTimeouts = FieldTimeoutInstrumentation.create(graphQLSchema, configuration.getExecution(), timeoutScheduler);
         if (fieldTimeouts != null) {
             chain.add(fieldTimeouts);
+        }
+        if (configuration.getExecution().getTimeout() != null || configuration.getExecution().getResponseTimeout() != null) {
+            chain.add(new StopFetchingAfterTimeout());
         }
         if (chain.size() == 1) {
             builder.instrumentation(chain.get(0));
