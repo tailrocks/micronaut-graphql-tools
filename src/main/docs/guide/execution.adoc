@@ -158,7 +158,7 @@ An application that must finish what it has started, such as a payment that a mu
 
 `micronaut.graphql.tools.execution.lenient-variables`, set to `true`, reads a variable of another JSON type as older servers did: a text as an `Int`, a `Float` or a `Boolean`, a number as a `Boolean` or a `String`. A value that cannot be read stays an error, and literals in a query are not affected.
 
-`micronaut.graphql.tools.execution.response-timeout` limits only the wait for the asynchronous part: it starts when the root resolvers have returned, so a root resolver that works on the thread of the operation is never cut. When it passes, the client gets the `EXECUTION_TIMEOUT` answer. A query is then cancelled as by `execution.timeout`; a mutation goes on, so that its later fields still write.
+`micronaut.graphql.tools.execution.response-timeout` limits only the wait for the asynchronous part: it starts when the root resolvers have returned, so a root resolver that works on the thread of the operation is never cut. When it passes, the client gets the `EXECUTION_TIMEOUT` answer. A query is then cancelled as by `execution.timeout`; a mutation goes on, so that its later fields still write, and its loaders are still dispatched. An operation that carries an uploaded file is not limited by this key, as the answer would release the file.
 
 The `micronaut.graphql.tools.execution.timeout` key cancels an execution the same way when it runs too long (see <<protection,Protection>>).
 

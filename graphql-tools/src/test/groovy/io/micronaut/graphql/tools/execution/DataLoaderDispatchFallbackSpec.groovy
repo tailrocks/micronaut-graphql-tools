@@ -283,6 +283,34 @@ type Query {
         new PollingConditions(timeout: 10).eventually { assert queued() == 0 }
     }
 
+    void "the timer stays for a mutation that goes on after its client was answered, and is gone when it ends"() {
+        given:
+        def writing = SCHEMA.replace('  query: Query\n', '  query: Query\n  mutation: Mutation\n') + 'type Mutation { gatedWrite: String }'
+        startContext(writing, SPEC, [(KEY): '1h', 'micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.writes': true])
+
+        when:
+        ExecutionResult result = invoke('mutation { gatedWrite }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        queued() == 1
+
+        when:
+        gate.complete('done')
+
+        then:
+        new PollingConditions(timeout: 10).eventually { assert queued() == 0 }
+    }
+
+    @Requires(property = 'spec.writes', value = 'true')
+    @Singleton
+    @GraphQLRootResolver
+    static class Writes {
+        CompletionStage<String> gatedWrite() {
+            gate
+        }
+    }
+
     void "the timer is gone when the subscriber cancels"() {
         given:
         startContext(SCHEMA, SPEC, [(KEY): '1h'])

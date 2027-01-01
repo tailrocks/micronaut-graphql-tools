@@ -19,10 +19,14 @@ import io.micronaut.context.annotation.Requires
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
 import io.micronaut.graphql.tools.annotation.GraphQLTypeResolver
+import io.micronaut.core.io.buffer.ReadBufferFactory
+import io.micronaut.http.multipart.CompletedAttribute
+import io.micronaut.http.multipart.FormFieldMetadata
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import spock.util.concurrent.PollingConditions
 
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
@@ -87,6 +91,15 @@ type Node {
         then:
         result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
         new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
+    }
+
+    void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
+        when:
+        def result = invoke('mutation { later write }', [file: CompletedAttribute.create(FormFieldMetadata.EMPTY, ReadBufferFactory.jdkFactory.copyOf('a', StandardCharsets.UTF_8))])
+
+        then:
+        result.errors.isEmpty()
+        result.data == [later: 'late', write: 'written']
     }
 
     void "the time of a root resolver on the thread of the operation is not counted"() {
