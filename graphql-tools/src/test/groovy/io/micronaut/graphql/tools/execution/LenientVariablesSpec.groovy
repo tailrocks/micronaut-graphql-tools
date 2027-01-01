@@ -15,12 +15,20 @@
  */
 package io.micronaut.graphql.tools.execution
 
+import graphql.ExecutionInput
+import graphql.execution.preparsed.PreparsedDocumentEntry
+import io.micronaut.context.annotation.Bean
+import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.graphql.tools.AbstractSpec
 import io.micronaut.graphql.tools.annotation.GraphQLRootResolver
+import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+
+import java.util.concurrent.CompletableFuture
+import java.util.function.Function
 
 /** {@code execution.lenient-variables}: variables of another JSON type are read as older servers read them. */
 class LenientVariablesSpec extends AbstractSpec {
@@ -70,6 +78,30 @@ input Nested {
         expect:
         (1..2).collect { invoke(QUERY, variables) }.every {
             it.errors.isEmpty() && it.data == [echo: '5 2.5 false 7 [1, 2] 100 true']
+        }
+    }
+
+    void "the document that a provider resolved from another text is the one whose variables are read"() {
+        given:
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.lenient-variables': true, 'spec.stored': true])
+
+        when:
+        def result = invoke('stored:echo', [n: '5'])
+
+        then:
+        result.errors.isEmpty()
+        result.data.echo.startsWith('5 ')
+    }
+
+    @Requires(property = 'spec.stored', value = 'true')
+    @Factory
+    static class StoredQueries {
+        @Bean
+        @Singleton
+        GraphQLDocumentProviderDecorator stored() {
+            return { ExecutionInput input, Function<ExecutionInput, CompletableFuture<PreparsedDocumentEntry>> next ->
+                next.apply(input.query == 'stored:echo' ? input.transform { it.query(QUERY) } : input)
+            } as GraphQLDocumentProviderDecorator
         }
     }
 

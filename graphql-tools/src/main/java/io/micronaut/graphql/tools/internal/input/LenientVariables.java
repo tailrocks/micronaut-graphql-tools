@@ -114,8 +114,8 @@ public final class LenientVariables implements PreparsedDocumentProvider {
             return entry;
         }
         Map<String, Object> variables = changed;
-        // the text of a persisted query may be a hash, so its document is printed; any other keeps its text and locations
-        String query = input.getExtensions().containsKey("persistedQuery") ? AstPrinter.printAst(document) : input.getQuery();
+        // the document is printed, not the text of the request read again: a provider may have resolved a name or a hash
+        String query = AstPrinter.printAst(document);
         // this hands graphql-java the input that it executes
         return parseAndValidate.apply(input.transform(builder -> builder.query(query).variables(variables)));
     }
