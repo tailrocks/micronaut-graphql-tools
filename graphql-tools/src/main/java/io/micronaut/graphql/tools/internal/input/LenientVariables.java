@@ -117,10 +117,16 @@ public final class LenientVariables implements PreparsedDocumentProvider {
             return entry;
         }
         Map<String, Object> variables = changed;
-        // the document is printed, not the text of the request read again: a provider may have resolved a name or a hash
-        String query = AstPrinter.printAst(document);
-        // this hands graphql-java the input that it executes
-        return parseAndValidate.apply(input.transform(builder -> builder.query(query).variables(variables)));
+        // parseAndValidate hands graphql-java the input that it executes. The text of the request is kept where it is that of
+        // the resolved document, so that errors name its lines; a provider may have resolved a name or a hash instead
+        String resolved = AstPrinter.printAstCompact(document);
+        if (!input.getQuery().isEmpty()) {
+            PreparsedDocumentEntry sent = parseAndValidate.apply(input.transform(builder -> builder.variables(variables)));
+            if (!sent.hasErrors() && AstPrinter.printAstCompact(sent.getDocument()).equals(resolved)) {
+                return sent;
+            }
+        }
+        return parseAndValidate.apply(input.transform(builder -> builder.query(resolved).variables(variables)));
     }
 
     private @Nullable GraphQLType typeOf(Type<?> type) {

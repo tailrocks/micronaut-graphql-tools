@@ -17,10 +17,13 @@ package io.micronaut.graphql.tools.execution
 
 import graphql.ExecutionInput
 import graphql.ExecutionResult
+import graphql.GraphQL
 import graphql.GraphQLContext
 import graphql.GraphQLError
 import graphql.GraphqlErrorBuilder
 import graphql.execution.preparsed.PreparsedDocumentEntry
+import graphql.schema.DataFetchingEnvironment
+import io.micronaut.context.BeanProvider
 import io.micronaut.context.annotation.Bean
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Requires
@@ -32,9 +35,11 @@ import io.micronaut.graphql.tools.customizer.GraphQLErrorsCustomizer
 import io.micronaut.http.multipart.CompletedPart
 import io.micronaut.graphql.tools.internal.observer.RequestObserver
 import io.micronaut.inject.qualifiers.Qualifiers
+import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
+import reactor.core.publisher.Mono
 import spock.util.concurrent.PollingConditions
 
 import java.util.concurrent.CompletableFuture
@@ -50,6 +55,8 @@ class ResponseTimeoutSpec extends AbstractSpec {
 
     static final String SPEC = 'ResponseTimeoutSpec'
 
+    static final Object UNUSED_FILE = [:] as CompletedPart
+
     static final List<String> CALLS = Collections.synchronizedList([])
 
     @Language('GraphQL')
@@ -62,10 +69,12 @@ schema {
 type Query {
   late: Node
   slowRoot: String
+  forever: String
 }
 
 type Mutation {
   later: String
+  nesting: String
   write: String
 }
 
@@ -332,6 +341,59 @@ type Node {
         }
     }
 
+    void "an execution that a mutation starts with its context does not make it a query"() {
+        when:
+        def result = invoke('mutation { nesting write }')
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done', 'write'] }
+    }
+
+    void "a late query is cancelled while a customizer still works on its answer"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.slow.wording': true])
+
+        when:
+        def pending = invokeAsync('{ forever }').toFuture()
+
+        then:
+        new PollingConditions(timeout: 2).eventually { assert CALLS == ['cancelled'] }
+        !pending.done
+
+        cleanup:
+        pending?.get(10, TimeUnit.SECONDS)
+    }
+
+    @Requires(property = 'spec.slow.wording', value = 'true')
+    @Singleton
+    static class SlowWording implements GraphQLErrorsCustomizer {
+        @Override
+        List<GraphQLError> customize(List<GraphQLError> errors) {
+            sleep(3000)
+            errors
+        }
+    }
+
+    void "a query with an unused file whose document comes late is limited"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms', 'spec.slow.lookup': true])
+
+        when:
+        def result = invoke('{ late { child } }', [spare: UNUSED_FILE])
+
+        then:
+        result.errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when:
+        sleep(1200)
+
+        then:
+        !CALLS.contains('child')
+    }
+
     void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
         when:
         def result = invoke('mutation { later write }', [file: [:] as CompletedPart])
@@ -358,6 +420,10 @@ type Node {
     @Singleton
     @GraphQLRootResolver
     static class Query {
+        Mono<String> forever() {
+            Mono.<String> never().doOnCancel { CALLS << 'cancelled' }
+        }
+
         CompletionStage<Node> late() {
             after(new Node())
         }
@@ -372,6 +438,16 @@ type Node {
     @Singleton
     @GraphQLRootResolver
     static class Mutation {
+        @Inject
+        BeanProvider<GraphQL> graphQL
+
+        CompletionStage<String> nesting(DataFetchingEnvironment environment) {
+            def nested = ExecutionInput.newExecutionInput('{ slowRoot }').build()
+            environment.graphQlContext.stream().forEach { nested.graphQLContext.put(it.key, it.value) }
+            graphQL.get().execute(nested)
+            after('late')
+        }
+
         CompletionStage<String> later() {
             after('late')
         }
