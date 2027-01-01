@@ -27,6 +27,8 @@ import io.micronaut.graphql.tools.customizer.GraphQLDocumentProviderDecorator
 import io.micronaut.core.io.buffer.ReadBufferFactory
 import io.micronaut.http.multipart.CompletedAttribute
 import io.micronaut.http.multipart.FormFieldMetadata
+import io.micronaut.inject.qualifiers.Qualifiers
+import jakarta.inject.Named
 import jakarta.inject.Singleton
 import org.intellij.lang.annotations.Language
 import spock.util.concurrent.PollingConditions
@@ -34,6 +36,9 @@ import spock.util.concurrent.PollingConditions
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.function.Function
 
@@ -144,6 +149,44 @@ type Node {
 
         then:
         CALLS == ['late done']
+    }
+
+    void "execution.timeout ends a mutation whose early answer still waits for a thread"() {
+        given:
+        applicationContext.close()
+        startContext(SCHEMA, SPEC, ['micronaut.graphql.tools.execution.response-timeout': '200ms',
+                                    'micronaut.graphql.tools.execution.timeout'         : '400ms',
+                                    'micronaut.graphql.tools.execution.executor'        : 'one-thread',
+                                    'spec.one.thread'                                   : true])
+        def executor = applicationContext.getBean(ExecutorService, Qualifiers.byName('one-thread'))
+        def release = new CountDownLatch(1)
+
+        when: 'the only thread is taken after it started the mutation, until both timers fired'
+        def pending = invokeAsync('mutation { later write }').toFuture()
+        executor.submit({ release.await() } as Runnable)
+        sleep(550)
+        release.countDown()
+
+        then:
+        pending.get(10, TimeUnit.SECONDS).errors*.extensions.code == ['EXECUTION_TIMEOUT']
+
+        when:
+        new PollingConditions(timeout: 5).eventually { assert CALLS == ['late done'] }
+        sleep(300)
+
+        then:
+        CALLS == ['late done']
+    }
+
+    @Requires(property = 'spec.one.thread', value = 'true')
+    @Factory
+    static class OneThread {
+        @Bean(preDestroy = 'shutdownNow')
+        @Singleton
+        @Named('one-thread')
+        ExecutorService oneThread() {
+            Executors.newSingleThreadExecutor()
+        }
     }
 
     void "an operation that carries an uploaded file is not answered early, as the answer would release the file"() {
